@@ -194,7 +194,8 @@ def create_job(
     pid = proj["id"]
     params = {"external_id": external_id, "quality": quality, "texture_size": texture_size,
               "known_dimension": known, "callback_url": callback_url, "formats": ["web_glb", "usdz"],
-              "max_frames": 8}
+              "max_frames": 8,
+              "paint_refs": "multi"}  # texture from all four sides, not the front only
     try:
         if video:
             ext = Path(video.filename).suffix.lower()
