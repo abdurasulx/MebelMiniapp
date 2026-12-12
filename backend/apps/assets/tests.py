@@ -2,9 +2,14 @@ import io
 import json
 import struct
 
-from django.test import TestCase
+import numpy as np
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase, override_settings
+from PIL import Image
 
 from .geometry import classify_shape, extract_bbox
+from .models import Model3D
+from .vida_mark import is_ai_model, mark_image
 
 
 def make_glb(accessors, meshes=None):
@@ -111,3 +116,63 @@ class ZipWithoutBlenderTests(TestCase):
     def test_zip_with_only_fbx_fails_with_clear_state_without_blender(self):
         m = self._model_from_zip({"chair.fbx": b"FBX"})
         self.assertEqual(m.status, "failed")
+
+
+def make_textured_glb(image, fmt="PNG", quality=None, extras=None):
+    """Bitta teksturali minimal GLB (AI belgisini tekshirish uchun)."""
+    buf = io.BytesIO()
+    image.save(buf, fmt, **({"quality": quality} if quality else {}))
+    raw = buf.getvalue()
+    blob = raw + b"\0" * (-len(raw) % 4)
+    asset = {"version": "2.0", **({"extras": extras} if extras else {})}
+    doc = json.dumps({"asset": asset, "buffers": [{"byteLength": len(blob)}],
+                      "bufferViews": [{"buffer": 0, "byteLength": len(raw)}],
+                      "images": [{"bufferView": 0, "mimeType": "image/" + fmt.lower()}]}).encode()
+    doc += b" " * (-len(doc) % 4)
+    chunks = struct.pack("<I4s", len(doc), b"JSON") + doc + struct.pack("<I4s", len(blob), b"BIN\0") + blob
+    return struct.pack("<4sII", b"glTF", 2, 12 + len(chunks)) + chunks
+
+
+def sample_texture(seed=1):
+    rng = np.random.default_rng(seed)
+    base = Image.fromarray(rng.integers(40, 200, (64, 64, 3), np.uint8)).resize((2048, 2048), Image.BICUBIC)
+    grain = rng.normal(0, 6, (2048, 2048, 1))
+    return Image.fromarray(np.clip(np.asarray(base) + grain, 0, 255).astype(np.uint8))
+
+
+class AiWatermarkTests(TestCase):
+    KEY = "test-key"
+
+    def test_unmarked_texture_is_not_ai(self):
+        self.assertFalse(is_ai_model(make_textured_glb(sample_texture()), self.KEY))
+
+    def test_mark_survives_reexport_without_metadata(self):
+        marked = mark_image(sample_texture(), self.KEY)
+        self.assertTrue(is_ai_model(make_textured_glb(marked), self.KEY))
+        # siqish + kichraytirish + ag'darish (qayta eksport shunday qiladi)
+        small = marked.resize((1024, 1024), Image.LANCZOS).transpose(Image.FLIP_TOP_BOTTOM)
+        self.assertTrue(is_ai_model(make_textured_glb(small, "JPEG", 60), self.KEY))
+
+    def test_wrong_key_does_not_match(self):
+        marked = mark_image(sample_texture(), self.KEY)
+        self.assertFalse(is_ai_model(make_textured_glb(marked), "other-key"))
+
+    def test_metadata_alone_is_enough(self):
+        glb = make_textured_glb(sample_texture(), extras={"vida": {"ai": True}})
+        self.assertTrue(is_ai_model(glb, ""))
+
+    def test_broken_file_is_not_ai(self):
+        self.assertFalse(is_ai_model(b"glTF garbage", self.KEY))
+        self.assertFalse(is_ai_model(b"", self.KEY))
+
+    @override_settings(AI_WATERMARK_KEY=KEY)
+    def test_model_flags_uploaded_file(self):
+        marked = make_textured_glb(mark_image(sample_texture(), self.KEY))
+        clean = make_textured_glb(sample_texture())
+        model = Model3D(glb_file=SimpleUploadedFile("a.glb", marked))
+        model._detect_ai_upload({})
+        self.assertTrue(model.is_ai_generated)
+        # firma o'z dizaynerining fayliga almashtirsa belgi olinadi
+        model.glb_file = SimpleUploadedFile("b.glb", clean)
+        model._detect_ai_upload({})
+        self.assertFalse(model.is_ai_generated)

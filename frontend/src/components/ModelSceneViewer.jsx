@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { createGltfLoader } from "../lib/gltfLoader";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { Layers, Camera, Maximize, Link2, Check, ListTree, Search, Eye, EyeOff, ChevronRight, Ruler, Box, DoorOpen, DoorClosed, Play, Pause } from "lucide-react";
 
@@ -243,7 +243,7 @@ export default function ModelSceneViewer({ glb, alt = "3D model", style }) {
     setExpanded(new Set());
     setSelectedId(null);
 
-    const loader = new GLTFLoader();
+    const loader = createGltfLoader();
     let cancelled = false;
     loader.load(glb, (gltf) => {
       if (cancelled) return;

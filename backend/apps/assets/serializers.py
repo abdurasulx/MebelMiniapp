@@ -45,13 +45,14 @@ class Model3DSerializer(StorageStampMixin, serializers.ModelSerializer):
             "bbox_height",
             "bbox_depth",
             "shape_tag",
+            "is_ai_generated",
             "share_token",
             "visibility",
             "visibility_display",
             "allowed_emails",
             "created_at",
         )
-        read_only_fields = ("id", "product", "variant", "status", "share_token", "created_at")
+        read_only_fields = ("id", "product", "variant", "status", "share_token", "is_ai_generated", "created_at")
 
     def get_glb_url(self, obj):
         return visible_file_url(obj, "glb_file", self.context.get("request"))
@@ -153,6 +154,7 @@ class Model3DViewerSerializer(serializers.ModelSerializer):
             "scale_width",
             "scale_height",
             "scale_depth",
+            "is_ai_generated",
             "visibility",
         )
 
@@ -191,6 +193,7 @@ class Model3DViewerSerializer(serializers.ModelSerializer):
                 "color_hex": v.color_hex,
                 "is_current": v.id == obj.variant_id,
                 "has_own_model": has_own_model,
+                "is_ai_generated": has_own_model and variant_model.is_ai_generated,
                 "glb_url": visible_file_url(variant_model, "glb_file", request) if has_own_model else None,
                 "usdz_url": visible_file_url(variant_model, "usdz_file", request) if has_own_model else None,
             })

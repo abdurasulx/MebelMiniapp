@@ -38,6 +38,7 @@ export default function Viewer() {
   // Variantning o'z faylini yuklamasa (masalan faqat rangi farqli, geometriya
   // bir xil), umumiy mahsulot modeliga tushamiz.
   const activeGlb = (selectedVariant?.has_own_model && selectedVariant.glb_url) || data?.glb_url;
+  const aiModel = selectedVariant?.has_own_model ? selectedVariant.is_ai_generated : data?.is_ai_generated;
 
   if (error) {
     return (
@@ -75,6 +76,11 @@ export default function Viewer() {
             {(selectedVariant?.name || data.variant_name) && `${selectedVariant?.name || data.variant_name} · `}
             {data.company_name}
           </div>
+          {aiModel && (
+            <div className="mt-1 text-xs" style={{ color: "#d4f06b" }}>
+              AI yordamida rasmlardan yaratilgan model — o‘lcham va ko‘rinish taxminiy
+            </div>
+          )}
         </div>
         {(() => {
           const v = VISIBILITY_BADGE[data.visibility];

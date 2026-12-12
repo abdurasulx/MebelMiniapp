@@ -14,6 +14,7 @@ from apps.custom_orders.views import (
     DesignViewSet,
     OrderItemCostViewSet,
 )
+from apps.ai3d.views import GenerationViewSet, WebhookView, blob as ai3d_blob
 from apps.assets.views import Model3DViewerView, Model3DViewSet
 from apps.companies.views import (
     CompanyViewSet,
@@ -114,6 +115,7 @@ router.register("orders", OrderViewSet, basename="order")
 router.register("categories", CategoryViewSet, basename="category")
 router.register("products", ProductViewSet, basename="product")
 router.register("models3d", Model3DViewSet, basename="model3d")
+router.register("ai3d", GenerationViewSet, basename="ai3d")
 router.register("payslips", PayslipViewSet, basename="payslip")
 router.register("likes", LikeViewSet, basename="like")
 router.register("notifications", NotificationViewSet, basename="notification")
@@ -251,6 +253,8 @@ urlpatterns = [
     path("finance/summary/", FinanceSummaryView.as_view(), name="finance-summary"),
     path("dashboard/metrics/", DashboardMetricsView.as_view(), name="dashboard-metrics"),
     path("viewer/<uuid:token>/", Model3DViewerView.as_view(), name="model3d-viewer"),
+    path("ai3d/blob/<str:token>/", ai3d_blob, name="ai3d-blob"),
+    path("ai3d/webhook/<str:token>/", WebhookView.as_view(), name="ai3d-webhook"),
     path("projects/<uuid:project_pk>/items/", project_item_list, name="project-item-list"),
     path("projects/<uuid:project_pk>/items/<uuid:pk>/", project_item_detail, name="project-item-detail"),
     path("viewer/project/<uuid:token>/", ProjectViewerView.as_view(), name="project-viewer"),

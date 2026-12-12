@@ -517,6 +517,15 @@ export default function ProductDetail() {
               </button>
             </div>
           )}
+          {activeModel3d?.glb_url && (
+            <p
+              className="mt-2 text-xs"
+              style={{ color: activeModel3d.is_ai_generated ? "var(--text)" : "var(--muted)" }}
+            >
+              {activeModel3d.is_ai_generated && <span className="badge mr-1.5">AI</span>}
+              {t(activeModel3d.is_ai_generated ? "model_ai_note" : "model_maker_note")}
+            </p>
+          )}
           {arError && <div className="error mt-2">{arError}</div>}
 
           {lightboxOpen && gallery.length > 0 && (

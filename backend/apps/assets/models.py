@@ -89,6 +89,10 @@ class Model3D(BaseModel, StoredFileMixin):
     bbox_depth = models.DecimalField(max_digits=8, decimal_places=4, null=True, blank=True, editable=False)
     shape_tag = models.CharField(max_length=20, blank=True, editable=False)
 
+    # Fayl VIDA AI'da generatsiya qilingan (yuklab olib qayta yuklansa ham) —
+    # market buni xaridorga ko'rsatadi. Yuklash paytida o'zi aniqlanadi.
+    is_ai_generated = models.BooleanField(default=False, editable=False)
+
     # Mustaqil 3D-viewer havolasi (bazissoft.ru uslubida): /viewer/<share_token>/
     share_token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     visibility = models.CharField(
@@ -96,6 +100,35 @@ class Model3D(BaseModel, StoredFileMixin):
     )
     # "restricted" bo'lganda shu emaillar ro'yxatidagilar ko'ra oladi (kirgan holda)
     allowed_emails = models.JSONField(default=list, blank=True)
+
+    def save(self, *args, **kwargs):
+        self._detect_ai_upload(kwargs)
+        super().save(*args, **kwargs)
+
+    def _detect_ai_upload(self, save_kwargs):
+        """Yangi yuklangan (hali diskka yozilmagan) fayllarda AI belgisini qidiradi."""
+        new = [f for f in (self.glb_file, self.usdz_file) if f and not f._committed]
+        if not new:
+            return
+        flag = any([self.file_is_ai(f) for f in new])
+        # asosiy model almashmagan bo'lsa (faqat USDZ qo'shildi) eski xulosa saqlanadi
+        if not (self.glb_file and not self.glb_file._committed):
+            flag = flag or self.is_ai_generated
+        self.is_ai_generated = flag
+        update_fields = save_kwargs.get("update_fields")
+        if update_fields is not None:
+            save_kwargs["update_fields"] = {*update_fields, "is_ai_generated"}
+
+    @staticmethod
+    def file_is_ai(file_obj):
+        from django.conf import settings
+
+        from .vida_mark import is_ai_model
+
+        file_obj.seek(0)
+        data = file_obj.read()
+        file_obj.seek(0)
+        return is_ai_model(data, settings.AI_WATERMARK_KEY)
 
     @property
     def owning_product(self):

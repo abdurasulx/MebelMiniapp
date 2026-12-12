@@ -2,7 +2,7 @@ import { useEffect, useImperativeHandle, useRef, forwardRef } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { createGltfLoader } from "../lib/gltfLoader";
 
 /**
  * Bazis uslubidagi xona-kompozitor sahnasi — bir nechta GLB elementni bitta
@@ -218,7 +218,7 @@ const RoomScene = forwardRef(function RoomScene(
   useEffect(() => {
     const st = stateRef.current;
     if (!st.scene) return;
-    const loader = new GLTFLoader();
+    const loader = createGltfLoader();
     const currentIds = new Set(items.map((i) => i.id));
 
     for (const [id, group] of st.loadedItems) {

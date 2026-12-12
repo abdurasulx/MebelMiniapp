@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { createGltfLoader } from "../lib/gltfLoader";
 import { X, Check, Search } from "lucide-react";
 
 /**
@@ -76,7 +76,7 @@ export default function Model3DPartPicker({ glbUrl, onSelect, onClose }) {
       return list;
     };
 
-    const loader = new GLTFLoader();
+    const loader = createGltfLoader();
     let root = null;
     loader.load(
       glbUrl,

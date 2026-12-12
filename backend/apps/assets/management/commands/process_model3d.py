@@ -132,6 +132,13 @@ class Command(BaseCommand):
                 model.save(update_fields=["glb_file"])
                 glb_path = Path(model.glb_file.path)
 
+            # arxiv/FBX orqali yashirib yuklangan AI model ham aniqlansin (belgi teksturada);
+            # mm->m tuzatishdan oldin, asl faylning o'zida tekshiriladi
+            with open(glb_path, "rb") as f:
+                if not model.is_ai_generated and Model3D.file_is_ai(f):
+                    model.is_ai_generated = True
+                    model.save(update_fields=["is_ai_generated"])
+
             with open(glb_path, "rb") as f:
                 bbox = extract_bbox(f)
 
