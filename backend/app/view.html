@@ -13,6 +13,7 @@
   header a { color: #3e6b2c; text-decoration: none; font-weight: 700; }
   header b { font-size: 17px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   model-viewer { flex: 1; width: 100%; min-height: 0; }
+  #ios-ar { display: block; text-align: center; padding: 8px 16px 0; } #ios-ar[hidden] { display: none; } #ios-ar img { max-width: 100%; }
   footer { padding: 10px 16px calc(14px + env(safe-area-inset-bottom)); text-align: center; }
   button.ar { position: absolute; left: 16px; right: 16px; bottom: 16px; padding: 14px; border: 0; border-radius: 12px; background: #1d3a2f; color: #d4f06b; font-size: 16px; font-weight: 700; }
 </style>
@@ -23,6 +24,7 @@
               environment-image="neutral" ar ar-modes="webxr scene-viewer quick-look" ar-scale="fixed">
   <button slot="ar-button" class="ar">Xonada ko‘rish (AR)</button>
 </model-viewer>
+<a id="ios-ar" rel="ar" hidden><img alt="Xonada ko‘rish (AR)"></a>
 <footer id="dims">Barmoq yoki sichqoncha bilan aylantiring</footer>
 <script>
 const id = location.pathname.split("/").pop();
@@ -33,7 +35,18 @@ const id = location.pathname.split("/").pop();
   if (!files?.glb) { document.getElementById("name").textContent = "Model hali tayyor emas"; return; }
   document.getElementById("name").textContent = job.name;
   const mv = document.getElementById("mv");
-  if (files.usdz) mv.setAttribute("ios-src", files.usdz.url);
+  const usdz = files.usdz ? "/m/ar/" + encodeURIComponent(id) + ".usdz" : null;
+  if (usdz) mv.setAttribute("ios-src", usdz);
+  // iPhone / iPad: Safari's own AR link (the <img> must be its only child); it replaces the viewer's button
+  const link = document.getElementById("ios-ar");
+  if (usdz && link.relList.supports && link.relList.supports("ar")) {
+    link.href = usdz + "#allowsContentScaling=0";   // keep the real size
+    link.firstElementChild.src = "data:image/svg+xml," + encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="340" height="52"><rect width="340" height="52" rx="12" fill="#1d3a2f"/>' +
+      '<text x="170" y="33" font-family="-apple-system,sans-serif" font-size="17" font-weight="700" fill="#d4f06b" text-anchor="middle">Xonada ko‘rish (AR)</text></svg>');
+    link.hidden = false;
+    mv.removeAttribute("ar");
+  }
   mv.src = files.glb.url;
   const d = job.result.dimensions_cm;
   document.getElementById("dims").textContent = "Eni " + d.width + " × bo‘yi " + d.height + " × chuqurligi " + d.depth + " sm";

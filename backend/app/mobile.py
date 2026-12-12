@@ -80,6 +80,12 @@ def jobs(limit: int = 20):
             "waiting": sum(j["status"] == "queued" for j in busy)}
 
 
+@router.get("/ar/{job_id}.usdz")
+def ar_file(job_id: str):
+    """iPhone AR Quick Look is most reliable when the address itself ends in .usdz."""
+    return files(job_id, "usdz")
+
+
 @router.get("/api/jobs/{job_id}/files/{kind}")
 def files(job_id: str, kind: str):
     f = api_v1.get_file(job_id, kind)
