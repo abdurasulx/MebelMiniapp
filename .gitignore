@@ -1,0 +1,11 @@
+.venv/
+.tools/
+models/
+data/
+third_party/
+frontend/node_modules/
+frontend/dist/
+tests/screenshots/
+constraints.txt
+__pycache__/
+*.pyc

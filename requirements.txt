@@ -1,0 +1,27 @@
+# Installed by install.sh AFTER torch==2.5.1 / torchvision==0.20.1 (cu124 wheels)
+# Versions are pinned to a tested combination for Hunyuan3D-2 on Python 3.12.
+accelerate==1.2.1
+diffusers==0.31.0
+transformers==4.46.3
+huggingface-hub==0.26.5
+safetensors==0.8.0
+einops==0.8.2
+omegaconf==2.4.0
+numpy==2.5.4
+opencv-python-headless==5.1.0.95
+pillow==13.0.0
+scipy==1.18.1
+scikit-image==0.26.0
+trimesh==5.2.1
+pymeshlab==2025.7.post1
+pygltflib==1.16.5
+xatlas==0.0.11
+open3d==0.20.0
+rembg==2.0.87
+onnxruntime==1.32.0
+ninja==1.13.2
+pybind11==3.1.0
+fastapi==0.163.2
+uvicorn[standard]==0.54.0
+python-multipart==0.0.34
+pydantic==2.14.3
