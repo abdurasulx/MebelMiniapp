@@ -281,6 +281,13 @@ class ProductSerializer(StorageStampMixin, serializers.ModelSerializer):
             product=obj, status=ManufacturedUnit.Status.IN_STOCK, is_deleted=False
         ).count()
 
+    def validate_is_published(self, value):
+        product = self.instance
+        turning_on = value and not (product and product.is_published)
+        if turning_on and not (product and product.variants.filter(is_deleted=False).exists()):
+            raise serializers.ValidationError("Sotuvga chiqarish uchun kamida bitta variant qo'shing.")
+        return value
+
     def validate_model_source(self, value):
         product = self.instance
         if product and value != product.model_source and product.has_3d_model():

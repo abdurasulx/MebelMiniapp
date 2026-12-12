@@ -296,18 +296,20 @@ function EntButton({ children, variant = "primary", onClick, type = "button", di
   );
 }
 
-function PublishSwitch({ checked, onChange }) {
+function PublishSwitch({ checked, onChange, disabled }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
       onClick={onChange}
-      title={checked ? "Sotuvdan yashirish" : "Sotuvga chiqarish"}
+      disabled={disabled}
+      title={disabled ? "Avval kamida bitta variant qo'shing" : checked ? "Sotuvdan yashirish" : "Sotuvga chiqarish"}
       style={{
         display: "inline-flex", alignItems: "center", gap: 8,
         border: `1px solid ${ENT.border}`, borderRadius: 999,
-        padding: "6px 12px 6px 6px", background: ENT.card, cursor: "pointer",
+        padding: "6px 12px 6px 6px", background: ENT.card,
+        cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? 0.55 : 1,
       }}
     >
       <span
@@ -397,7 +399,13 @@ function HeroHeader({ product, completeness, menuOpen, setMenuOpen, onTogglePubl
           >
             <Eye size={14} /> Ko'rish
           </a>
-          <PublishSwitch checked={product.is_published} onChange={onTogglePublish} />
+          <PublishSwitch
+            checked={product.is_published} onChange={onTogglePublish}
+            disabled={!product.is_published && product.variants.length === 0}
+          />
+          {!product.is_published && product.variants.length === 0 && (
+            <span style={{ fontSize: 12, color: ENT.muted }}>Sotuvga chiqarish uchun variant qo'shing</span>
+          )}
           <div style={{ position: "relative" }}>
             <button
               onClick={() => setMenuOpen((v) => !v)}

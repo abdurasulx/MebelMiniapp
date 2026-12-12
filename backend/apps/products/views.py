@@ -477,9 +477,13 @@ class VariantViewSet(viewsets.ModelViewSet):
         serializer.save()
 
     def perform_destroy(self, instance):
-        self._get_product()
+        product = self._get_product()
         instance.is_deleted = True
         instance.save(update_fields=["is_deleted"])
+        # variantsiz mahsulot sotuvda qolmaydi
+        if product.is_published and not product.variants.filter(is_deleted=False).exists():
+            product.is_published = False
+            product.save(update_fields=["is_published", "updated_at"])
 
 
 class ProductSearchByImageView(APIView):

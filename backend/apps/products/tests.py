@@ -344,3 +344,25 @@ class RankingTests(APITestCase):
         ids = [p["id"] for p in resp.data["results"]]
         self.assertEqual(ids[0], str(favorite_cat_product.id))
         self.assertIn(str(other_cat_product.id), ids)
+
+
+class PublishNeedsVariantTests(APITestCase):
+    def setUp(self):
+        owner = get_user_model().objects.create_user(email="pub@test.uz", password="x", role="company_owner")
+        company = Company.objects.create(owner=owner, name="Pub", slug="pub")
+        self.category = Category.objects.create(name_uz="Kreslo")
+        self.product = Product.objects.create(company=company, category=self.category, name_uz="K")
+        self.url = f"/api/v1/products/{self.product.id}/"
+        self.client.force_authenticate(owner)
+
+    def test_needs_a_variant_and_unpublishes_with_the_last_one(self):
+        self.assertEqual(self.client.patch(self.url, {"is_published": True}).status_code, 400)
+        variant = Variant.objects.create(product=self.product, name="v", base_price=1)
+        self.assertEqual(self.client.patch(self.url, {"is_published": True}).status_code, 200)
+        self.assertEqual(self.client.delete(f"{self.url}variants/{variant.id}/").status_code, 204)
+        self.product.refresh_from_db()
+        self.assertFalse(self.product.is_published)
+
+    def test_cannot_be_created_already_published(self):
+        data = {"name_uz": "Yangi", "category": str(self.category.id), "is_published": True}
+        self.assertEqual(self.client.post("/api/v1/products/", data).status_code, 400)
