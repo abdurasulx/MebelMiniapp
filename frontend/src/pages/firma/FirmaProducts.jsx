@@ -124,7 +124,6 @@ export default function FirmaProducts() {
 function ProductForm({ categories, onDone }) {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ name_uz: "", category: "", description: "" });
-  const [image, setImage] = useState(null);
   const [error, setError] = useState("");
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
 
@@ -134,10 +133,8 @@ function ProductForm({ categories, onDone }) {
     try {
       const fd = new FormData();
       Object.entries(form).forEach(([k, v]) => v && fd.append(k, v));
-      if (image) fd.append("image", image);
       await api("/products/", { method: "POST", body: fd, isForm: true });
       setForm({ name_uz: "", category: "", description: "" });
-      setImage(null);
       setOpen(false);
       onDone();
     } catch (err) {
@@ -178,10 +175,9 @@ function ProductForm({ categories, onDone }) {
             <label className="label">Tavsif</label>
             <textarea className="input" rows={2} value={form.description} onChange={set("description")} />
           </div>
-          <div className="sm:col-span-2">
-            <label className="label">Asosiy rasm</label>
-            <input type="file" accept="image/*" className="input" onChange={(e) => setImage(e.target.files[0])} />
-          </div>
+          <p className="text-xs sm:col-span-2" style={{ color: "var(--muted)" }}>
+            Rasm kerak emas: 3D model yuklangach mahsulot rasmlari undan avtomatik olinadi.
+          </p>
         </div>
         {error && <div className="error">{error}</div>}
         <div className="flex gap-2">
