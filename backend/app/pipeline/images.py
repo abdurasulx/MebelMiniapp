@@ -137,12 +137,15 @@ def background_type(img: Image.Image) -> dict:
 # ------------------------------------------------------------------ background removal
 @lru_cache(maxsize=1)
 def _rembg_session():
+    # u2net cut thin legs and castors off and kept room backgrounds; BiRefNet does neither.
+    import os
+    import onnxruntime as ort
     from rembg import new_session
-    providers = ["CUDAExecutionProvider", "CPUExecutionProvider"]
-    try:
-        return new_session("u2net", providers=providers)
-    except TypeError:
-        return new_session("u2net")
+    if hasattr(ort, "preload_dlls"):
+        import torch  # noqa: F401 - brings the CUDA / cuDNN libraries onnxruntime needs
+        ort.preload_dlls()
+    model = os.environ.get("FAS_REMBG_MODEL", "birefnet-general")
+    return new_session(model, providers=["CUDAExecutionProvider", "CPUExecutionProvider"])
 
 
 def remove_background(img: Image.Image, bg: dict, mode: str = "auto") -> Image.Image:

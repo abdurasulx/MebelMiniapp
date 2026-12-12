@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VIDA 3D ko‘rish</title>
+<script>self.ModelViewerElement = { dracoDecoderLocation: "/draco/" };</script>
+<script type="module" src="/m/model-viewer.js"></script>
+<style>
+  html, body { margin: 0; height: 100%; background: #eeece6; color: #1d3a2f; font: 15px/1.4 -apple-system, system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
+  header a { color: #3e6b2c; text-decoration: none; font-weight: 700; }
+  header b { font-size: 17px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  model-viewer { flex: 1; width: 100%; min-height: 0; }
+  footer { padding: 10px 16px calc(14px + env(safe-area-inset-bottom)); text-align: center; }
+  button.ar { position: absolute; left: 16px; right: 16px; bottom: 16px; padding: 14px; border: 0; border-radius: 12px; background: #1d3a2f; color: #d4f06b; font-size: 16px; font-weight: 700; }
+</style>
+</head>
+<body>
+<header><a href="/m">‹ Orqaga</a><b id="name">Yuklanmoqda…</b></header>
+<model-viewer id="mv" camera-controls touch-action="none" auto-rotate shadow-intensity="1" exposure="0.9"
+              environment-image="neutral" ar ar-modes="webxr scene-viewer quick-look" ar-scale="fixed">
+  <button slot="ar-button" class="ar">Xonada ko‘rish (AR)</button>
+</model-viewer>
+<footer id="dims">Barmoq yoki sichqoncha bilan aylantiring</footer>
+<script>
+const id = location.pathname.split("/").pop();
+(async () => {
+  const res = await fetch("/m/api/jobs/" + encodeURIComponent(id), { cache: "no-store" });
+  const job = res.ok ? await res.json() : null;
+  const files = job?.result?.files;
+  if (!files?.glb) { document.getElementById("name").textContent = "Model hali tayyor emas"; return; }
+  document.getElementById("name").textContent = job.name;
+  const mv = document.getElementById("mv");
+  if (files.usdz) mv.setAttribute("ios-src", files.usdz.url);
+  mv.src = files.glb.url;
+  const d = job.result.dimensions_cm;
+  document.getElementById("dims").textContent = "Eni " + d.width + " × bo‘yi " + d.height + " × chuqurligi " + d.depth + " sm";
+})();
+</script>
+</body>
+</html>

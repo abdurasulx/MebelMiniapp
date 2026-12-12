@@ -118,10 +118,10 @@ const STAGES = { video: "video", analyze: "rasmlar tahlili", shape: "shakl", tex
 function card(job) {
   const r = job.result;
   let thumb = el("div", { className: "ph" });
+  const view = job.status === "done" && r?.files.glb ? "/m/view/" + job.job_id : null;
   if (r?.files.thumbnail) {
     const img = el("img", { src: r.files.thumbnail.url, alt: job.name });
-    if (r.files.usdz) { thumb = el("a", { href: r.files.usdz.url }, img); thumb.rel = "ar"; }
-    else thumb = el("div", { className: "ph" }, img);
+    thumb = view ? el("a", { href: view }, img) : el("div", { className: "ph" }, img);
   }
   const info = el("div", { className: "info" }, el("b", { textContent: job.name }));
   const line = (text, cls) => info.append(el("div", { textContent: text, className: cls || "" }));
@@ -133,8 +133,7 @@ function card(job) {
   } else if (job.status === "done") {
     const d = r.dimensions_cm;
     line("Tayyor ✓ " + d.width + " × " + d.height + " × " + d.depth + " sm");
-    if (r.files.usdz) line("Rasmga bosing: AR’da ochiladi");
-    if (r.files.glb) info.append(el("a", { href: r.files.glb.url, textContent: "GLB yuklab olish" }));
+    if (view) info.append(el("a", { href: view, textContent: "3D ko‘rish va AR ›" }));
   } else line(job.status === "failed" ? "Xato: " + job.error : "Bekor qilingan", "err");
   return el("div", { className: "job" }, thumb, info);
 }

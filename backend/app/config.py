@@ -42,7 +42,7 @@ MODEL_FILES = [
     ("Hunyuan3D delight", PAINT_REPO_DIR / "hunyuan3d-delight-v2-0" / "unet" / "diffusion_pytorch_model.safetensors", False),
     ("Hunyuan3D-Paint v2.0", PAINT_REPO_DIR / "hunyuan3d-paint-v2-0" / "unet" / "diffusion_pytorch_model.bin", False),
     ("CLIP ViT-B/16 (recognition)", CLIP_DIR / "pytorch_model.bin", False),
-    ("rembg u2net (background removal)", MODELS_DIR / "rembg" / "u2net.onnx", False),
+    ("rembg BiRefNet (background removal)", MODELS_DIR / "rembg" / "models" / "birefnet-general" / "birefnet-general.onnx", False),
     ("Mask R-CNN (people in video frames)", MODELS_DIR / "torchvision" / "hub" / "checkpoints" / "maskrcnn_resnet50_fpn_v2_coco-73cbd019.pth", True),
 ]
 

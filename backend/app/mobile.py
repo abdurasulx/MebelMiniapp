@@ -15,11 +15,35 @@ from . import api_v1, storage
 
 router = APIRouter(prefix="/m", tags=["phone"])
 PAGE = Path(__file__).with_name("mobile.html")
+VIEW = Path(__file__).with_name("view.html")
+VIEWER_JS = Path(__file__).with_name("model-viewer.min.js")   # vendored <model-viewer>, works offline
 
 
 @router.get("")
 def page():
     return FileResponse(PAGE, media_type="text/html", headers={"Cache-Control": "no-store"})
+
+
+@router.get("/view/{job_id}")
+def view(job_id: str):
+    return FileResponse(VIEW, media_type="text/html", headers={"Cache-Control": "no-store"})
+
+
+@router.get("/model-viewer.js")
+def viewer_js():
+    return FileResponse(VIEWER_JS, media_type="text/javascript")
+
+
+def _state(job_id: str) -> dict:
+    s = api_v1.job_state(job_id)
+    for kind, f in ((s.get("result") or {}).get("files") or {}).items():
+        f["url"] = f"/m/api/jobs/{job_id}/files/{kind}"
+    return s
+
+
+@router.get("/api/jobs/{job_id}")
+def one(job_id: str):
+    return _state(job_id)
 
 
 @router.post("/api/jobs", status_code=202)
@@ -49,10 +73,7 @@ def jobs(limit: int = 20):
     found.sort(key=lambda j: j["created"], reverse=True)
     out = []
     for j in found[:max(1, min(limit, 50))]:
-        s = api_v1.job_state(j["id"])
-        for kind, f in ((s.get("result") or {}).get("files") or {}).items():
-            f["url"] = f"/m/api/jobs/{j['id']}/files/{kind}"
-        out.append(s)
+        out.append(_state(j["id"]))
     # everything the single GPU still has to do, studio jobs included
     busy = [j for j in storage.list_jobs(limit=500) if j["status"] in ("queued", "running")]
     return {"jobs": out, "running": sum(j["status"] == "running" for j in busy),
@@ -61,4 +82,6 @@ def jobs(limit: int = 20):
 
 @router.get("/api/jobs/{job_id}/files/{kind}")
 def files(job_id: str, kind: str):
-    return api_v1.get_file(job_id, kind)
+    f = api_v1.get_file(job_id, kind)
+    del f.headers["content-disposition"]   # show in the page / Quick Look instead of saving a file
+    return f

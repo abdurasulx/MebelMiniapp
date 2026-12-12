@@ -69,6 +69,14 @@ def download_u2net():
     tmp.rename(dst)
 
 
+def download_birefnet():
+    """rembg BiRefNet - background removal (~1 GB)."""
+    os.environ["U2NET_HOME"] = str(MODELS / "rembg")
+    from rembg import new_session
+    print("\n==> rembg BiRefNet background-removal model (~1 GB)", flush=True)
+    new_session("birefnet-general", providers=["CPUExecutionProvider"])
+
+
 def download_maskrcnn():
     """torchvision Mask R-CNN (COCO) - finds people in video frames (~170 MB)."""
     os.environ["TORCH_HOME"] = str(MODELS / "torchvision")
@@ -98,7 +106,7 @@ def main():
         os.environ.setdefault("HF_HUB_ENABLE_HF_TRANSFER", "0")
         for repo, pats, desc in REQUIRED + (OPTIONAL_TURBO if args.turbo else []):
             download_hf(repo, pats, desc)
-        download_u2net()
+        download_birefnet()
         download_maskrcnn()
 
     print("\nModel status:")
