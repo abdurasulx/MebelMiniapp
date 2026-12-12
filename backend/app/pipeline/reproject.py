@@ -100,7 +100,7 @@ def fit_camera(verts, faces, mask: np.ndarray) -> tuple[Camera, float]:
 
     cands = []
     for az in np.radians(np.arange(0, 360, 5)):
-        for el in np.radians([0, 8, 16, 24, 32, 42]):
+        for el in np.radians([0, 8, 16, 24, 32, 42, 52, 62]):
             for dist in (2.2, 3.2, 5.0):
                 p = [az, el, 0.0, dist, 0.4, 0.0, 0.0]
                 for _ in range(2):   # solve scale / shift from the bounding boxes
@@ -303,12 +303,17 @@ def apply_to_project(pid: str, mesh, painted: np.ndarray, coverage: np.ndarray, 
     from . import images as I
     try:
         chosen = I.select_mv_inputs(storage.list_images(pid))
+        order = [chosen[v] for v in ("front", "left", "back", "right") if v in chosen]
+        used = {i["id"] for i in order}
+        # raised corner shots ("top") and other whole-object photos add pixels the four sides do not see
+        order += [i for i in storage.list_images(pid) if i["id"] not in used and not i["excluded"]
+                  and i.get("view") in ("top", "detail")
+                  and (i["analysis"].get("object") or {}).get("coverage", 0) >= 0.05]
         photos = []
-        for view in ("front", "left", "back", "right"):
-            if view in chosen:
-                rgba = np.asarray(Image.open(storage.processed_path(chosen[view])).convert("RGBA"))
-                if (rgba[..., 3] > 127).mean() > 0.01 and (rgba[..., 3] < 128).mean() > 0.01:   # needs a cut-out
-                    photos.append((rgba[..., :3].copy(), rgba[..., 3].copy()))
+        for img in order[:10]:
+            rgba = np.asarray(Image.open(storage.processed_path(img)).convert("RGBA"))
+            if (rgba[..., 3] > 127).mean() > 0.01 and (rgba[..., 3] < 128).mean() > 0.01:   # needs a cut-out
+                photos.append((rgba[..., :3].copy(), rgba[..., 3].copy()))
         if not photos:
             return painted, []
         albedo, report = reproject(mesh, painted, coverage, photos, progress)

@@ -61,6 +61,8 @@ const VIEWS = [
   ["left", "Chap", "Old tomoni rasmning CHAP chetida ko‘rinsin"],
   ["back", "Orqa", "Orqasidan to‘g‘ri"],
   ["right", "O‘ng", "Old tomoni rasmning O‘NG chetida ko‘rinsin"],
+  ["lefttop", "Chap tepa", "Chap-old burchakdan, 45° tepadan, to‘liq ko‘rinsin"],
+  ["righttop", "O‘ng tepa", "O‘ng-old burchakdan, 45° tepadan, to‘liq ko‘rinsin"],
 ];
 const picked = {};
 const $ = (id) => document.getElementById(id);
@@ -96,7 +98,8 @@ $("send").onclick = () => {
   const form = new FormData();
   const views = VIEWS.map((v) => v[0]).filter((k) => picked[k]);
   form.append("name", $("name").value || "Mebel");
-  form.append("views", JSON.stringify(views));
+  // the two raised corner shots only feed the texture; the server calls them "top"
+  form.append("views", JSON.stringify(views.map((k) => (k.endsWith("top") ? "top" : k))));
   views.forEach((k) => form.append("photos", picked[k], k + ".jpg"));
   ["width", "height", "depth", "quality"].forEach((id) => form.append(id, $(id).value));
   const xhr = new XMLHttpRequest();
