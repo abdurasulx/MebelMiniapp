@@ -534,7 +534,11 @@ def stage_texture(ctx: JobContext, params: dict):
     for i, v in enumerate(views):
         v.resize((512, 512)).save(tdir / "views" / f"gen_{i}.png")
     from .pipeline.pbr import save_map
-    save_map(albedo, tdir / "albedo_raw.png")
+    from .pipeline import reproject as R
+    save_map(albedo, tdir / "albedo_paint.png")    # what the paint model drew
+    albedo, photo_report = R.apply_to_project(ctx.pid, uv_mesh, albedo, coverage,
+                                              lambda f, m: ctx.progress(0.92 + 0.07 * f, m))
+    save_map(albedo, tdir / "albedo_raw.png")      # with the real photo pixels on top
     Image.fromarray((coverage * 255).astype(np.uint8)).save(tdir / "coverage.png")
     # UV-unwrapped low mesh (geometry + uv only)
     m = trimesh.Trimesh(uv_mesh.vertices, uv_mesh.faces, process=False,
@@ -544,7 +548,7 @@ def stage_texture(ctx: JobContext, params: dict):
     _uv_mask(m, albedo.shape[0]).save(tdir / "uv_mask.png")
     storage.update_project(ctx.pid, data={"generation": {"texture": {
         "texture_size": int(p["texture_size"]), "paint_steps": int(p["paint_steps"]), "refs": order[:len(refs)],
-        "texture_time": time.time()}}})
+        "texture_time": time.time(), "photo_projection": photo_report}}})
     ctx.progress(1.0, "Texture generated")
 
 
