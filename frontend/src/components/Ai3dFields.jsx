@@ -37,16 +37,50 @@ export function ai3dError(e) {
   return e.message;
 }
 
+const GUIDE = [
+  ["Yorug‘lik va joy", [
+    "Yumshoq kunduzgi yorug‘lik (bulutli kun yoki deraza yoni), deraza orqangizda bo‘lsin.",
+    "To‘g‘ri quyosh, chaqmoq (flash), sariq yoki rangli lampa bo‘lmasin: rang o‘zgaradi, oq dog‘ modelda qoladi.",
+    "Bir xil rangli, mebeldan ajralib turadigan fon. Kadrda odam va begona buyum bo‘lmasin.",
+  ]],
+  ["Kamera", [
+    "1x yoki 2x linza (0.5x emas), filtr va portret rejimisiz.",
+    "Mebel to‘liq sig‘sin, oyoq va g‘ildiraklar kesilmasin.",
+    "Old, orqa, chap, o‘ng rasmlarni bir xil balandlik va masofadan oling.",
+    "Mebelni burmang, o‘zingiz aylaning. Telegramdagi siqilgan nusxa emas, asl rasmni yuklang.",
+  ]],
+  ["O‘lchamlar", [
+    "Lenta bilan o‘lchang: eni (eng keng joyi), bo‘yi (poldan eng tepagacha), chuqurligi (oldidan orqasigacha).",
+  ]],
+];
+
+function PhotoGuide() {
+  return (
+    <details className="rounded-xl border p-3 text-xs" style={{ borderColor: "var(--border)" }}>
+      <summary className="cursor-pointer text-sm font-semibold">Qanday rasmga olish kerak?</summary>
+      <p className="mt-2" style={{ color: "var(--muted)" }}>
+        AI rasmlardan shaklni yasaydi, ko‘ringan joylarga sizning suratingiz ko‘chiriladi. Ko‘rinmagan joyni AI taxmin
+        qiladi, shuning uchun xaridorga o‘lcham va ko‘rinish taxminiy deb ko‘rsatiladi.
+      </p>
+      {GUIDE.map(([title, items]) => (
+        <div key={title} className="mt-2">
+          <div className="font-semibold">{title}</div>
+          <ul className="mt-1 list-disc pl-5">
+            {items.map((text) => <li key={text}>{text}</li>)}
+          </ul>
+        </div>
+      ))}
+    </details>
+  );
+}
+
 export default function Ai3dFields({ value, onChange }) {
   const setPhoto = (key, file) =>
     onChange({ ...value, photos: { ...value.photos, [key]: { file, preview: URL.createObjectURL(file) } } });
 
   return (
     <div className="flex w-full flex-col gap-3">
-      <p className="text-xs" style={{ color: "var(--muted)" }}>
-        7 ta rasm: yumshoq kunduzgi yorug‘lik, bir xil fon, filtrsiz. Model AI yordamida yaratiladi — xaridorga
-        o‘lcham va ko‘rinish taxminiy deb ko‘rsatiladi.
-      </p>
+      <PhotoGuide />
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {AI_VIEWS.map(([key, title, hint]) => (
           <label
