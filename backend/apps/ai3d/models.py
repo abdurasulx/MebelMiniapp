@@ -22,6 +22,7 @@ class Generation(BaseModel):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="ai3d_generations")
     company = models.ForeignKey("companies.Company", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     product = models.ForeignKey("products.Product", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    variant = models.ForeignKey("products.Variant", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     name = models.CharField(max_length=200)
     # mijoz yuboradigan kalit: bir so'rov ikki marta GPU ishi boshlamasin
     client_request_id = models.CharField(max_length=64, blank=True)

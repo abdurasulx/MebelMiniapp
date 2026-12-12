@@ -12,7 +12,9 @@ from PIL import Image
 from rest_framework.test import APITestCase
 
 from apps.companies.models import Company
+from apps.assets.models import Model3D
 from apps.notifications.models import Notification
+from apps.products.models import Category, Product, Variant
 
 from . import runpod, services, storage
 from .models import VIEWS, Generation
@@ -50,7 +52,11 @@ class Ai3dTests(APITestCase):
 
     def setUp(self):
         self.owner = User.objects.create_user(email="o@test.uz", password="x", role="company_owner")
-        Company.objects.create(owner=self.owner, name="F", slug="f")
+        company = Company.objects.create(owner=self.owner, name="F", slug="f")
+        category = Category.objects.create(name_uz="Stul")
+        self.product = Product.objects.create(company=company, category=category, name_uz="Kreslo",
+                                              model_source="ai")
+        self.variant = Variant.objects.create(product=self.product, name="qora", base_price=100)
         self.client.force_authenticate(self.owner)
         self.jobs = []
         submit = patch.object(runpod, "submit", side_effect=self._submit)
@@ -62,7 +68,8 @@ class Ai3dTests(APITestCase):
         return f"job-{len(self.jobs)}"
 
     def create(self, **extra):
-        return self.client.post("/api/v1/ai3d/", form(**extra), format="multipart")
+        data = form(**{"product": str(self.product.id), "variant": str(self.variant.id), **extra})
+        return self.client.post("/api/v1/ai3d/", data, format="multipart")
 
     def finish(self, gen_id, state="COMPLETED", upload=True, **data):
         gen = Generation.objects.get(pk=gen_id)
@@ -182,3 +189,41 @@ class Ai3dTests(APITestCase):
             url = storage.signed_url("ai3d/1/output/glb.glb", "put")
         self.assertTrue(url.startswith("https://acc.r2.cloudflarestorage.com/b/ai3d/"))
         self.assertIn("X-Amz-Signature", url)
+
+    def test_result_is_attached_to_the_variant_and_replaced_on_regeneration(self):
+        self.finish(self.create().json()["id"])
+        first = Model3D.objects.get(variant=self.variant)
+        self.assertTrue(first.is_ai_generated)
+        self.finish(self.create().json()["id"])
+        second = Model3D.objects.get(variant=self.variant)
+        self.assertEqual(first.pk, second.pk)
+        self.assertNotEqual(first.glb_file.name, second.glb_file.name)
+
+    def test_pro_product_cannot_generate(self):
+        Product.objects.filter(pk=self.product.pk).update(model_source="pro")
+        self.assertEqual(self.create().status_code, 400)
+        self.assertEqual(self.submit.call_count, 0)
+
+    def test_variant_of_another_product_rejected(self):
+        other = Product.objects.create(company=self.product.company, category=self.product.category,
+                                       name_uz="Boshqa", model_source="ai")
+        self.assertEqual(self.create(product=str(other.id)).status_code, 400)
+
+    def test_source_is_locked_once_models_exist(self):
+        url = f"/api/v1/products/{self.product.id}/"
+        self.assertEqual(self.client.patch(url, {"model_source": "pro"}).status_code, 200)
+        self.assertEqual(self.client.patch(url, {"model_source": "ai"}).status_code, 200)
+        self.finish(self.create().json()["id"])
+        self.assertEqual(self.client.patch(url, {"model_source": "pro"}).status_code, 400)
+
+    def test_ai_product_rejects_file_upload_and_pro_product_rejects_ai_file(self):
+        def upload():
+            return self.client.post("/api/v1/models3d/", {
+                "variant": str(self.variant.id),
+                "glb_file": SimpleUploadedFile("a.glb", glb(), content_type="model/gltf-binary")},
+                format="multipart")
+
+        self.assertEqual(upload().status_code, 400)                     # AI mahsulotga fayl
+        Product.objects.filter(pk=self.product.pk).update(model_source="pro")
+        self.assertEqual(upload().status_code, 400)                     # Pro mahsulotga AI fayl
+        self.assertFalse(Model3D.objects.filter(variant=self.variant).exists())

@@ -3,7 +3,7 @@ from PIL import Image
 from rest_framework import serializers
 
 from apps.companies.views import user_company
-from apps.products.models import Product
+from apps.products.models import Product, Variant
 
 from . import storage
 from .models import VIEWS, Generation
@@ -39,12 +39,13 @@ def _dimension():
 
 
 class CreateGenerationSerializer(serializers.Serializer):
-    name = serializers.CharField(max_length=200)
+    name = serializers.CharField(max_length=200, required=False, allow_blank=True)
     width_cm = _dimension()
     height_cm = _dimension()
     depth_cm = _dimension()
     quality = serializers.ChoiceField(("draft", "standard", "high"), default="standard")
-    product = serializers.UUIDField(required=False, allow_null=True)
+    product = serializers.UUIDField()
+    variant = serializers.UUIDField(required=False, allow_null=True)
     client_request_id = serializers.CharField(max_length=64, required=False, allow_blank=True, default="")
 
     def get_fields(self):
@@ -54,13 +55,25 @@ class CreateGenerationSerializer(serializers.Serializer):
         return fields
 
     def validate_product(self, value):
-        if value is None:
-            return None
         company = user_company(self.context["request"].user)
         product = Product.objects.filter(pk=value, company=company, is_deleted=False).first() if company else None
         if not product:
             raise serializers.ValidationError("Bunday mahsulot sizning firmangizda yo'q.")
+        if product.model_source != Product.ModelSource.AI:
+            raise serializers.ValidationError("Bu mahsulot 3D turi \"Rasmdan (AI)\" emas.")
         return product
+
+    def validate(self, attrs):
+        product, variant_id = attrs["product"], attrs.get("variant")
+        attrs["variant"] = None
+        if variant_id:
+            attrs["variant"] = Variant.objects.filter(pk=variant_id, product=product, is_deleted=False).first()
+            if not attrs["variant"]:
+                raise serializers.ValidationError({"variant": "Bu variant shu mahsulotga tegishli emas."})
+        if not attrs.get("name"):
+            suffix = f" — {attrs['variant'].name}" if attrs["variant"] else ""
+            attrs["name"] = f"{product.name_uz}{suffix}"[:200]
+        return attrs
 
 
 class GenerationSerializer(serializers.ModelSerializer):
@@ -70,7 +83,7 @@ class GenerationSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Generation
-        fields = ("id", "name", "product", "status", "status_display", "progress", "stage", "error",
+        fields = ("id", "name", "product", "variant", "status", "status_display", "progress", "stage", "error",
                   "width_cm", "height_cm", "depth_cm", "quality", "attempts", "result",
                   "glb_url", "thumbnail_url", "created_at", "finished_at")
 

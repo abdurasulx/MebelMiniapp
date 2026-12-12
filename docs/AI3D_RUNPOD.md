@@ -3,15 +3,16 @@
 ## Qanday ishlaydi
 
 ```
-Firma portali (7 rasm + o'lcham) → VIDA backend (apps/ai3d) → R2
+Mahsulot → Variantlar (7 rasm + o'lcham) → VIDA backend (apps/ai3d) → R2
       → RunPod Serverless (min 0 worker) → Hunyuan3D + Blender → GLB → R2
-      → firma portalida Three.js ko'rinishi (xohlasa mahsulotga biriktiriladi)
+      → variantga biriktiriladi va saytda ko'rsatiladi
 ```
 
 | Qism | Joyi |
 |---|---|
 | Backend | `backend/apps/ai3d/` |
-| Sahifa | firma portali → **AI 3D model** (`frontend/src/pages/firma/FirmaAi3d.jsx`) |
+| Sahifa | firma portali → mahsulot → **Variantlar** (`frontend/src/components/Ai3dFields.jsx`) |
+| Qoida | Mahsulotning 3D turi bitta: **Pro fayl** yoki **Rasmdan (AI)**; variantlar aralashmaydi (`Product.model_source`) |
 | GPU worker | `2dto3d model/serverless/handler.py`, `Dockerfile` |
 
 GPU worker R2 kalitini olmaydi: faqat 2 soatlik signed havolalar. Alohida Redis navbati

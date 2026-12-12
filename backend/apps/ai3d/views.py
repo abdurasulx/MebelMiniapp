@@ -48,6 +48,9 @@ class GenerationViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewse
 
     def get_queryset(self):
         qs = Generation.objects.filter(is_deleted=False)
+        product = self.request.query_params.get("product")
+        if product:
+            qs = qs.filter(product_id=product)
         if self.request.user.role == "platform_admin":
             return qs
         return qs.filter(user=self.request.user)      # har kim faqat o'zinikini ko'radi
@@ -73,7 +76,7 @@ class GenerationViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewse
             return Response({"detail": refusal[0]}, status=refusal[1])
         try:
             gen = Generation.objects.create(
-                user=request.user, company=user_company(request.user), product=data.get("product"),
+                user=request.user, company=user_company(request.user), product=data["product"], variant=data["variant"],
                 name=data["name"], client_request_id=key, quality=data["quality"],
                 width_cm=data["width_cm"], height_cm=data["height_cm"], depth_cm=data["depth_cm"])
         except IntegrityError:

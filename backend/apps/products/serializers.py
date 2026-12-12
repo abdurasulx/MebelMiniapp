@@ -188,6 +188,7 @@ class ProductSerializer(StorageStampMixin, serializers.ModelSerializer):
             "images",
             "is_liked",
             "model3d",
+            "model_source",
             "available_quantity",
             "pricing",
             "company_is_verified",
@@ -279,6 +280,14 @@ class ProductSerializer(StorageStampMixin, serializers.ModelSerializer):
         return ManufacturedUnit.objects.filter(
             product=obj, status=ManufacturedUnit.Status.IN_STOCK, is_deleted=False
         ).count()
+
+    def validate_model_source(self, value):
+        product = self.instance
+        if product and value != product.model_source and product.has_3d_model():
+            raise serializers.ValidationError(
+                "3D fayllar allaqachon bor. Turini o'zgartirish uchun avval barcha variantlarni o'chiring."
+            )
+        return value
 
     def get_model3d(self, obj):
         from apps.assets.serializers import Model3DSerializer

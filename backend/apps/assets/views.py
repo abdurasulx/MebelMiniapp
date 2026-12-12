@@ -56,11 +56,28 @@ class Model3DViewSet(viewsets.ModelViewSet):
         return {"product": product}
 
     def perform_create(self, serializer):
-        serializer.save(**self._resolve_owner())
+        owner = self._resolve_owner()
+        variant = owner.get("variant")
+        self._check_source(variant.product if variant else owner["product"], serializer)
+        serializer.save(**owner)
+
+    def _check_source(self, product, serializer):
+        """Fayl yuklash faqat "Pro" mahsulotda; AI yaratgan faylni Pro deb o'tkazib bo'lmaydi."""
+        files = [f for f in (serializer.validated_data.get(n) for n in ("glb_file", "usdz_file")) if f]
+        if not files:
+            return
+        if product.model_source == Product.ModelSource.AI:
+            raise ValidationError("Bu mahsulot \"Rasmdan (AI)\" turida: fayl emas, rasm yuklanadi.")
+        if any([Model3D.file_is_ai(f) for f in files]):
+            raise ValidationError(
+                "Bu fayl AI'da rasmlardan yaratilgan. Pro fayl sifatida yuklab bo'lmaydi: "
+                "mahsulot 3D turini \"Rasmdan (AI)\" qiling."
+            )
 
     def perform_update(self, serializer):
         if not can_manage(self.request.user, serializer.instance.owning_product.company):
             raise PermissionDenied("Bu mahsulot sizniki emas")
+        self._check_source(serializer.instance.owning_product, serializer)
         serializer.save()
 
     def perform_destroy(self, instance):

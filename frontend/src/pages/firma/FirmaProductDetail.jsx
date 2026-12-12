@@ -1,5 +1,5 @@
 import { safeSession } from "../../storage";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft, ArrowUp, ArrowDown, Check, CheckCircle2,
@@ -12,6 +12,7 @@ import BlockingLoader from "../../components/BlockingLoader";
 import { captureAndUpload, CaptureCancelled, renderSources, reportRenderFailure } from "../../lib/captureRenders";
 import { portalURLFor } from "../../portal";
 import { POSITIONS } from "../../positions";
+import Ai3dFields, { ai3dError, ai3dForm, ai3dReady, emptyAi3d } from "../../components/Ai3dFields";
 import Model3DPartPicker from "../../components/Model3DPartPicker";
 
 // Bu sahifa avval o'zining alohida "enterprise" rang tizimidan
@@ -585,6 +586,145 @@ function GeneralTab({ product, categories, onDone }) {
 
 // ============================== Variantlar ==============================
 
+const AI_ACTIVE = ["queued", "in_progress"];
+const AI_STAGES = { analyze: "rasmlar tahlili", shape: "shakl", texture: "tekstura", bake: "pishirish", pbr: "materiallar", export: "eksport" };
+const MODEL_SOURCES = [
+  ["pro", "Pro fayl", "Bazis yoki dizayner tayyorlagan 3D fayl — aniq o‘lcham"],
+  ["ai", "Rasmdan (AI)", "7 ta rasmdan AI yasaydi — o‘lcham va ko‘rinish taxminiy"],
+];
+
+/** Mahsulotning AI topshiriqlari (har variant uchun eng oxirgisi), tugamaganlari kuzatiladi. */
+function useAiJobs(productId, enabled, onDone) {
+  const [jobs, setJobs] = useState([]);
+  const reload = useCallback(
+    () => api(`/ai3d/?product=${productId}`).then((d) => setJobs(d.results || [])).catch(() => {}),
+    [productId],
+  );
+  useEffect(() => {
+    if (enabled) reload();
+  }, [enabled, reload]);
+
+  const activeIds = jobs.filter((j) => AI_ACTIVE.includes(j.status)).map((j) => j.id).join(",");
+  useEffect(() => {
+    if (!activeIds) return undefined;
+    const timer = setInterval(async () => {
+      const fresh = await Promise.all(activeIds.split(",").map((id) => api(`/ai3d/${id}/`).catch(() => null)));
+      setJobs((list) => list.map((j) => fresh.find((f) => f?.id === j.id) || j));
+      if (fresh.some((f) => f?.status === "completed")) onDone(); // model variantga biriktirildi
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [activeIds, onDone]);
+
+  return { jobs, reload };
+}
+
+function SourcePicker({ product, locked, onDone, onError }) {
+  const choose = async (value) => {
+    if (value === product.model_source) return;
+    onError("");
+    try {
+      await api(`/products/${product.id}/`, { method: "PATCH", body: { model_source: value } });
+      onDone();
+    } catch (err) {
+      onError([].concat(err.body?.model_source || err.message).join(" "));
+    }
+  };
+
+  return (
+    <div style={{ marginBottom: 14 }}>
+      <div className="label">3D fayl turi (butun mahsulot uchun bitta)</div>
+      <div role="radiogroup" style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 6 }}>
+        {MODEL_SOURCES.map(([value, title, hint]) => {
+          const active = product.model_source === value;
+          return (
+            <button
+              key={value} type="button" role="radio" aria-checked={active}
+              disabled={locked && !active} onClick={() => choose(value)}
+              style={{
+                flex: "1 1 220px", textAlign: "left", padding: "10px 14px", borderRadius: 12,
+                border: `${active ? 2 : 1}px solid ${active ? "var(--primary-deep, #1d3a2f)" : ENT.border}`,
+                background: active ? ENT.bg : "transparent", color: ENT.text,
+                cursor: locked && !active ? "not-allowed" : "pointer", opacity: locked && !active ? 0.5 : 1,
+              }}
+            >
+              <div style={{ fontSize: 14, fontWeight: 700 }}>{title}</div>
+              <div style={{ fontSize: 12, color: ENT.muted }}>{hint}</div>
+            </button>
+          );
+        })}
+      </div>
+      {locked && (
+        <p style={{ fontSize: 11.5, color: ENT.muted, margin: "6px 0 0" }}>
+          Barcha variantlar shu turda. Turini o‘zgartirish uchun avval variantlarni o‘chiring.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function AiJobStatus({ job, onRetry }) {
+  const [error, setError] = useState("");
+  if (!job || job.status === "completed") return null;
+  if (AI_ACTIVE.includes(job.status)) {
+    return <Pill tone="warning">AI: {job.status === "queued" ? "navbatda" : `${AI_STAGES[job.stage] || job.stage} ${job.progress}%`}</Pill>;
+  }
+  const retry = async () => {
+    try {
+      await api(`/ai3d/${job.id}/retry/`, { method: "POST" });
+      onRetry();
+    } catch (err) {
+      setError(ai3dError(err));
+    }
+  };
+  return (
+    <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
+      <Pill tone="danger">AI: xatolik</Pill>
+      <span style={{ fontSize: 11, color: ENT.muted, textAlign: "right" }}>{error || job.error}</span>
+      <EntButton small variant="ghost" onClick={retry}>Qayta urinish</EntButton>
+    </span>
+  );
+}
+
+function VariantAiSection({ productId, variant, job, onJob }) {
+  const [ai, setAi] = useState(emptyAi3d);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const running = AI_ACTIVE.includes(job?.status);
+
+  const start = async () => {
+    setError("");
+    setBusy(true);
+    try {
+      await apiUpload("/ai3d/", ai3dForm(ai, { product: productId, variant: variant.id }));
+      setAi(emptyAi3d());
+      await onJob();
+    } catch (err) {
+      setError(ai3dError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 10, width: "100%" }}>
+      <div className="label">{variant.model3d ? "3D modelni rasmlardan yangilash" : "3D model — rasmlardan"}</div>
+      {running ? (
+        <p style={{ fontSize: 12.5, color: ENT.muted }}>Model tayyorlanmoqda, biroz kuting.</p>
+      ) : (
+        <>
+          <Ai3dFields value={ai} onChange={setAi} />
+          <div>
+            <EntButton small type="button" onClick={start} disabled={busy || !ai3dReady(ai)}>
+              {busy ? "Yuklanmoqda…" : "3D model yasash"}
+            </EntButton>
+          </div>
+        </>
+      )}
+      {error && <div className="error">{error}</div>}
+    </div>
+  );
+}
+
 function VariantsTab({ product: p, onDone }) {
   const [error, setError] = useState("");
   const [variant, setVariant] = useState({ name: "", base_price: "", width: 1, height: 1, depth: 1 });
@@ -605,6 +745,10 @@ function VariantsTab({ product: p, onDone }) {
   }, [isProcessing, onDone]);
 
   const [uploadPct, setUploadPct] = useState(0);
+  const isAi = p.model_source === "ai";
+  const [ai, setAi] = useState(emptyAi3d);
+  const { jobs, reload: reloadJobs } = useAiJobs(p.id, isAi, onDone);
+  const hasModels = !!p.model3d || p.variants.some((v) => v.model3d) || jobs.some((j) => AI_ACTIVE.includes(j.status));
 
   const call = async (fn) => {
     try {
@@ -618,20 +762,30 @@ function VariantsTab({ product: p, onDone }) {
 
   const addVariant = async (e) => {
     e.preventDefault();
-    if (!modelFile) {
-      setError("3D fayl majburiy — variant uchun model tanlang");
+    if (isAi ? !ai3dReady(ai) : !modelFile) {
+      setError(isAi ? "7 ta rasm va o‘lchamlarni to‘liq kiriting" : "3D fayl majburiy — variant uchun model tanlang");
       return;
     }
     setError("");
     setBusy(true);
     let created = null;
     try {
-      created = await api(`/products/${p.id}/variants/`, { method: "POST", body: variant });
-      const fd = new FormData();
-      fd.append("variant", created.id);
-      fd.append("glb_file", modelFile);
+      // AI rejimida standart o'lcham ham kiritilgan santimetrlardan olinadi
+      const size = isAi
+        ? { width: (ai.dims.width_cm / 100).toFixed(2), height: (ai.dims.height_cm / 100).toFixed(2), depth: (ai.dims.depth_cm / 100).toFixed(2) }
+        : {};
+      created = await api(`/products/${p.id}/variants/`, { method: "POST", body: { ...variant, ...size } });
       setUploadPct(0);
-      await apiUpload("/models3d/", fd, { onProgress: setUploadPct });
+      if (isAi) {
+        await apiUpload("/ai3d/", ai3dForm(ai, { product: p.id, variant: created.id }), { onProgress: setUploadPct });
+        setAi(emptyAi3d());
+        await reloadJobs();
+      } else {
+        const fd = new FormData();
+        fd.append("variant", created.id);
+        fd.append("glb_file", modelFile);
+        await apiUpload("/models3d/", fd, { onProgress: setUploadPct });
+      }
       setVariant({ name: "", base_price: "", width: 1, height: 1, depth: 1 });
       setModelFile(null);
       setShowVariant(false);
@@ -643,7 +797,7 @@ function VariantsTab({ product: p, onDone }) {
       if (created) {
         await api(`/products/${p.id}/variants/${created.id}/`, { method: "DELETE" }).catch(() => {});
       }
-      setError(err.message);
+      setError(isAi ? ai3dError(err) : err.message);
     } finally {
       setBusy(false);
     }
@@ -661,6 +815,7 @@ function VariantsTab({ product: p, onDone }) {
       icon={Palette}
       actions={<EntButton small onClick={() => setShowVariant((v) => !v)}>+ Variant</EntButton>}
     >
+      <SourcePicker product={p} locked={hasModels} onDone={onDone} onError={setError} />
       {p.variants.length > 0 ? (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 12 }}>
           {p.variants.map((v) => (
@@ -724,14 +879,18 @@ function VariantsTab({ product: p, onDone }) {
                     <Pill tone={v.model3d.status === "ready" ? "success" : v.model3d.status === "failed" ? "danger" : "warning"}>
                       {v.model3d.status === "processing" ? "Qayta ishlanmoqda…" : v.model3d.status_display}
                     </Pill>
-                  ) : (
-                    <Pill tone="danger">3D fayl yo'q</Pill>
+                  ) : isAi && jobs.some((j) => j.variant === v.id) ? null : (
+                    <Pill tone="danger">{isAi ? "3D model yo'q" : "3D fayl yo'q"}</Pill>
                   )}
+                  {isAi && <AiJobStatus job={jobs.find((j) => j.variant === v.id)} onRetry={reloadJobs} />}
                 </Row>
               </div>
               {editingId === v.id && (
                 <div style={{ marginTop: 8 }}>
-                  <VariantEditForm productId={p.id} variant={v} onDone={onDone} onClose={() => setEditingId(null)} />
+                  <VariantEditForm
+                    productId={p.id} variant={v} isAi={isAi} job={jobs.find((j) => j.variant === v.id)}
+                    onJob={reloadJobs} onDone={onDone} onClose={() => setEditingId(null)}
+                  />
                 </div>
               )}
             </div>
@@ -751,20 +910,29 @@ function VariantsTab({ product: p, onDone }) {
             <label className="label">Narx (so'm)</label>
             <input className="input" type="number" min="0" value={variant.base_price} onChange={(e) => setVariant({ ...variant, base_price: e.target.value })} required />
           </div>
-          <div style={{ minWidth: 220 }}>
-            <label className="label">3D fayl (GLB/FBX/OBJ/DAE yoki .zip/.rar) *</label>
-            <input
-              className="input"
-              type="file"
-              accept=".glb,.gltf,.fbx,.obj,.dae,.zip,.rar"
-              onChange={(e) => setModelFile(e.target.files[0])}
-              required
-            />
-          </div>
+          {isAi ? (
+            <Ai3dFields value={ai} onChange={setAi} />
+          ) : (
+            <div style={{ minWidth: 220 }}>
+              <label className="label">3D fayl (GLB/FBX/OBJ/DAE yoki .zip/.rar) *</label>
+              <input
+                className="input"
+                type="file"
+                accept=".glb,.gltf,.fbx,.obj,.dae,.zip,.rar"
+                onChange={(e) => setModelFile(e.target.files[0])}
+                required
+              />
+            </div>
+          )}
           <EntButton type="submit" disabled={busy}>{busy ? "Yuklanmoqda…" : "Qo'shish"}</EntButton>
         </form>
       )}
-      {busy && <BlockingLoader label={`Model yuklanmoqda… ${uploadPct}%`} percent={uploadPct} hint="Yuklash tugagach rasmlar avtomatik olinadi." />}
+      {busy && (
+        <BlockingLoader
+          label={`${isAi ? "Rasmlar" : "Model"} yuklanmoqda… ${uploadPct}%`} percent={uploadPct}
+          hint={isAi ? "Model bir necha daqiqada tayyor bo'ladi." : "Yuklash tugagach rasmlar avtomatik olinadi."}
+        />
+      )}
       {!busy && isProcessing && <BlockingLoader label="Model qayta ishlanmoqda…" hint="Tayyor bo'lgach rasmlar avtomatik olinadi." />}
       {error && <div className="error" style={{ marginTop: 12 }}>{error}</div>}
     </Card>
@@ -779,7 +947,7 @@ function toDatetimeLocal(iso) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-function VariantEditForm({ productId, variant, onDone, onClose }) {
+function VariantEditForm({ productId, variant, isAi, job, onJob, onDone, onClose }) {
   const [form, setForm] = useState({
     name: variant.name,
     base_price: variant.base_price,
@@ -863,7 +1031,11 @@ function VariantEditForm({ productId, variant, onDone, onClose }) {
         <EntButton small variant="ghost" type="button" onClick={onClose}>Bekor</EntButton>
       </div>
       <div style={{ width: "100%", marginTop: 4, paddingTop: 10, borderTop: `1px solid ${ENT.border}` }}>
-        <VariantModelSection variant={variant} onDone={onDone} />
+        {isAi ? (
+          <VariantAiSection productId={productId} variant={variant} job={job} onJob={onJob} />
+        ) : (
+          <VariantModelSection variant={variant} onDone={onDone} />
+        )}
       </div>
     </form>
   );

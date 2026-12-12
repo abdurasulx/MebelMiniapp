@@ -183,19 +183,26 @@ def sync(gen: Generation) -> Generation:
 
 
 def attach_to_product(gen: Generation):
-    """Mahsulotda hali 3D model bo'lmasa, natijani unga biriktiradi (dizaynernikini almashtirmaydi)."""
+    """Natijani variantga (bo'lmasa mahsulotga) biriktiradi. Faqat "AI" turidagi mahsulotda."""
     from apps.assets.geometry import extract_bbox
     from apps.assets.models import Model3D
     from apps.assets.serializers import Model3DSerializer
+    from apps.products.models import Product
 
-    if not gen.product_id or Model3D.objects.filter(product_id=gen.product_id).exists():
+    if not gen.product_id or gen.product.model_source != Product.ModelSource.AI:
         return
+    if gen.variant_id and gen.variant.is_deleted:
+        return
+    target = {"variant_id": gen.variant_id} if gen.variant_id else {"product_id": gen.product_id}
+    model = Model3D.objects.filter(**target).first() or Model3D(**target)   # qayta yaratilsa almashtiriladi
     data = storage.get(gen.key("glb"))
-    model = Model3D(product_id=gen.product_id,
-                    scale_width=gen.width_cm / 100, scale_height=gen.height_cm / 100, scale_depth=gen.depth_cm / 100)
+    model.scale_width, model.scale_height, model.scale_depth = (
+        gen.width_cm / 100, gen.height_cm / 100, gen.depth_cm / 100)
+    model.usdz_file = None
     model.glb_file = ContentFile(data, name=f"ai-{gen.id}.glb")
     model.apply_bbox(extract_bbox(ContentFile(data)))
     model.status = Model3D.Status.PROCESSING
+    model.is_deleted = False
     model.save()
     # manbasi aniq ma'lum: belgi aniqlanishiga bog'liq qolmaydi
     Model3D.objects.filter(pk=model.pk).update(is_ai_generated=True)

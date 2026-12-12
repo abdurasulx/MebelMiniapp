@@ -25,7 +25,6 @@ import Liked from "./pages/Liked";
 import PrivacyPolicy from "./pages/PrivacyPolicy";
 import Support from "./pages/Support";
 import Employees from "./pages/Employees";
-import FirmaAi3d from "./pages/firma/FirmaAi3d";
 import FirmaDashboard from "./pages/firma/FirmaDashboard";
 import FirmaOrders from "./pages/firma/FirmaOrders";
 import FirmaOrderDetail from "./pages/firma/FirmaOrderDetail";
@@ -74,7 +73,6 @@ import {
   Smartphone,
   UserX,
   Store,
-  Box,
 } from "lucide-react";
 
 const ADMIN_MENU = [
@@ -91,7 +89,6 @@ const ADMIN_MENU = [
 const FIRMA_MENU = [
   { to: "/", icon: LayoutDashboard, label: "Dashboard", end: true, group: "Asosiy" },
   { to: "/products", icon: Sofa, label: "Mahsulotlar", group: "Katalog" },
-  { to: "/ai3d", icon: Box, label: "AI 3D model", group: "Katalog" },
   { to: "/orders", icon: Package, label: "Buyurtmalar", group: "Savdo" },
   { to: "/production", icon: Hammer, label: "Ishlab chiqarish", group: "Ishlab chiqarish" },
   { to: "/warehouses", icon: Warehouse, label: "Omborlar", group: "Ishlab chiqarish" },
@@ -346,7 +343,6 @@ export default function App() {
           <Route path="/" element={<FirmaDashboard />} />
           <Route path="/products" element={<FirmaProducts />} />
           <Route path="/products/:id" element={<FirmaProductDetail />} />
-          <Route path="/ai3d" element={<FirmaAi3d />} />
           <Route path="/employees" element={<OwnerOnly><Employees /></OwnerOnly>} />
           <Route path="/orders" element={<FirmaOrders />} />
           <Route path="/orders/:id" element={<FirmaOrderDetail />} />

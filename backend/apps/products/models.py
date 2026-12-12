@@ -58,6 +58,14 @@ class Product(BaseModel, StoredFileMixin):
         READY = "ready", "Tayyor"
         FAILED = "failed", "Xatolik"
 
+    # 3D manbasi butun mahsulot uchun bitta: barcha variantlar yo tayyor (Pro) fayl,
+    # yo rasmlardan AI yaratgan model bo'ladi — aralashtirilmaydi.
+    class ModelSource(models.TextChoices):
+        PRO = "pro", "Pro fayl (Bazis / dizayner)"
+        AI = "ai", "Rasmdan (AI)"
+
+    model_source = models.CharField(max_length=3, choices=ModelSource.choices, default=ModelSource.PRO)
+
     render_status = models.CharField(
         max_length=12, choices=RenderStatus.choices, default=RenderStatus.NONE, db_index=True
     )
@@ -91,6 +99,14 @@ class Product(BaseModel, StoredFileMixin):
         # CLIP embedding'ni Qdrant'ga yozish — bu Postgres'dan mustaqil,
         # shuning uchun pk saqlangandan keyin, alohida qadam sifatida.
         upsert_product_embedding(self)
+
+    def has_3d_model(self):
+        """Mahsulot yoki uning (o'chirilmagan) variantlaridan birida 3D fayl bormi."""
+        from apps.assets.models import Model3D
+
+        return Model3D.objects.filter(
+            models.Q(product=self) | models.Q(variant__product=self, variant__is_deleted=False), is_deleted=False
+        ).exists()
 
     def __str__(self):
         return self.name_uz
