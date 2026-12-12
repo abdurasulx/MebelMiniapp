@@ -204,15 +204,15 @@ ctr=(mn+mx)/2; r=(mx-mn).length/2
 sc=bpy.context.scene
 sc.render.engine='BLENDER_EEVEE' if 'BLENDER_EEVEE' in [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties['engine'].enum_items] else 'BLENDER_EEVEE_NEXT'
 sc.render.resolution_x=sc.render.resolution_y={size}
-sc.render.film_transparent=False
+sc.render.film_transparent=True
 w=bpy.data.worlds.new('w'); sc.world=w; w.use_nodes=True
-w.node_tree.nodes['Background'].inputs[0].default_value=(1,1,1,1); w.node_tree.nodes['Background'].inputs[1].default_value=1.0
+w.node_tree.nodes['Background'].inputs[0].default_value=(1,1,1,1); w.node_tree.nodes['Background'].inputs[1].default_value=0.55
 cam=bpy.data.cameras.new('c'); co=bpy.data.objects.new('c',cam); sc.collection.objects.link(co); sc.camera=co
 cam.lens=50
 d=r*3.2
 co.location=ctr+mathutils.Vector((d*math.sin(math.radians(35)), -d*math.cos(math.radians(35)), d*0.45))
 co.rotation_euler=(ctr-co.location).to_track_quat('-Z','Y').to_euler()
-l=bpy.data.lights.new('k','SUN'); l.energy=3; lo=bpy.data.objects.new('k',l); sc.collection.objects.link(lo); lo.rotation_euler=(math.radians(50),0,math.radians(30))
+l=bpy.data.lights.new('k','SUN'); l.energy=1.2; lo=bpy.data.objects.new('k',l); sc.collection.objects.link(lo); lo.rotation_euler=(math.radians(50),0,math.radians(30))
 sc.render.filepath=r'{out_png}'
 sc.view_settings.view_transform='Standard'
 bpy.ops.render.render(write_still=True)
