@@ -143,6 +143,8 @@ function card(job) {
   const view = job.status === "done" && r?.files.glb ? "/m/view/" + job.job_id : null;
   if (r?.files.thumbnail) {
     const img = el("img", { src: r.files.thumbnail.url, alt: job.name });
+    let tries = 0;   // a slow tunnel can drop a picture; the list is not redrawn, so retry here
+    img.onerror = () => { if (++tries <= 4) setTimeout(() => { img.src = r.files.thumbnail.url + "?retry=" + tries; }, 1500 * tries); };
     thumb = view ? el("a", { href: view }, img) : el("div", { className: "ph" }, img);
   }
   const info = el("div", { className: "info" }, el("b", { textContent: job.name }));
