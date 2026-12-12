@@ -32,6 +32,8 @@
   .job div.info { min-width: 0; flex: 1; font-size: 14px; }
   .bar { height: 6px; background: #e3e0d7; border-radius: 4px; margin-top: 6px; } .bar i { display: block; height: 100%; background: #3e6b2c; border-radius: 4px; }
   a { color: #3e6b2c; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .job .actions a, .job .actions img { display: block; width: 110px; height: 38px; }
 </style>
 </head>
 <body>
@@ -55,10 +57,10 @@
 </main>
 <script>
 const VIEWS = [
-  ["front", "Old", "Ro‘paradan, o‘rindiq balandligida"],
-  ["left", "Chap", "⬅ Mebelning old tomoni CHAPGA qarab tursin"],
+  ["front", "Old", "Mebelga ro‘para turing"],
+  ["left", "Chap", "Old tomoni rasmning CHAP chetida ko‘rinsin"],
   ["back", "Orqa", "Orqasidan to‘g‘ri"],
-  ["right", "O‘ng", "Mebelning old tomoni O‘NGGA qarab tursin ➡"],
+  ["right", "O‘ng", "Old tomoni rasmning O‘NG chetida ko‘rinsin"],
 ];
 const picked = {};
 const $ = (id) => document.getElementById(id);
@@ -115,6 +117,26 @@ $("send").onclick = () => {
 };
 
 const STAGES = { video: "video", analyze: "rasmlar tahlili", shape: "shakl", texture: "tekstura", bake: "pishirish", pbr: "materiallar", export: "eksport" };
+const probe = document.createElement("a");
+const IOS_AR = Boolean(probe.relList.supports && probe.relList.supports("ar"));
+const pill = (text, fill, color) => "data:image/svg+xml," + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="110" height="38"><rect x="1" y="1" width="108" height="36" rx="9" fill="' + fill + '" stroke="#1d3a2f" stroke-width="1.5"/>' +
+  '<text x="55" y="24" font-family="-apple-system,system-ui,sans-serif" font-size="14" font-weight="700" fill="' + color + '" text-anchor="middle">' + text + '</text></svg>');
+
+// two separate buttons: look at the model, or place it in the room
+function actions(job, view) {
+  const row = el("div", { className: "actions" });
+  row.append(el("a", { href: view }, el("img", { src: pill("3D ko‘rish", "#ffffff", "#1d3a2f"), alt: "3D ko‘rish" })));
+  if (job.result.files.usdz) {
+    // iPhone opens AR straight from the list (rel="ar" with the <img> as only child); elsewhere the 3D page offers it
+    const ar = el("a", { href: IOS_AR ? "/m/ar/" + job.job_id + ".usdz#allowsContentScaling=0" : view },
+                  el("img", { src: pill("AR ko‘rish", "#1d3a2f", "#d4f06b"), alt: "AR ko‘rish" }));
+    if (IOS_AR) ar.rel = "ar";
+    row.append(ar);
+  }
+  return row;
+}
+
 function card(job) {
   const r = job.result;
   let thumb = el("div", { className: "ph" });
@@ -133,7 +155,7 @@ function card(job) {
   } else if (job.status === "done") {
     const d = r.dimensions_cm;
     line("Tayyor ✓ " + d.width + " × " + d.height + " × " + d.depth + " sm");
-    if (view) info.append(el("a", { href: view, textContent: "3D ko‘rish va AR ›" }));
+    if (view) info.append(actions(job, view));
   } else line(job.status === "failed" ? "Xato: " + job.error : "Bekor qilingan", "err");
   return el("div", { className: "job" }, thumb, info);
 }
