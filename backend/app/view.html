@@ -8,23 +8,23 @@
 <script type="module" src="/m/model-viewer.js"></script>
 <style>
   html, body { margin: 0; height: 100%; background: #eeece6; color: #1d3a2f; font: 15px/1.4 -apple-system, system-ui, sans-serif; }
-  body { display: flex; flex-direction: column; }
+  body { display: flex; flex-direction: column; height: 100dvh; }
   header { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
   header a { color: #3e6b2c; text-decoration: none; font-weight: 700; }
   header b { font-size: 17px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   model-viewer { flex: 1; width: 100%; min-height: 0; }
-  #ios-ar { display: block; text-align: center; padding: 8px 16px 0; } #ios-ar[hidden] { display: none; } #ios-ar img { max-width: 100%; }
+  #ios-ar { display: block; text-align: center; padding: 0 16px 8px; } #ios-ar[hidden] { display: none; } #ios-ar img { max-width: 100%; }
   footer { padding: 10px 16px calc(14px + env(safe-area-inset-bottom)); text-align: center; }
-  button.ar { position: absolute; left: 16px; right: 16px; bottom: 16px; padding: 14px; border: 0; border-radius: 12px; background: #1d3a2f; color: #d4f06b; font-size: 16px; font-weight: 700; }
+  button.ar { position: absolute; left: 16px; right: 16px; top: 8px; padding: 14px; border: 0; border-radius: 12px; background: #1d3a2f; color: #d4f06b; font-size: 16px; font-weight: 700; }
 </style>
 </head>
 <body>
 <header><a href="/m">‹ Orqaga</a><b id="name">Yuklanmoqda…</b></header>
+<a id="ios-ar" rel="ar" hidden><img alt="Xonada ko‘rish (AR)"></a>
 <model-viewer id="mv" camera-controls touch-action="none" auto-rotate shadow-intensity="1" exposure="0.9"
               environment-image="neutral" ar ar-modes="webxr scene-viewer quick-look" ar-scale="fixed">
   <button slot="ar-button" class="ar">Xonada ko‘rish (AR)</button>
 </model-viewer>
-<a id="ios-ar" rel="ar" hidden><img alt="Xonada ko‘rish (AR)"></a>
 <footer id="dims">Barmoq yoki sichqoncha bilan aylantiring</footer>
 <script>
 const id = location.pathname.split("/").pop();
