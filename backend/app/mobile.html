@@ -118,7 +118,7 @@ $("send").onclick = () => {
 
 const STAGES = { video: "video", analyze: "rasmlar tahlili", shape: "shakl", texture: "tekstura", bake: "pishirish", pbr: "materiallar", export: "eksport" };
 const probe = document.createElement("a");
-const IOS_AR = Boolean(probe.relList.supports && probe.relList.supports("ar"));
+const IOS_AR = Boolean(probe.relList.supports && probe.relList.supports("ar")) || /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const pill = (text, fill, color) => "data:image/svg+xml," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="110" height="38"><rect x="1" y="1" width="108" height="36" rx="9" fill="' + fill + '" stroke="#1d3a2f" stroke-width="1.5"/>' +
   '<text x="55" y="24" font-family="-apple-system,system-ui,sans-serif" font-size="14" font-weight="700" fill="' + color + '" text-anchor="middle">' + text + '</text></svg>');

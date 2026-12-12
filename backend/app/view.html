@@ -39,7 +39,7 @@ const id = location.pathname.split("/").pop();
   if (usdz) mv.setAttribute("ios-src", usdz);
   // iPhone / iPad: Safari's own AR link (the <img> must be its only child); it replaces the viewer's button
   const link = document.getElementById("ios-ar");
-  if (usdz && link.relList.supports && link.relList.supports("ar")) {
+  if (usdz && ((link.relList.supports && link.relList.supports("ar")) || /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1))) {
     link.href = usdz + "#allowsContentScaling=0";   // keep the real size
     link.firstElementChild.src = "data:image/svg+xml," + encodeURIComponent(
       '<svg xmlns="http://www.w3.org/2000/svg" width="340" height="52"><rect width="340" height="52" rx="12" fill="#1d3a2f"/>' +

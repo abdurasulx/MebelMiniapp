@@ -6,9 +6,10 @@ No API key: like the rest of the studio UI it must only be reachable over a priv
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 
 from . import api_v1, storage
@@ -20,7 +21,8 @@ VIEWER_JS = Path(__file__).with_name("model-viewer.min.js")   # vendored <model-
 
 
 @router.get("")
-def page():
+def page(request: Request):
+    logging.getLogger("studio.phone").warning("phone page opened by: %s", request.headers.get("user-agent"))
     return FileResponse(PAGE, media_type="text/html", headers={"Cache-Control": "no-store"})
 
 
