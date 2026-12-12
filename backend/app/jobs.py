@@ -620,8 +620,12 @@ def stage_export(ctx: JobContext, params: dict):
     known = params.get("known_dimension")
     if known:   # API job: (re)calibrate from the real measurement - the geometry may have been regenerated
         high0 = _load_mesh(gdir / "high.glb")
-        s_ = M.calibrate(high0, known["axis"], float(known["value"]), known.get("unit", "cm"))
-        cal = {"axis": known["axis"], "value": float(known["value"]), "unit": known.get("unit", "cm"), "scale_m_per_unit": s_}
+        if "size" in known:   # all three sizes: fit every axis
+            s_ = M.calibrate_box(high0, known["size"], known.get("unit", "cm"))
+            cal = {"size": known["size"], "unit": known.get("unit", "cm"), "scale_m_per_unit": s_}
+        else:                 # jobs created before all three sizes became required
+            s_ = M.calibrate(high0, known["axis"], float(known["value"]), known.get("unit", "cm"))
+            cal = {"axis": known["axis"], "value": float(known["value"]), "unit": known.get("unit", "cm"), "scale_m_per_unit": s_}
         storage.update_project(ctx.pid, data={"calibration": cal})
     if cal:
         scale, scale_kind = cal["scale_m_per_unit"], "calibrated"

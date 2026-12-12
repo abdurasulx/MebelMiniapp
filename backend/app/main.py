@@ -32,6 +32,8 @@ log = logging.getLogger("studio")
 app = FastAPI(title="Furniture AI 3D Studio", version="1.0.0")
 from .api_v1 import api_key as _api_key, router as _api_v1  # noqa: E402
 app.include_router(_api_v1)
+from .mobile import router as _mobile  # noqa: E402
+app.include_router(_mobile)
 
 MAX_IMAGES = 20
 MIN_IMAGES = 4

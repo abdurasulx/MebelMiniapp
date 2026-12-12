@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>VIDA 3D</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.4 -apple-system, system-ui, sans-serif; background: #eeece6; color: #1d3a2f; }
+  main { max-width: 520px; margin: 0 auto; padding: 16px 16px calc(32px + env(safe-area-inset-bottom)); }
+  h1 { font-size: 22px; margin: 8px 0 12px; } h2 { font-size: 17px; margin: 24px 0 8px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .tile { position: relative; aspect-ratio: 1; border: 2px dashed #8aa093; border-radius: 14px; background: #fff;
+          display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+          overflow: hidden; cursor: pointer; padding: 8px; }
+  .tile b { font-size: 18px; } .tile small { color: #5e6b64; font-size: 12px; margin-top: 4px; }
+  .tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #fff; }
+  .tile span.tag { position: absolute; left: 8px; top: 8px; background: #1d3a2f; color: #d4f06b; border-radius: 8px; padding: 2px 8px; font-size: 12px; }
+  .tile.has { border-style: solid; border-color: #1d3a2f; }
+  input[type=file] { display: none; }
+  label.gallery { display: block; text-align: center; font-size: 13px; color: #3e6b2c; padding: 4px; text-decoration: underline; }
+  .dims { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .dims label { font-size: 13px; }
+  input[type=text], input[type=number], select { width: 100%; font-size: 16px; padding: 12px 10px; border: 1px solid #c9c6bc; border-radius: 10px; background: #fff; }
+  button { width: 100%; font-size: 17px; font-weight: 700; padding: 15px; border: 0; border-radius: 12px; background: #1d3a2f; color: #d4f06b; margin-top: 14px; }
+  button:disabled { opacity: .45; }
+  #msg { margin-top: 8px; font-size: 14px; } .err { color: #b3261e; }
+  .job { background: #fff; border-radius: 14px; padding: 12px; margin-bottom: 10px; display: flex; gap: 12px; }
+  .job > a, .job > .ph { width: 92px; height: 92px; flex: none; border-radius: 10px; background: #f1efe8; }
+  .job img { width: 92px; height: 92px; object-fit: contain; }
+  .job div.info { min-width: 0; flex: 1; font-size: 14px; }
+  .bar { height: 6px; background: #e3e0d7; border-radius: 4px; margin-top: 6px; } .bar i { display: block; height: 100%; background: #3e6b2c; border-radius: 4px; }
+  a { color: #3e6b2c; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Yangi 3D model</h1>
+  <input type="text" id="name" placeholder="Mebel nomi (masalan: Komod)">
+  <h2>Rasmlar</h2>
+  <div class="grid" id="tiles"></div>
+  <h2>O‘lchamlar, sm (majburiy)</h2>
+  <div class="dims">
+    <label>Eni<input type="number" id="width" inputmode="decimal" min="1" max="1000" step="0.1"></label>
+    <label>Bo‘yi<input type="number" id="height" inputmode="decimal" min="1" max="1000" step="0.1"></label>
+    <label>Chuqurligi<input type="number" id="depth" inputmode="decimal" min="1" max="1000" step="0.1"></label>
+  </div>
+  <h2>Sifat</h2>
+  <select id="quality"><option value="standard">Standart (~3–5 daqiqa)</option><option value="draft">Tez qoralama</option><option value="high">Yuqori</option></select>
+  <button id="send" disabled>3D model yasash</button>
+  <div id="msg"></div>
+  <h2>Navbat <span id="count" style="font-weight:400;font-size:14px"></span></h2>
+  <div id="jobs"></div>
+</main>
+<script>
+const VIEWS = [
+  ["front", "Old", "Mebelga ro‘para turing"],
+  ["left", "Chap", "Old tomoni rasmning CHAP chetida ko‘rinsin"],
+  ["back", "Orqa", "Orqasidan to‘g‘ri"],
+  ["right", "O‘ng", "Old tomoni rasmning O‘NG chetida ko‘rinsin"],
+];
+const picked = {};
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+
+for (const [key, title, hint] of VIEWS) {
+  const camera = el("input", { type: "file", accept: "image/*", id: "cam-" + key });
+  camera.setAttribute("capture", "environment");
+  const gallery = el("input", { type: "file", accept: "image/*", id: "gal-" + key });
+  const tile = el("label", { className: "tile", htmlFor: "cam-" + key }, el("b", { textContent: "📷 " + title }), el("small", { textContent: hint }));
+  const take = (input) => {
+    const file = input.files[0];
+    if (!file) return;
+    picked[key] = file;
+    tile.querySelector("img")?.remove(); tile.querySelector(".tag")?.remove();
+    tile.append(el("img", { src: URL.createObjectURL(file), alt: title }), el("span", { className: "tag", textContent: title + " ✓" }));
+    tile.classList.add("has");
+    check();
+  };
+  camera.onchange = () => take(camera);
+  gallery.onchange = () => take(gallery);
+  $("tiles").append(el("div", {}, tile, camera, gallery, el("label", { className: "gallery", htmlFor: "gal-" + key, textContent: "galereyadan" })));
+}
+
+let sending = false;
+function check() {
+  const sizes = ["width", "height", "depth"].every((id) => Number($(id).value) > 0);
+  $("send").disabled = sending || !picked.front || !sizes;
+}
+["width", "height", "depth"].forEach((id) => $(id).addEventListener("input", check));
+
+$("send").onclick = () => {
+  const form = new FormData();
+  const views = VIEWS.map((v) => v[0]).filter((k) => picked[k]);
+  form.append("name", $("name").value || "Mebel");
+  form.append("views", JSON.stringify(views));
+  views.forEach((k) => form.append("photos", picked[k], k + ".jpg"));
+  ["width", "height", "depth", "quality"].forEach((id) => form.append(id, $(id).value));
+  const xhr = new XMLHttpRequest();
+  const say = (text, bad) => { $("msg").textContent = text; $("msg").className = bad ? "err" : ""; };
+  const done = () => { sending = false; check(); };
+  xhr.upload.onprogress = (e) => e.lengthComputable && say("Yuklanmoqda… " + Math.round(100 * e.loaded / e.total) + "%");
+  xhr.onload = () => {
+    done();
+    if (xhr.status === 202) { say("Navbatga qo‘shildi ✓"); refresh(); return; }
+    let detail = xhr.responseText;
+    try { detail = JSON.parse(detail).detail; } catch {}
+    say("Xato: " + (typeof detail === "string" ? detail : JSON.stringify(detail)), true);
+  };
+  xhr.onerror = () => { done(); say("Server bilan aloqa yo‘q. Tailscale yoqilganini tekshiring.", true); };
+  sending = true; check();
+  xhr.open("POST", "/m/api/jobs");
+  xhr.send(form);
+};
+
+const STAGES = { video: "video", analyze: "rasmlar tahlili", shape: "shakl", texture: "tekstura", bake: "pishirish", pbr: "materiallar", export: "eksport" };
+function card(job) {
+  const r = job.result;
+  let thumb = el("div", { className: "ph" });
+  if (r?.files.thumbnail) {
+    const img = el("img", { src: r.files.thumbnail.url, alt: job.name });
+    if (r.files.usdz) { thumb = el("a", { href: r.files.usdz.url }, img); thumb.rel = "ar"; }
+    else thumb = el("div", { className: "ph" }, img);
+  }
+  const info = el("div", { className: "info" }, el("b", { textContent: job.name }));
+  const line = (text, cls) => info.append(el("div", { textContent: text, className: cls || "" }));
+  if (job.status === "queued") line("Navbatda: oldinda " + (job.queue_position ?? "?") + " ta");
+  else if (job.status === "processing") {
+    line("Ishlanmoqda: " + (STAGES[job.stage] || job.stage || "") + " " + Math.round(job.progress) + "%");
+    const fill = el("i"); fill.style.width = job.progress + "%";
+    info.append(el("div", { className: "bar" }, fill));
+  } else if (job.status === "done") {
+    const d = r.dimensions_cm;
+    line("Tayyor ✓ " + d.width + " × " + d.height + " × " + d.depth + " sm");
+    if (r.files.usdz) line("Rasmga bosing: AR’da ochiladi");
+    if (r.files.glb) info.append(el("a", { href: r.files.glb.url, textContent: "GLB yuklab olish" }));
+  } else line(job.status === "failed" ? "Xato: " + job.error : "Bekor qilingan", "err");
+  return el("div", { className: "job" }, thumb, info);
+}
+
+let last = "";
+async function refresh() {
+  try {
+    const data = await (await fetch("/m/api/jobs", { cache: "no-store" })).json();
+    $("count").textContent = data.running + " ta ishlanmoqda, " + data.waiting + " ta kutmoqda";
+    const next = JSON.stringify(data.jobs);
+    if (next !== last) { last = next; $("jobs").replaceChildren(...data.jobs.map(card)); }
+  } catch { $("count").textContent = "aloqa yo‘q"; }
+}
+refresh();
+setInterval(refresh, 4000);
+</script>
+</body>
+</html>

@@ -118,7 +118,8 @@ def job_state(job_id: str) -> dict:
         out["result"] = {
             "files": files,
             # size of the exported model in centimetres (calibrated or estimated, see "scale")
-            "dimensions_cm": {k: round(raw[k] * scale * 100, 1) for k in ("width", "height", "depth") if k in raw},
+            "dimensions_cm": {k: round(raw[k] * (scale[i] if isinstance(scale, list) else scale) * 100, 1)
+                              for i, k in enumerate(("width", "height", "depth")) if k in raw},
             "scale": data.get("export_scale_kind"),          # "calibrated" | "estimated"
             "category": p.get("category"),
             "views_used": sorted((gen.get("views_used") or {}).keys()),
@@ -140,8 +141,9 @@ def create_job(
     views: str | None = Form(None, description='JSON list, one per photo: ["front","left","back","right",...]'),
     angles: str | None = Form(None, description="JSON list, one per photo: gyroscope azimuth in degrees "
                                                 "(0 front, 90 item's left, 180 back, 270 right)"),
-    dimension_axis: str | None = Form(None, description="width | height | depth"),
-    dimension_value: float | None = Form(None, description="real measured value"),
+    width: float | None = Form(None, description="real width of the item (required)"),
+    height: float | None = Form(None, description="real height of the item (required)"),
+    depth: float | None = Form(None, description="real depth of the item (required)"),
     dimension_unit: str = Form("cm", description="mm | cm | m"),
     category: str | None = Form(None),
     quality: str = Form("standard", description="draft | standard | high"),
@@ -160,13 +162,14 @@ def create_job(
         raise HTTPException(400, f"quality must be one of {list(QUALITY_PRESETS)}")
     if texture_size not in (1024, 2048, 4096):
         raise HTTPException(400, "texture_size must be 1024, 2048 or 4096")
-    known = None
-    if dimension_axis or dimension_value:
-        if dimension_axis not in ("width", "height", "depth") or not dimension_value or dimension_value <= 0:
-            raise HTTPException(400, "dimension_axis must be width|height|depth and dimension_value > 0")
-        if dimension_unit not in ("mm", "cm", "m"):
-            raise HTTPException(400, "dimension_unit must be mm, cm or m")
-        known = {"axis": dimension_axis, "value": dimension_value, "unit": dimension_unit}
+    if None in (width, height, depth):
+        raise HTTPException(400, "width, height and depth of the item are all required")
+    if dimension_unit not in ("mm", "cm", "m"):
+        raise HTTPException(400, "dimension_unit must be mm, cm or m")
+    limit = {"mm": 10000.0, "cm": 1000.0, "m": 10.0}[dimension_unit]
+    if not all(0 < v <= limit for v in (width, height, depth)):   # also rejects nan / inf
+        raise HTTPException(400, "width, height and depth must be positive and at most 10 m")
+    known = {"size": {"width": width, "height": height, "depth": depth}, "unit": dimension_unit}
     view_list = None
     if views:
         try:

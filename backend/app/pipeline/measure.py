@@ -76,7 +76,23 @@ def voxel_volume(mesh: trimesh.Trimesh, pitch_frac: float = 1 / 200) -> float:
     return float(vox.filled_count) * pitch ** 3
 
 
-def measure(mesh: trimesh.Trimesh, scale_m_per_unit: float | None) -> dict:
+def calibrate_box(mesh: trimesh.Trimesh, size: dict, unit: str = "cm") -> list[float]:
+    """Per-axis metres-per-model-unit so that the bounding box is exactly width x height x depth.
+
+    Image-to-3D models get proportions wrong by 5-10 %; with all three real sizes known
+    each axis is fitted on its own, so the size shown in AR is the real one.
+    """
+    ext = mesh.extents
+    scale = []
+    for axis, i in AXES.items():
+        value = float(size[axis])
+        if value <= 0:
+            raise ValueError(f"{axis} must be positive")
+        scale.append(value * UNIT_TO_M[unit] / float(ext[i]))
+    return scale
+
+
+def measure(mesh: trimesh.Trimesh, scale_m_per_unit: float | list[float] | None) -> dict:
     """All measurements. `scale_m_per_unit` None => uncalibrated (model units)."""
     ext = mesh.extents
     bounds = mesh.bounds
@@ -103,14 +119,24 @@ def measure(mesh: trimesh.Trimesh, scale_m_per_unit: float | None) -> dict:
                 log.warning("voxel volume failed: %s", e)
     calibrated = scale_m_per_unit is not None
     s = scale_m_per_unit or 1.0
+    area_units, box_ratio = raw["surface_area"], None
+    if isinstance(s, (list, tuple)):   # per-axis fit: measure a scaled copy
+        scaled = mesh.copy()
+        scaled.apply_scale(s)
+        box_ratio = float(np.prod(s))
+        sx, sy, sz = s
+        out_area = float(scaled.area)
+    else:
+        sx = sy = sz = s
+        out_area = area_units * s * s
     out = {
         "calibrated": calibrated,
         "scale_m_per_unit": scale_m_per_unit,
         "units": "m" if calibrated else "model units",
-        "width": raw["width"] * s, "height": raw["height"] * s, "depth": raw["depth"] * s,
-        "bbox_min": (bounds[0] * s).tolist(), "bbox_max": (bounds[1] * s).tolist(),
-        "surface_area": raw["surface_area"] * s * s,
-        "volume": volume_units * s ** 3 if volume_units is not None else None,
+        "width": raw["width"] * sx, "height": raw["height"] * sy, "depth": raw["depth"] * sz,
+        "bbox_min": (bounds[0] * np.array([sx, sy, sz])).tolist(), "bbox_max": (bounds[1] * np.array([sx, sy, sz])).tolist(),
+        "surface_area": out_area,
+        "volume": volume_units * (box_ratio if box_ratio is not None else s ** 3) if volume_units is not None else None,
         "volume_method": vol_method,
         "volume_reliable": vol_method is not None and not vol_method.startswith("APPROX"),
         "proportions": {"w_h": raw["width"] / raw["height"], "d_h": raw["depth"] / raw["height"]},
