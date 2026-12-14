@@ -147,13 +147,17 @@ R2_BUCKET = env("R2_BUCKET", default="")
 AI3D_LOCAL_DIR = env("AI3D_LOCAL_DIR", default=str(BASE_DIR / "private_ai3d"))  # R2 bo'lmasa
 AI3D_ALLOW_CUSTOMERS = env.bool("AI3D_ALLOW_CUSTOMERS", default=False)
 AI3D_DAILY_LIMIT = env.int("AI3D_DAILY_LIMIT", default=5)  # bitta foydalanuvchi, 24 soatda
-AI3D_EXECUTION_TIMEOUT = env.int("AI3D_EXECUTION_TIMEOUT", default=1200)
+AI3D_EXECUTION_TIMEOUT = env.int("AI3D_EXECUTION_TIMEOUT", default=1800)
 # Xarajat hisobi (taxminiy). Narx va kursni RunPod/bank bo'yicha yangilab turing.
 AI3D_YEARLY_BUDGET_UZS = env.int("AI3D_YEARLY_BUDGET_UZS", default=3_750_000)
-AI3D_GPU_USD_PER_HOUR = env.float("AI3D_GPU_USD_PER_HOUR", default=1.34)
+AI3D_GPU_USD_PER_HOUR = env.float("AI3D_GPU_USD_PER_HOUR", default=1.89)
 AI3D_USD_UZS = env.float("AI3D_USD_UZS", default=12700)
-AI3D_EST_SECONDS = env.int("AI3D_EST_SECONDS", default=300)
+AI3D_EST_SECONDS = env.int("AI3D_EST_SECONDS", default=600)
 AI3D_OVERHEAD_SECONDS = env.int("AI3D_OVERHEAD_SECONDS", default=100)  # sovuq start + idle
+
+# RunPod endpoint "Idle timeout" bilan BIR XIL bo'lsin: yoqilgach (yoki model
+# tayyor bo'lgach) worker shuncha soniya yoniq turadi.
+AI3D_WARM_SECONDS = env.int("AI3D_WARM_SECONDS", default=600)
 
 # Google Login (Sign in with Google) — qarang apps/users/google_auth.py.
 # Klassik OAuth 2.0 Authorization Code flow ishlatiladi (GIS JS SDK'siz —

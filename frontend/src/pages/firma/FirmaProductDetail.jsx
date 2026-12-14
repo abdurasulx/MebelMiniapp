@@ -13,6 +13,7 @@ import { captureAndUpload, CaptureCancelled, renderSources, reportRenderFailure 
 import { portalURLFor } from "../../portal";
 import { POSITIONS } from "../../positions";
 import Ai3dFields, { ai3dError, ai3dForm, ai3dReady, emptyAi3d } from "../../components/Ai3dFields";
+import AiWorkerStatus from "../../components/AiWorkerStatus";
 import Model3DPartPicker from "../../components/Model3DPartPicker";
 
 // Bu sahifa avval o'zining alohida "enterprise" rang tizimidan
@@ -674,7 +675,7 @@ function AiJobStatus({ job, onRetry }) {
   const [error, setError] = useState("");
   if (!job || job.status === "completed") return null;
   if (AI_ACTIVE.includes(job.status)) {
-    return <Pill tone="warning">AI: {job.status === "queued" ? "navbatda" : `${AI_STAGES[job.stage] || job.stage} ${job.progress}%`}</Pill>;
+    return <Pill tone="warning">AI: {job.status === "queued" ? "videokarta yoqilmoqda / navbatda" : `${AI_STAGES[job.stage] || job.stage} ${job.progress}%`}</Pill>;
   }
   const retry = async () => {
     try {
@@ -716,8 +717,13 @@ function VariantAiSection({ productId, variant, job, onJob }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10, width: "100%" }}>
       <div className="label">{variant.model3d ? "3D modelni rasmlardan yangilash" : "3D model — rasmlardan"}</div>
+      <AiWorkerStatus />
       {running ? (
-        <p style={{ fontSize: 12.5, color: ENT.muted }}>Model tayyorlanmoqda, biroz kuting.</p>
+        <p style={{ fontSize: 12.5, color: ENT.muted }}>
+          {job.status === "queued"
+            ? "So‘rov navbatda: videokarta yoqilgach ish o‘zi boshlanadi."
+            : `Model tayyorlanmoqda: ${AI_STAGES[job.stage] || "boshlandi"} ${job.progress}%`}
+        </p>
       ) : (
         <>
           <Ai3dFields value={ai} onChange={setAi} />

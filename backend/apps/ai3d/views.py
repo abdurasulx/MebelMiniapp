@@ -105,6 +105,24 @@ class GenerationViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewse
         services.submit(gen)      # qo'lda qayta urinish: avtomatik takror qo'shilmaydi
         return Response(GenerationSerializer(gen).data)
 
+    @action(detail=False, methods=["get", "post"])
+    def worker(self, request):
+        """GPU holati (firma va admin ko'radi); POST — yoqish (faqat super admin)."""
+        if request.method == "GET":
+            if not allowed_to_generate(request.user):
+                raise PermissionDenied()
+            return Response(services.worker_state())
+        if request.user.role != "platform_admin":
+            raise PermissionDenied()
+        if not runpod.configured():
+            return Response({"detail": "AI 3D xizmati hali sozlanmagan."}, status=503)
+        if not services.budget_allows():
+            return Response({"detail": "AI 3D budjeti tugagan."}, status=503)
+        try:
+            return Response(services.warm_up(request.user))
+        except runpod.RunPodError as err:
+            return Response({"detail": str(err)}, status=503)
+
     @action(detail=False, methods=["get"])
     def budget(self, request):
         if request.user.role != "platform_admin":

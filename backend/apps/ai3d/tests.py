@@ -3,6 +3,7 @@ import json
 import shutil
 import struct
 import tempfile
+import time
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -43,7 +44,8 @@ def form(**extra):
 
 
 @override_settings(AI3D_RUNPOD_API_KEY="k", AI3D_RUNPOD_ENDPOINT_ID="e", AI3D_LOCAL_DIR=TMP, R2_BUCKET="",
-                   AI3D_DAILY_LIMIT=3, AI3D_ALLOW_CUSTOMERS=False)
+                   AI3D_DAILY_LIMIT=3, AI3D_ALLOW_CUSTOMERS=False,
+                   AI3D_GPU_USD_PER_HOUR=1.34, AI3D_EST_SECONDS=300, AI3D_OVERHEAD_SECONDS=100)
 class Ai3dTests(APITestCase):
     @classmethod
     def tearDownClass(cls):
@@ -227,3 +229,49 @@ class Ai3dTests(APITestCase):
         Product.objects.filter(pk=self.product.pk).update(model_source="pro")
         self.assertEqual(upload().status_code, 400)                     # Pro mahsulotga AI fayl
         self.assertFalse(Model3D.objects.filter(variant=self.variant).exists())
+
+
+@override_settings(AI3D_RUNPOD_API_KEY="k", AI3D_RUNPOD_ENDPOINT_ID="e", AI3D_WARM_SECONDS=600)
+class AiWorkerTests(APITestCase):
+    URL = "/api/v1/ai3d/worker/"
+
+    def setUp(self):
+        self.admin = User.objects.create_user(email="a@test.uz", password="x", role="platform_admin")
+        self.owner = User.objects.create_user(email="f@test.uz", password="x", role="company_owner")
+        Company.objects.create(owner=self.owner, name="W", slug="w")
+        self.customer = User.objects.create_user(email="c@test.uz", password="x", role="customer")
+
+    def test_only_admin_can_start_and_state_follows_runpod(self):
+        self.client.force_authenticate(self.owner)
+        self.assertEqual(self.client.get(self.URL).json()["state"], "off")
+        self.assertEqual(self.client.post(self.URL).status_code, 403)
+        self.client.force_authenticate(self.customer)
+        self.assertEqual(self.client.get(self.URL).status_code, 403)
+
+        self.client.force_authenticate(self.admin)
+        with patch.object(runpod, "warm", return_value="warm-1") as warm, \
+                patch.object(runpod, "status", return_value={"status": "IN_QUEUE"}):
+            self.assertEqual(self.client.post(self.URL).json()["state"], "starting")
+            self.assertEqual(self.client.post(self.URL).json()["state"], "starting")
+        self.assertEqual(warm.call_count, 1)    # ikki marta bosish ikkinchi ish ochmaydi
+
+        done = {"status": "COMPLETED", "output": {"ok": True, "ready_at": time.time()}}
+        with patch.object(runpod, "status", return_value=done):
+            data = self.client.get(self.URL).json()
+        self.assertEqual(data["state"], "ready")
+        self.assertGreater(data["seconds_left"], 500)
+
+    def test_old_warmup_is_off_and_failure_is_shown(self):
+        self.client.force_authenticate(self.admin)
+        with patch.object(runpod, "warm", return_value="warm-2"), \
+                patch.object(runpod, "status", return_value={"status": "IN_QUEUE"}):
+            self.client.post(self.URL)
+        stale = {"status": "COMPLETED", "output": {"ready_at": time.time() - 3600}}
+        with patch.object(runpod, "status", return_value=stale):
+            self.assertEqual(self.client.get(self.URL).json()["state"], "off")
+        with patch.object(runpod, "warm", return_value="warm-3"), \
+                patch.object(runpod, "status", return_value={"status": "IN_QUEUE"}):
+            self.client.post(self.URL)
+        with patch.object(runpod, "status", return_value={"status": "FAILED", "error": "boom"}):
+            data = self.client.get(self.URL).json()
+        self.assertEqual((data["state"], data["error"]), ("off", "boom"))

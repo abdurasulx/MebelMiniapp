@@ -43,7 +43,7 @@ class CreateGenerationSerializer(serializers.Serializer):
     width_cm = _dimension()
     height_cm = _dimension()
     depth_cm = _dimension()
-    quality = serializers.ChoiceField(("draft", "standard", "high"), default="standard")
+    quality = serializers.ChoiceField(("draft", "standard", "high"), default="high")
     product = serializers.UUIDField()
     variant = serializers.UUIDField(required=False, allow_null=True)
     client_request_id = serializers.CharField(max_length=64, required=False, allow_blank=True, default="")

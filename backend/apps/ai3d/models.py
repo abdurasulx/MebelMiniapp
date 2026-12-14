@@ -30,7 +30,7 @@ class Generation(BaseModel):
     width_cm = models.DecimalField(max_digits=6, decimal_places=1)
     height_cm = models.DecimalField(max_digits=6, decimal_places=1)
     depth_cm = models.DecimalField(max_digits=6, decimal_places=1)
-    quality = models.CharField(max_length=10, default="standard")
+    quality = models.CharField(max_length=10, default="high")
 
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.QUEUED)
     progress = models.PositiveSmallIntegerField(default=0)
@@ -60,3 +60,17 @@ class Generation(BaseModel):
         if name in VIEWS:
             return f"ai3d/{self.id}/input/{name}.jpg"
         return f"ai3d/{self.id}/output/{name}.{'png' if name == 'thumbnail' else 'glb'}"
+
+
+class Warmup(BaseModel):
+    """Super admin "Yoqish" tugmasi: GPU worker'ni oldindan uyg'otadigan bo'sh
+    topshiriq. Worker undan keyin RunPod idle timeout davomida yoniq turadi."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+")
+    runpod_job_id = models.CharField(max_length=100)
+    ready_at = models.DateTimeField(null=True, blank=True)     # worker uyg'ongan payt
+    finished_at = models.DateTimeField(null=True, blank=True)  # topshiriq tugagan (xato ham)
+    error = models.CharField(max_length=500, blank=True)
+
+    class Meta:
+        ordering = ("-created_at",)

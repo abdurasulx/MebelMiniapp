@@ -1,6 +1,7 @@
 """Topshiriq hayoti: yuborish, holatni yangilash, qayta urinish, xarajat va budjet."""
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta
+from datetime import timezone as dt_timezone
 from decimal import Decimal
 
 from django.conf import settings
@@ -12,7 +13,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from . import runpod, storage
-from .models import VIEWS, Generation
+from .models import VIEWS, Generation, Warmup
 
 log = logging.getLogger("ai3d")
 
@@ -208,3 +209,69 @@ def attach_to_product(gen: Generation):
     Model3D.objects.filter(pk=model.pk).update(is_ai_generated=True)
     # iPhone AR uchun USDZ (serverda Blender bo'lsa) — bo'lmasa GLB bilan "ready" bo'ladi
     transaction.on_commit(lambda: Model3DSerializer._trigger_processing(model.pk))
+
+
+# ---------------------------------------------------------------- GPU holati
+def _sync_warmup(warm: Warmup):
+    if warm.finished_at:
+        return
+    try:
+        data = runpod.status(warm.runpod_job_id)
+    except runpod.JobGone:
+        data = {"status": "EXPIRED"}
+    except runpod.RunPodError as e:
+        log.warning("warm status: %s", e)
+        data = {}
+    state, output = data.get("status"), data.get("output")
+    output = output if isinstance(output, dict) else {}
+    expired = timezone.now() - warm.created_at > timedelta(seconds=runpod.WARM_TTL)
+    if state == "COMPLETED" and not output.get("error"):
+        warm.ready_at = warm.finished_at = timezone.now()
+        if output.get("ready_at"):   # worker vaqti: kech so'ralsa ham to'g'ri hisoblanadi
+            warm.ready_at = datetime.fromtimestamp(float(output["ready_at"]), tz=dt_timezone.utc)
+    elif state in ("FAILED", "CANCELLED", "TIMED_OUT", "EXPIRED", "COMPLETED") or expired:
+        if expired and state in ("IN_QUEUE", "IN_PROGRESS"):
+            runpod.cancel(warm.runpod_job_id)
+        warm.finished_at = timezone.now()
+        warm.error = str(data.get("error") or output.get("error") or "Videokarta yoqilmadi")[:500]
+    else:
+        return
+    warm.save(update_fields=["ready_at", "finished_at", "error", "updated_at"])
+
+
+def worker_state() -> dict:
+    """off (o'chiq) / starting (yoqilmoqda) / ready (yoniq) / busy (model yasayapti)."""
+    if not runpod.configured():
+        return {"state": "off", "seconds_left": 0, "queue": 0, "error": "AI 3D xizmati sozlanmagan"}
+    for gen in Generation.objects.filter(status__in=Generation.ACTIVE):
+        sync(gen)
+    active = list(Generation.objects.filter(status__in=Generation.ACTIVE).values_list("status", flat=True))
+    warm = Warmup.objects.first()
+    if warm:
+        _sync_warmup(warm)
+
+    result = {"state": "off", "seconds_left": 0, "queue": len(active), "error": ""}
+    if Generation.Status.IN_PROGRESS in active:
+        result["state"] = "busy"
+    elif active or (warm and not warm.finished_at):
+        result["state"] = "starting"
+    else:
+        last_job = (Generation.objects.filter(status=Generation.Status.COMPLETED)
+                    .order_by("-finished_at").values_list("finished_at", flat=True).first())
+        moments = [t for t in (warm and warm.ready_at, last_job) if t]
+        if moments:
+            left = settings.AI3D_WARM_SECONDS - (timezone.now() - max(moments)).total_seconds()
+            if left > 0:
+                result.update(state="ready", seconds_left=int(left))
+        if result["state"] == "off" and warm and warm.error:
+            result["error"] = warm.error
+    return result
+
+
+def warm_up(user) -> dict:
+    """Allaqachon yoniq yoki yoqilayotgan bo'lsa, ikkinchi topshiriq yuborilmaydi."""
+    current = worker_state()
+    if current["state"] != "off":
+        return current
+    Warmup.objects.create(user=user, runpod_job_id=runpod.warm())
+    return {"state": "starting", "seconds_left": 0, "queue": 0, "error": ""}

@@ -11,6 +11,9 @@ class JobGone(RunPodError):
     """RunPod bu topshiriqni endi bilmaydi (natija ~30 daqiqagina saqlanadi)."""
 
 
+WARM_TTL = 20 * 60   # shuncha vaqtda uyg'onmasa, topshiriq bekor bo'ladi
+
+
 def configured() -> bool:
     return bool(settings.AI3D_RUNPOD_API_KEY and settings.AI3D_RUNPOD_ENDPOINT_ID)
 
@@ -37,6 +40,15 @@ def submit(payload: dict, webhook: str | None = None) -> str:
             "policy": {"executionTimeout": settings.AI3D_EXECUTION_TIMEOUT * 1000, "ttl": 3600 * 1000}}
     if webhook:
         body["webhook"] = webhook
+    job_id = _call("POST", "run", body).get("id")
+    if not job_id:
+        raise RunPodError("RunPod topshiriq raqamini qaytarmadi")
+    return job_id
+
+
+def warm() -> str:
+    """Worker'ni uyg'otadi (rasmsiz topshiriq)."""
+    body = {"input": {"setup": "warm"}, "policy": {"executionTimeout": 900 * 1000, "ttl": WARM_TTL * 1000}}
     job_id = _call("POST", "run", body).get("id")
     if not job_id:
         raise RunPodError("RunPod topshiriq raqamini qaytarmadi")

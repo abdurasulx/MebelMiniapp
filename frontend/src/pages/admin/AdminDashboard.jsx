@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Users, Factory, Sofa, Package, ArrowRight } from "lucide-react";
 import { api } from "../../api";
 import StatCard from "../../components/StatCard";
+import AiWorkerStatus from "../../components/AiWorkerStatus";
 
 export default function AdminDashboard() {
   const [stats, setStats] = useState(null);
@@ -23,6 +24,7 @@ export default function AdminDashboard() {
 
   return (
     <div className="flex flex-col gap-6">
+      <AiWorkerStatus canStart />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
         <StatCard compact tone={0} icon={Users} label="Foydalanuvchilar" value={stats.users} hint={`${stats.customers} mijoz`} />
         <StatCard compact tone={1} icon={Factory} label="Kompaniyalar" value={stats.companies} hint={`${stats.active_companies} faol`} />
