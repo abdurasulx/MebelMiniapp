@@ -241,7 +241,13 @@ class AiWorkerTests(APITestCase):
         Company.objects.create(owner=self.owner, name="W", slug="w")
         self.customer = User.objects.create_user(email="c@test.uz", password="x", role="customer")
 
+    def setUpHealth(self):
+        health = patch.object(runpod, "health", return_value={"workers": {"initializing": 1}})
+        health.start()
+        self.addCleanup(health.stop)
+
     def test_only_admin_can_start_and_state_follows_runpod(self):
+        self.setUpHealth()
         self.client.force_authenticate(self.owner)
         self.assertEqual(self.client.get(self.URL).json()["state"], "off")
         self.assertEqual(self.client.post(self.URL).status_code, 403)
@@ -262,6 +268,7 @@ class AiWorkerTests(APITestCase):
         self.assertGreater(data["seconds_left"], 500)
 
     def test_old_warmup_is_off_and_failure_is_shown(self):
+        self.setUpHealth()
         self.client.force_authenticate(self.admin)
         with patch.object(runpod, "warm", return_value="warm-2"), \
                 patch.object(runpod, "status", return_value={"status": "IN_QUEUE"}):
@@ -275,3 +282,16 @@ class AiWorkerTests(APITestCase):
         with patch.object(runpod, "status", return_value={"status": "FAILED", "error": "boom"}):
             data = self.client.get(self.URL).json()
         self.assertEqual((data["state"], data["error"]), ("off", "boom"))
+
+    def test_no_gpu_is_reported_as_searching(self):
+        self.client.force_authenticate(self.admin)
+        none = {"workers": {"running": 0, "initializing": 0, "ready": 0, "idle": 0, "throttled": 1}}
+        with patch.object(runpod, "warm", return_value="warm-4"), \
+                patch.object(runpod, "status", return_value={"status": "IN_QUEUE"}), \
+                patch.object(runpod, "health", return_value=none) as health:
+            self.client.post(self.URL)
+            data = self.client.get(self.URL).json()
+            self.assertEqual(data["state"], "searching")
+            self.assertIn("waiting_seconds", data)
+            health.return_value = {"workers": {"initializing": 1}}
+            self.assertEqual(self.client.get(self.URL).json()["state"], "starting")

@@ -239,8 +239,22 @@ def _sync_warmup(warm: Warmup):
     warm.save(update_fields=["ready_at", "finished_at", "error", "updated_at"])
 
 
+def _no_gpu() -> bool:
+    """RunPod'da ishlayotgan ham, ko'tarilayotgan ham worker yo'q: bo'sh videokarta
+    qidirilmoqda. Javob tushunarsiz bo'lsa — False (oddiy "yoqilmoqda" qoladi)."""
+    try:
+        workers = runpod.health().get("workers")
+    except runpod.RunPodError as e:
+        log.warning("health: %s", e)
+        return False
+    if not isinstance(workers, dict):
+        return False
+    return not any(workers.get(k) for k in ("running", "initializing", "ready", "idle"))
+
+
 def worker_state() -> dict:
-    """off (o'chiq) / starting (yoqilmoqda) / ready (yoniq) / busy (model yasayapti)."""
+    """off (o'chiq) / searching (videokarta qidirilmoqda) / starting (yoqilmoqda) /
+    ready (yoniq) / busy (model yasayapti)."""
     if not runpod.configured():
         return {"state": "off", "seconds_left": 0, "queue": 0, "error": "AI 3D xizmati sozlanmagan"}
     for gen in Generation.objects.filter(status__in=Generation.ACTIVE):
@@ -254,7 +268,13 @@ def worker_state() -> dict:
     if Generation.Status.IN_PROGRESS in active:
         result["state"] = "busy"
     elif active or (warm and not warm.finished_at):
-        result["state"] = "starting"
+        result["state"] = "searching" if _no_gpu() else "starting"
+        since = [t for t in Generation.objects.filter(status__in=Generation.ACTIVE)
+                 .values_list("submitted_at", flat=True) if t]
+        if warm and not warm.finished_at:
+            since.append(warm.created_at)
+        if since:
+            result["waiting_seconds"] = int((timezone.now() - min(since)).total_seconds())
     else:
         last_job = (Generation.objects.filter(status=Generation.Status.COMPLETED)
                     .order_by("-finished_at").values_list("finished_at", flat=True).first())

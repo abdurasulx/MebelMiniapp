@@ -4,6 +4,7 @@ import { api } from "../api";
 
 const STATES = {
   off: ["O‘chiq", "var(--muted)"],
+  searching: ["Videokarta qidirilmoqda…", "#c2412d"],
   starting: ["Yoqilmoqda…", "#b7791f"],
   ready: ["Yoniq, tayyor", "#2f855a"],
   busy: ["Model yasayapti", "#2b6cb0"],
@@ -43,7 +44,9 @@ export default function AiWorkerStatus({ canStart = false }) {
       <span className="font-semibold">AI videokarta: {label}</span>
       <span style={{ color: "var(--muted)" }}>
         {data.state === "ready" && `${clock(data.seconds_left)} dan keyin o‘zi o‘chadi`}
-        {data.state === "starting" && "Odatda 2–6 daqiqa, yoqilgach navbatdagi ish o‘zi boshlanadi"}
+        {data.state === "searching" && "Hozir bo‘sh videokarta yo‘q, topilishi bilan o‘zi boshlanadi"}
+        {data.state === "starting" && "Videokarta topildi, odatda 2–6 daqiqada tayyor bo‘ladi"}
+        {data.waiting_seconds > 0 && ` · ${Math.floor(data.waiting_seconds / 60)} daqiqadan beri kutilyapti`}
         {data.state === "off" && (canStart ? "Ko‘rsatishdan bir necha daqiqa oldin yoqing" : "So‘rov yuborilganda o‘zi yoqiladi")}
         {data.queue > 0 && ` · navbatda: ${data.queue}`}
       </span>

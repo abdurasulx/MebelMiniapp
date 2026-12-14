@@ -55,6 +55,11 @@ def warm() -> str:
     return job_id
 
 
+def health() -> dict:
+    """Endpoint holati: {"workers": {"running": 0, "initializing": 0, ...}, "jobs": {...}}."""
+    return _call("GET", "health")
+
+
 def status(job_id: str) -> dict:
     return _call("GET", f"status/{job_id}")
 
