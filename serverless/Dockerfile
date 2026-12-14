@@ -34,9 +34,9 @@ RUN uv venv --python 3.12 --seed .venv \
     && printf "torch==2.5.1\ntorchvision==0.20.1\n" > constraints.txt \
     && uv pip install -q -c constraints.txt -r requirements.txt runpod
 
-# pymeshlab's plugins need these at run time (libOpenGL.so.0 for its bundled libGLU). Without them
+# pymeshlab plugins need libOpenGL.so.0 and open3d needs libusb at run time. Without them
 # the import works but every mesh format is "unknown" - the job then fails on the GPU ("load: ply").
-RUN apt-get update && apt-get install -y --no-install-recommends libopengl0 libfontconfig1 libfreetype6 libgmp10 \
+RUN apt-get update && apt-get install -y --no-install-recommends libopengl0 libfontconfig1 libfreetype6 libgmp10 libusb-1.0-0 libudev1 libidn2-0 \
     && rm -rf /var/lib/apt/lists/*
 RUN .venv/bin/python -c "import numpy as np, pymeshlab as ml, torch, open3d, onnxruntime, rembg, trimesh, xatlas; \
 a = ml.MeshSet(); a.add_mesh(ml.Mesh(np.array([[0,0,0],[1,0,0],[0,1,0]], np.float64), np.array([[0,1,2]], np.int32))); \
