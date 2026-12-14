@@ -46,6 +46,7 @@ import ProjectViewer from "./pages/ProjectViewer";
 import Shop from "./pages/Shop";
 import Showcase from "./pages/Showcase";
 import Viewer from "./pages/Viewer";
+import StoreFooter from "./components/StoreFooter";
 import ThemeSwitch from "./components/ThemeSwitch";
 import NotificationBell from "./components/NotificationBell";
 import { cartCount, getCart } from "./cart";
@@ -209,9 +210,9 @@ function MarketLayout({ children }) {
   }, []);
 
   return (
-    <>
+    <div className="flex min-h-dvh flex-col">
       <header
-        className="sticky top-0 z-40 flex items-center justify-between gap-3 px-4 py-3 lg:px-8"
+        className="sticky top-0 z-40 py-3"
         style={{
           background: "var(--brand-surface)",
           color: "var(--brand-surface-text)",
@@ -223,7 +224,8 @@ function MarketLayout({ children }) {
           borderBottom: "1px solid var(--border)",
         }}
       >
-        <Link to="/" className="flex items-center gap-2 font-bold">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 lg:px-8">
+        <Link to="/" className="flex shrink-0 items-center gap-2 font-bold">
           <img src="/logo-mark.png" alt="" width={26} height={26} className="rounded-md" /> <BrandLogo />
         </Link>
         <nav className="flex items-center gap-1 text-sm">
@@ -232,17 +234,17 @@ function MarketLayout({ children }) {
           </NavLink>
           {user && (
             <>
-              <NavLink to="/liked" className={({ isActive }) => `top-link flex items-center gap-1.5 ${isActive ? "active" : ""}`}>
-                <Heart size={16} /> {t("nav_likes")}
+              <NavLink to="/liked" aria-label={t("nav_likes")} className={({ isActive }) => `top-link flex items-center gap-1.5 ${isActive ? "active" : ""}`}>
+                <Heart size={18} /> <span className="hidden lg:inline">{t("nav_likes")}</span>
               </NavLink>
-              <NavLink to="/projects" className={({ isActive }) => `top-link flex items-center gap-1.5 ${isActive ? "active" : ""}`}>
-                <FolderKanban size={16} /> {t("nav_projects")}
+              <NavLink to="/projects" aria-label={t("nav_projects")} className={({ isActive }) => `top-link flex items-center gap-1.5 ${isActive ? "active" : ""}`}>
+                <FolderKanban size={18} /> <span className="hidden lg:inline">{t("nav_projects")}</span>
               </NavLink>
               <NavLink to="/orders" className={({ isActive }) => `top-link ${isActive ? "active" : ""}`}>
                 {t("nav_orders")}
               </NavLink>
-              <NavLink to="/profile" className={({ isActive }) => `top-link flex items-center gap-1.5 ${isActive ? "active" : ""}`}>
-                <UserCircle size={16} /> {t("nav_profile")}
+              <NavLink to="/profile" aria-label={t("nav_profile")} className={({ isActive }) => `top-link flex items-center gap-1.5 ${isActive ? "active" : ""}`}>
+                <UserCircle size={18} /> <span className="hidden lg:inline">{t("nav_profile")}</span>
               </NavLink>
             </>
           )}
@@ -284,9 +286,11 @@ function MarketLayout({ children }) {
           )}
           <ThemeSwitch dark={dark} onToggle={toggle} surface />
         </nav>
+        </div>
       </header>
-      {children}
-    </>
+      <main className="flex-1">{children}</main>
+      <StoreFooter />
+    </div>
   );
 }
 

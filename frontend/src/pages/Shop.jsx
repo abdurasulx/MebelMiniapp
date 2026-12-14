@@ -75,19 +75,19 @@ export default function Shop() {
 
   if (error && !company)
     return (
-      <div className="mx-auto max-w-6xl px-4 py-8">
+      <div className="mx-auto max-w-7xl px-4 py-6 lg:px-8 lg:py-8">
         <div className="error">{error}</div>
       </div>
     );
   if (!company)
     return (
-      <div className="mx-auto max-w-6xl px-4 py-8" style={{ color: "var(--muted)" }}>
+      <div className="mx-auto max-w-7xl px-4 py-6 lg:px-8 lg:py-8" style={{ color: "var(--muted)" }}>
         {t("product_loading")}
       </div>
     );
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8">
+    <div className="mx-auto max-w-7xl px-4 py-6 lg:px-8 lg:py-8">
       {/* Do'kon banneri */}
       <div
         className="mb-8 flex flex-col gap-4 rounded-2xl p-8 sm:flex-row sm:items-center"
@@ -155,7 +155,7 @@ export default function Shop() {
       {products.length === 0 ? (
         <p className="mb-8 text-sm" style={{ color: "var(--muted)" }}>{t("shop_no_products")}</p>
       ) : (
-        <div className="mb-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="mb-10 grid grid-cols-1 gap-5 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
           {products.map((p) => (
             <Link
               to={`/products/${p.id}`}

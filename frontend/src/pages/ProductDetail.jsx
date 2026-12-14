@@ -90,7 +90,7 @@ function DimensionBox({ dims, t }) {
     <div>
       <label className="label">{t("dim_title")}</label>
       <div className="rounded-xl p-3" style={{ border: "1px solid var(--border)", background: "var(--card)" }}>
-        <svg viewBox={`0 0 ${vbW} ${vbH}`} className="mx-auto block w-full max-w-xs" role="img" aria-label={t("dim_title")}>
+        <svg viewBox={`0 0 ${vbW} ${vbH}`} className="mx-auto block w-full max-w-[240px]" role="img" aria-label={t("dim_title")}>
           <polygon points={top} fill="var(--bg)" stroke={stroke} strokeWidth="1.5" strokeLinejoin="round" />
           <polygon points={side} fill="color-mix(in srgb, var(--muted) 25%, transparent)" stroke={stroke} strokeWidth="1.5" strokeLinejoin="round" />
           <polygon points={front} fill="var(--card)" stroke={stroke} strokeWidth="1.5" strokeLinejoin="round" />
@@ -390,19 +390,19 @@ export default function ProductDetail() {
 
   if (error && !p)
     return (
-      <div className="mx-auto max-w-6xl px-4 py-8">
+      <div className="mx-auto max-w-7xl px-4 py-6 lg:px-8 lg:py-8">
         <div className="error">{error}</div>
       </div>
     );
   if (!p)
     return (
-      <div className="mx-auto max-w-6xl px-4 py-8" style={{ color: "var(--muted)" }}>
+      <div className="mx-auto max-w-7xl px-4 py-6 lg:px-8 lg:py-8" style={{ color: "var(--muted)" }}>
         {t("product_loading")}
       </div>
     );
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8">
+    <div className="mx-auto max-w-7xl px-4 py-6 lg:px-8 lg:py-8">
       <div className="mb-1 flex items-start justify-between gap-3">
         <h1 className="text-2xl font-bold">{p.name_uz}</h1>
         <button
@@ -440,9 +440,9 @@ export default function ProductDetail() {
         </div>
       </Link>
 
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-2 lg:gap-8">
         {/* Rasm / 3D */}
-        <div style={{ position: "relative" }}>
+        <div className="relative md:sticky md:top-20">
           {activeModel3d?.glb_url && (
             // `display:none` bilan yashirish o'lchami 0x0 qilib qo'yadi —
             // ba'zi mobil brauzerlarda bu model-viewer'ning (o'lchamsiz
