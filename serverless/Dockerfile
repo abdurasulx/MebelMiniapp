@@ -24,12 +24,15 @@ ENV UV_PYTHON_INSTALL_DIR=/opt/python
 
 WORKDIR /app
 COPY requirements.txt ./
+# uv downloads in parallel: with plain pip this layer alone took 16 min and the RunPod
+# build (30 min limit) was cut off.
+ENV UV_HTTP_TIMEOUT=300 UV_NO_CACHE=1
 RUN uv venv --python 3.12 --seed .venv \
-    && .venv/bin/pip install --no-cache-dir -q --upgrade pip wheel setuptools \
-    && .venv/bin/pip install --no-cache-dir -q torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cu124 \
+    && export VIRTUAL_ENV=/app/.venv \
+    && uv pip install -q pip wheel setuptools \
+    && uv pip install -q torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cu124 \
     && printf "torch==2.5.1\ntorchvision==0.20.1\n" > constraints.txt \
-    && .venv/bin/pip install --no-cache-dir -q -c constraints.txt -r requirements.txt \
-    && .venv/bin/pip install --no-cache-dir -q -c constraints.txt runpod
+    && uv pip install -q -c constraints.txt -r requirements.txt runpod
 
 # Hunyuan3D-2 source + its CUDA rasterizer / mesh processor
 RUN git clone --depth 1 https://github.com/Tencent-Hunyuan/Hunyuan3D-2.git third_party/Hunyuan3D-2 \
