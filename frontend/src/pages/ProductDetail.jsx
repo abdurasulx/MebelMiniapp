@@ -255,6 +255,7 @@ export default function ProductDetail() {
   const [liked, setLiked] = useState(false);
   const [likeBusy, setLikeBusy] = useState(false);
   const [likeError, setLikeError] = useState("");
+  const [fullText, setFullText] = useState(false);
   const [companyTier, setCompanyTier] = useState(null);
 
   useEffect(() => {
@@ -403,18 +404,7 @@ export default function ProductDetail() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 lg:px-8 lg:py-8">
-      <div className="mb-1 flex items-start justify-between gap-3">
-        <h1 className="text-2xl font-bold">{p.name_uz}</h1>
-        <button
-          onClick={toggleLike}
-          disabled={likeBusy}
-          className="shrink-0 rounded-full p-2 text-xl transition"
-          style={{ border: "1px solid var(--border)", background: "var(--card)" }}
-          title={liked ? t("product_like_remove") : t("product_like_add")}
-        >
-          <Heart size={18} fill={liked ? "currentColor" : "none"} style={{ color: liked ? "var(--danger)" : "var(--muted)" }} />
-        </button>
-      </div>
+      <h1 className="mb-2 text-2xl font-bold">{p.name_uz}</h1>
       {likeError && <div className="error mb-4">{likeError}</div>}
       <Link
         to={`/shop/${p.company_slug}`}
@@ -443,6 +433,19 @@ export default function ProductDetail() {
       <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-2 lg:gap-8">
         {/* Rasm / 3D */}
         <div className="relative md:sticky md:top-20">
+          {/* Yurakcha rasm ustida: ko‘z va qo‘l shu yerda (odatiy do‘kon tartibi) */}
+          <button
+            type="button"
+            onClick={toggleLike}
+            disabled={likeBusy}
+            className="absolute right-3 top-3 z-20 flex h-11 w-11 items-center justify-center rounded-full shadow-md transition hover:scale-105"
+            style={{ border: "1px solid var(--border)", background: "var(--card)" }}
+            title={liked ? t("product_like_remove") : t("product_like_add")}
+            aria-label={liked ? t("product_like_remove") : t("product_like_add")}
+            aria-pressed={liked}
+          >
+            <Heart size={20} fill={liked ? "currentColor" : "none"} style={{ color: liked ? "var(--danger)" : "var(--muted)" }} />
+          </button>
           {activeModel3d?.glb_url && (
             // `display:none` bilan yashirish o'lchami 0x0 qilib qo'yadi —
             // ba'zi mobil brauzerlarda bu model-viewer'ning (o'lchamsiz
@@ -592,7 +595,16 @@ export default function ProductDetail() {
                 )}
               </div>
               <DimensionBox dims={resolveDims(activeModel3d, variant)} t={t} />
-              {p.description && <p className="text-sm">{p.description}</p>}
+              {p.description && (
+                <div className="text-sm">
+                  <p className={fullText ? "" : "line-clamp-3"}>{p.description}</p>
+                  {p.description.length > 200 && (
+                    <button type="button" className="mt-1 font-semibold underline" onClick={() => setFullText((v) => !v)}>
+                      {t(fullText ? "product_text_less" : "product_text_more")}
+                    </button>
+                  )}
+                </div>
+              )}
               <div>
                 <label className="label">{t("product_qty_label")}</label>
                 <input
