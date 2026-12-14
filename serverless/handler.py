@@ -95,7 +95,7 @@ def validate(inp: dict) -> tuple[dict, dict, str, dict]:
         raise BadInput("dimensions.width / height / depth (cm) are required") from None
     if not all(0 < v <= 1000 for v in size.values()):
         raise BadInput("dimensions must be between 0 and 1000 cm")
-    quality = inp.get("quality", "standard")
+    quality = inp.get("quality", "high")
     if quality not in ("draft", "standard", "high"):
         raise BadInput("quality must be draft, standard or high")
     out = inp.get("upload") or {}
@@ -144,9 +144,10 @@ def generate(photos, size, quality, progress):
             img = storage.add_image(pid, f"{view}_{i}.jpg", ".jpg")
             storage.original_path(img).write_bytes(data)
             storage.update_image(img["id"], view=view)
+        texture = 4096 if quality == "high" else 2048
         job = storage.create_job(pid, "api", {
-            "quality": quality, "texture_size": 2048, "formats": ["web_glb"], "paint_refs": "multi",
-            "web_target_faces": LODS["glb"]["target_faces"], "web_texture_size": LODS["glb"]["texture_size"],
+            "quality": quality, "texture_size": texture, "formats": ["web_glb"], "paint_refs": "multi",
+            "web_target_faces": LODS["glb"]["target_faces"], "web_texture_size": texture,
             "known_dimension": {"size": size, "unit": "cm"}})
         jobs.bus.publish = lambda event: event.get("job") and progress(event["job"])
         jobs.run_job(job, _Flags())
@@ -165,7 +166,7 @@ def make_lods(project: Path) -> dict[str, Path]:
     edir = project / "export"
     files = {"glb": edir / "model_web.glb"}
     outputs = [{"format": "web_glb", "path": str(edir / f"{name}.glb"), "draco": True, **cfg}
-               for name, cfg in LODS.items() if name != "glb"]
+               for name, cfg in LODS.items() if name != "glb"]   # phone versions stay small
     E.run_blender("convert_export.py", {"src": str(edir / "model.glb"), "outputs": outputs}, edir / "lod_job.json")
     meta = E.vida_mark.read_glb(files["glb"].read_bytes())[0]["asset"].get("extras") or {}
     for name in ("lod1", "lod2"):
@@ -193,9 +194,28 @@ def download_models() -> dict:
     return {"ok": True, "log": tail} if r.returncode == 0 else {"error": f"download failed: {tail}"}
 
 
+def warm_up() -> dict:
+    """{"input": {"setup": "warm"}}: wakes the worker before real jobs arrive and reads the
+    checkpoints once, so the first model loads from memory instead of the network volume."""
+    from app.config import MODELS_DIR
+
+    read = 0
+    for path in MODELS_DIR.rglob("*"):
+        if path.is_file():
+            with path.open("rb") as f:
+                while chunk := f.read(16 * 1024 * 1024):
+                    read += len(chunk)
+    if not read:
+        return {"error": "models are not on the volume yet: run the models setup first"}
+    return {"ok": True, "warm": True, "gb": round(read / 1e9, 1), "ready_at": time.time()}
+
+
 def handler(job: dict) -> dict:
-    if (job.get("input") or {}).get("setup") == "models":
+    setup = (job.get("input") or {}).get("setup")
+    if setup == "models":
         return download_models()
+    if setup == "warm":
+        return warm_up()
     started = time.time()
     pid = None
     try:
