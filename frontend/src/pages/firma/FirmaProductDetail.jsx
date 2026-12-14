@@ -13,7 +13,6 @@ import { captureAndUpload, CaptureCancelled, renderSources, reportRenderFailure 
 import { portalURLFor } from "../../portal";
 import { POSITIONS } from "../../positions";
 import Ai3dFields, { ai3dError, ai3dForm, ai3dReady, emptyAi3d } from "../../components/Ai3dFields";
-import AiWorkerStatus from "../../components/AiWorkerStatus";
 import Model3DPartPicker from "../../components/Model3DPartPicker";
 
 // Bu sahifa avval o'zining alohida "enterprise" rang tizimidan
@@ -596,7 +595,6 @@ function GeneralTab({ product, categories, onDone }) {
 // ============================== Variantlar ==============================
 
 const AI_ACTIVE = ["queued", "in_progress"];
-const AI_STAGES = { analyze: "rasmlar tahlili", shape: "shakl", texture: "tekstura", bake: "pishirish", pbr: "materiallar", export: "eksport" };
 const MODEL_SOURCES = [
   ["pro", "Pro fayl", "Bazis yoki dizayner tayyorlagan 3D fayl — aniq o‘lcham"],
   ["ai", "Rasmdan (AI)", "7 ta rasmdan AI yasaydi — o‘lcham va ko‘rinish taxminiy"],
@@ -675,7 +673,7 @@ function AiJobStatus({ job, onRetry }) {
   const [error, setError] = useState("");
   if (!job || job.status === "completed") return null;
   if (AI_ACTIVE.includes(job.status)) {
-    return <Pill tone="warning">AI: {job.status === "queued" ? "videokarta yoqilmoqda / navbatda" : `${AI_STAGES[job.stage] || job.stage} ${job.progress}%`}</Pill>;
+    return <Pill tone="warning">AI: {job.status === "queued" ? "navbatda" : "model yasalmoqda"}</Pill>;
   }
   const retry = async () => {
     try {
@@ -717,12 +715,9 @@ function VariantAiSection({ productId, variant, job, onJob }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10, width: "100%" }}>
       <div className="label">{variant.model3d ? "3D modelni rasmlardan yangilash" : "3D model — rasmlardan"}</div>
-      <AiWorkerStatus />
       {running ? (
         <p style={{ fontSize: 12.5, color: ENT.muted }}>
-          {job.status === "queued"
-            ? "So‘rov navbatda: videokarta yoqilgach ish o‘zi boshlanadi."
-            : `Model tayyorlanmoqda: ${AI_STAGES[job.stage] || "boshlandi"} ${job.progress}%`}
+          {job.status === "queued" ? "So‘rovingiz navbatda." : "Model yasalmoqda, biroz kuting."}
         </p>
       ) : (
         <>
