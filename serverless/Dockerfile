@@ -34,6 +34,14 @@ RUN uv venv --python 3.12 --seed .venv \
     && printf "torch==2.5.1\ntorchvision==0.20.1\n" > constraints.txt \
     && uv pip install -q -c constraints.txt -r requirements.txt runpod
 
+# pymeshlab's plugins need these at run time (libOpenGL.so.0 for its bundled libGLU). Without them
+# the import works but every mesh format is "unknown" - the job then fails on the GPU ("load: ply").
+RUN apt-get update && apt-get install -y --no-install-recommends libopengl0 libfontconfig1 libfreetype6 libgmp10 \
+    && rm -rf /var/lib/apt/lists/*
+RUN .venv/bin/python -c "import numpy as np, pymeshlab as ml, torch, open3d, onnxruntime, rembg, trimesh, xatlas; \
+a = ml.MeshSet(); a.add_mesh(ml.Mesh(np.array([[0,0,0],[1,0,0],[0,1,0]], np.float64), np.array([[0,1,2]], np.int32))); \
+a.save_current_mesh('/tmp/t.ply'); b = ml.MeshSet(); b.load_new_mesh('/tmp/t.ply'); assert b.current_mesh().face_number() == 1"
+
 # Hunyuan3D-2 source + its CUDA rasterizer / mesh processor
 RUN git clone --depth 1 https://github.com/Tencent-Hunyuan/Hunyuan3D-2.git third_party/Hunyuan3D-2 \
     && export CUDA_HOME=/usr/local/cuda TORCH_CUDA_ARCH_LIST="8.6;8.9" FORCE_CUDA=1 MAX_JOBS=4 \
