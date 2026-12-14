@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import struct
 import subprocess
 from pathlib import Path
 
@@ -10,7 +12,8 @@ import numpy as np
 import trimesh
 from PIL import Image
 
-from ..config import BLENDER_SCRIPTS, find_blender
+from ..config import BLENDER_SCRIPTS, DATA_DIR, find_blender
+from . import vida_mark
 
 log = logging.getLogger("studio.export")
 
@@ -23,6 +26,13 @@ def build_master_glb(mesh_uv: trimesh.Trimesh, tex_dir: Path, out_path: Path, sc
     m.apply_scale(scale)
     m = normalize_pose(m)
     albedo = Image.open(tex_dir / "albedo.png").convert("RGB")
+    # mark the base colour as AI-generated; web GLB / USDZ / OBJ are all derived from this image
+    key = watermark_key()
+    if key:
+        albedo = vida_mark.mark_image(albedo, key)
+    else:
+        log.warning("no watermark key (VIDA_WM_KEY or data/wm_key.txt): texture is exported unmarked")
+    extras["vida"] = {"ai": True, "source": "VIDA AI 3D", "watermark": bool(key)}
     orm = Image.open(tex_dir / "orm.png").convert("RGB")
     normal = Image.open(tex_dir / "normal.png").convert("RGB")
     mat = trimesh.visual.material.PBRMaterial(
@@ -56,14 +66,22 @@ def _dedupe_and_tag(path: Path, extras: dict):
     except Exception as e:  # pruning is an optimisation only
         log.warning("prune failed: %s", e)
     g.save(str(path))
+    stamp_asset(path, extras)
 
 
-GENERATOR = "Furniture AI 3D Studio (Hunyuan3D-2mv + Hunyuan3D-Paint)"
+GENERATOR = "VIDA AI 3D Studio (Hunyuan3D-2mv + Hunyuan3D-Paint)"
+COPYRIGHT = "AI-generated with VIDA Market"
+
+
+def watermark_key() -> str:
+    path = DATA_DIR / "wm_key.txt"
+    return os.environ.get("VIDA_WM_KEY") or (path.read_text().strip() if path.exists() else "")
 
 
 def tag_glb(g, extras: dict):
     """Store provenance (AI-estimated regions, scale status) where viewers can read it."""
     g.asset.generator = GENERATOR
+    g.asset.copyright = COPYRIGHT
     g.asset.extras = extras
     g.extras = extras
     for sc in g.scenes:
@@ -75,6 +93,19 @@ def tag_file(path: Path, extras: dict):
     g = pygltflib.GLTF2().load(str(path))
     tag_glb(g, extras)
     g.save(str(path))
+    stamp_asset(path, extras)
+
+
+def stamp_asset(path: Path, extras: dict):
+    """pygltflib overwrites `asset` when it saves, so write it into the JSON chunk afterwards."""
+    doc, blob = vida_mark.read_glb(path.read_bytes())
+    doc["asset"].update(generator=GENERATOR, copyright=COPYRIGHT, extras=extras)
+    text = json.dumps(doc, separators=(",", ":")).encode()
+    text += b" " * (-len(text) % 4)
+    chunks = struct.pack("<I4s", len(text), b"JSON") + text
+    if blob:
+        chunks += struct.pack("<I4s", len(blob), b"BIN\x00") + blob
+    path.write_bytes(struct.pack("<4sII", b"glTF", 2, 12 + len(chunks)) + chunks)
 
 
 def _prune_unused(g):

@@ -9,3 +9,4 @@ tests/screenshots/
 constraints.txt
 __pycache__/
 *.pyc
+server-backup-*/

@@ -23,7 +23,7 @@ from scipy.spatial import cKDTree
 log = logging.getLogger("studio.reproject")
 
 FIT_W = 384          # silhouette fitting resolution (long side)
-MIN_IOU = 0.72       # below this the photo is not trusted
+MIN_IOU = 0.76       # below this the photo is not trusted
 FLOW_LIMIT = float(os.getenv("FAS_FLOW_LIMIT", "0.008"))     # fraction of the image long side
 FLOW_SMOOTH = float(os.getenv("FAS_FLOW_SMOOTH", "0.02"))
 
@@ -253,7 +253,7 @@ def reproject(mesh, painted: np.ndarray, coverage: np.ndarray, photos: list[tupl
         both = (wmask & rmask_np).astype(np.uint8)
         feather = np.clip((cv2.distanceTransform(both, cv2.DIST_L2, 5) - 2) / (0.012 * max(h, w)), 0, 1)
         fth = _sample(torch.tensor(feather, dtype=torch.float32, device=device)[..., None], x, y)[:, 0]
-        wgt = ((cos - 0.25) / 0.75).clamp(0, 1) * fth * visible
+        wgt = ((cos - 0.08) / 0.92).clamp(0, 1) * fth * visible
         col = _sample(torch.tensor(warped.astype(np.float32) / 255, device=device), x, y)
         colours.append(col.cpu().numpy())
         weights.append(wgt.cpu().numpy() * float(iou) ** 4)
@@ -271,7 +271,7 @@ def reproject(mesh, painted: np.ndarray, coverage: np.ndarray, photos: list[tupl
         sharp = W ** 4
         photo = (C * sharp[..., None]).sum(0) / np.maximum(sharp.sum(0), 1e-12)[:, None]
         best = W.max(0)
-        alpha = np.clip((best - 0.02) / 0.18, 0, 1)
+        alpha = np.clip((best - 0.002) / 0.04, 0, 1)
         # shift the painted colour of unseen texels towards the photos next to them
         seen = np.nonzero(alpha > 0.9)[0]
         need = np.nonzero(alpha < 1)[0]

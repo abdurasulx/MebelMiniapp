@@ -1,0 +1,11 @@
+.git
+.venv
+models
+data
+third_party
+frontend
+server-backup-*
+server-setup
+tests
+examples
+**/__pycache__

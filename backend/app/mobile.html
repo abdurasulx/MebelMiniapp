@@ -10,6 +10,9 @@
   body { margin: 0; font: 16px/1.4 -apple-system, system-ui, sans-serif; background: #eeece6; color: #1d3a2f; }
   main { max-width: 520px; margin: 0 auto; padding: 16px 16px calc(32px + env(safe-area-inset-bottom)); }
   h1 { font-size: 22px; margin: 8px 0 12px; } h2 { font-size: 17px; margin: 24px 0 8px; }
+  .help { background: #fff; border-radius: 14px; padding: 12px; margin-top: 10px; font-size: 14px; }
+  .help summary { font-weight: 700; font-size: 16px; cursor: pointer; }
+  .help ul { margin: 6px 0 12px; padding-left: 20px; }
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .tile { position: relative; aspect-ratio: 1; border: 2px dashed #8aa093; border-radius: 14px; background: #fff;
           display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
@@ -40,6 +43,23 @@
 <main>
   <h1>Yangi 3D model</h1>
   <input type="text" id="name" placeholder="Mebel nomi (masalan: Komod)">
+  <details class="help">
+    <summary>Qanday rasmga olish kerak?</summary>
+    <p><b>Tizim qanday ishlaydi:</b> rasmlardan AI shaklni yasaydi, rasmda ko‘ringan joylarga sizning suratingiz ko‘chiriladi, model siz kiritgan o‘lchamga moslanadi. Ko‘rinmagan joyni AI taxmin qiladi.</p>
+    <b>Yorug‘lik va joy</b>
+    <ul>
+      <li>Yumshoq kunduzgi yorug‘lik (bulutli kun yoki deraza yoni), deraza orqangizda</li>
+      <li>Quyosh nuri, chaqmoq va sariq/rangli lampa bo‘lmasin — rang o‘zgaradi, oq dog‘ modelda qoladi</li>
+      <li>Bir xil rangli, mebeldan ajralib turadigan fon; kadrda odam va begona buyum yo‘q</li>
+    </ul>
+    <b>Kamera</b>
+    <ul>
+      <li>1x yoki 2x (0.5x emas), filtr va portret rejimisiz</li>
+      <li>Mebel to‘liq sig‘sin; 4 tomonni bir xil balandlik va masofadan oling</li>
+      <li>Mebelni burmang — o‘zingiz aylaning</li>
+      <li>Qancha ko‘p tomon bo‘lsa, shuncha aniq (6 tagacha)</li>
+    </ul>
+  </details>
   <h2>Rasmlar</h2>
   <div class="grid" id="tiles"></div>
   <h2>O‘lchamlar, sm (majburiy)</h2>

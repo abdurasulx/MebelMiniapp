@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-MODELS = ROOT / "models"
+MODELS = Path(os.environ.get("FAS_MODELS_DIR", ROOT / "models"))
 
 # (repo_id, allow_patterns, description)
 REQUIRED = [
