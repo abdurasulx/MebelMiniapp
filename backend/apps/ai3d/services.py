@@ -130,7 +130,7 @@ def _completed(gen: Generation, output: dict):
     if not storage.exists(gen.key("glb")):
         _failed_attempt(gen, "Natija fayli saqlanmagan")
         return
-    gen.result = {k: output[k] for k in ("triangles", "bytes", "seconds") if k in output}
+    gen.result = {k: output[k] for k in ("triangles", "bytes", "seconds", "projection", "materials") if k in output}
     _finish(gen, Generation.Status.COMPLETED)
     try:
         with transaction.atomic():
