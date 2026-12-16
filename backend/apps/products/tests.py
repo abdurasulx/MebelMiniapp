@@ -429,3 +429,8 @@ class PrimaryVariantTests(APITestCase):
         self.client.delete(f"{self.url}variants/{self.second.id}/")
         self.product.refresh_from_db()
         self.assertTrue(self.product.image)
+
+    def test_oldest_variant_is_main_until_owner_chooses(self):
+        names = [v["name"] for v in self.client.get(self.url).json()["variants"]]
+        self.assertEqual(names, ["oq", "qora"])          # yangi qo'shilgan variant asosiy bo'lib qolmaydi
+        self.assertEqual(self.product.primary_variant().name, "oq")

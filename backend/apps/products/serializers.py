@@ -324,7 +324,8 @@ class ProductSerializer(StorageStampMixin, serializers.ModelSerializer):
         # shuning uchun o'chirilgan variantlar filtrlamasak abadiy ko'rinib
         # qolar edi (masalan variant o'chirilgandan keyin ham ro'yxatda turadi).
         # asosiy variant birinchi: sayt va ilovalar ro'yxatdagi birinchisini ko'rsatadi
-        visible = sorted((v for v in obj.variants.all() if not v.is_deleted), key=lambda v: not v.is_primary)
+        visible = sorted((v for v in obj.variants.all() if not v.is_deleted),
+                         key=lambda v: (not v.is_primary, v.created_at))
         return VariantSerializer(visible, many=True, context=self.context).data
 
 
