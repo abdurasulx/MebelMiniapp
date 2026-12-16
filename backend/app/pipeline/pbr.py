@@ -109,7 +109,12 @@ def auto_assign_materials(zones: list[dict], material_probs: dict[str, float], c
     primary = ranked[0]
     if category in SEATING and primary not in ("fabric", "leather"):
         # sofas & armchairs are upholstered; pick whichever upholstery CLIP prefers
-        primary = "fabric" if material_probs.get("fabric", 0) >= material_probs.get("leather", 0) else "leather"
+        primary = "fabric"
+    # dark woven upholstery is often read as leather, which makes it shiny: leather only when CLIP is clearly sure
+    if primary == "leather" and material_probs.get("fabric", 0) * 1.6 >= material_probs.get("leather", 0):
+        primary = "fabric"
+    elif category in SEATING and primary == "fabric" and material_probs.get("leather", 0) > 1.6 * material_probs.get("fabric", 0):
+        primary = "leather"
     for z in zones:
         z["material"] = primary
         z["material_source"] = "auto"
@@ -117,7 +122,9 @@ def auto_assign_materials(zones: list[dict], material_probs: dict[str, float], c
         r, g, b = (int(z["color"][i:i + 2], 16) for i in (1, 3, 5))
         mx, mn = max(r, g, b), min(r, g, b)
         sat = (mx - mn) / max(1, mx)
-        if z["share"] < 0.15 and sat < 0.12 and 90 < mx < 220 and material_probs.get("metal", 0) > 0.05:
+        if primary in ("fabric", "leather") and sat < 0.12 and mx >= 170 and material_probs.get("metal", 0) > 0.05:
+            z["material"] = "plastic"          # painted / white frame: smooth, no upholstery grain
+        elif z["share"] < 0.15 and sat < 0.12 and 90 < mx < 220 and material_probs.get("metal", 0) > 0.05:
             z["material"] = "metal"
         elif primary in ("fabric", "leather") and z["share"] < 0.12 and mx < 90:
             z["material"] = "wood"

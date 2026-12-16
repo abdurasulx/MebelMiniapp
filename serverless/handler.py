@@ -183,6 +183,16 @@ def triangles(path: Path) -> int:
     return sum(doc["accessors"][p["indices"]]["count"] // 3 for m in doc["meshes"] for p in m["primitives"])
 
 
+def diagnostics(pid: str) -> dict:
+    """Why a texture looks the way it does: which photos landed on the model, and the chosen materials."""
+    from app import storage
+    data = storage.get_project(pid)["data"]
+    photos = data.get("generation", {}).get("texture", {}).get("photo_projection", [])
+    return {"projection": [{k: r.get(k) for k in ("photo", "iou", "used", "azimuth", "elevation")} for r in photos],
+            "materials": [{"color": z.get("color"), "share": z.get("share"), "material": z.get("material")}
+                          for z in data.get("materials", {}).get("zones", [])]}
+
+
 def download_models() -> dict:
     """One-time setup, sent from the RunPod console: {"input": {"setup": "models"}}.
     Puts the ~16 GB of checkpoints on the network volume (safe to repeat: resumes)."""
@@ -241,6 +251,7 @@ def handler(job: dict) -> dict:
             upload(out["thumbnail"], thumb, "image/png")
             sent.append("thumbnail")
         return {"ok": True, "files": sent, "triangles": {n: triangles(p) for n, p in files.items()},
+                **diagnostics(pid),
                 "bytes": {n: p.stat().st_size for n, p in files.items()},
                 "seconds": round(time.time() - started, 1)}
     except BadInput as e:
