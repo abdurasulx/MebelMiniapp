@@ -26,6 +26,7 @@ import PrivacyPolicy from "./pages/PrivacyPolicy";
 import Support from "./pages/Support";
 import Employees from "./pages/Employees";
 import AdminStorage from "./pages/admin/AdminStorage";
+import AdminUserStats from "./pages/admin/AdminUserStats";
 import FirmaDashboard from "./pages/firma/FirmaDashboard";
 import FirmaOrders from "./pages/firma/FirmaOrders";
 import FirmaOrderDetail from "./pages/firma/FirmaOrderDetail";
@@ -79,6 +80,7 @@ import {
 
 const ADMIN_MENU = [
   { to: "/", icon: LayoutDashboard, label: "Dashboard", end: true, group: "Asosiy" },
+  { to: "/stats", icon: TrendingUp, label: "Statistika", group: "Asosiy" },
   { to: "/companies", icon: Factory, label: "Kompaniyalar", group: "Boshqaruv" },
   { to: "/users", icon: Users, label: "Foydalanuvchilar", group: "Boshqaruv" },
   { to: "/deletion-requests", icon: UserX, label: "Hisob o'chirish so'rovlari", group: "Boshqaruv" },
@@ -323,6 +325,7 @@ export default function App() {
           }
         >
           <Route path="/" element={<AdminDashboard />} />
+          <Route path="/stats" element={<AdminUserStats />} />
           <Route path="/companies" element={<AdminCompanies />} />
           <Route path="/users" element={<AdminUsers />} />
           <Route path="/deletion-requests" element={<AdminDeletionRequests />} />

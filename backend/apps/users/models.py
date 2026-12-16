@@ -62,6 +62,8 @@ class User(AbstractUser):
     # (qarang CompleteRegistrationView) `True` bo'lmaydi. Eski (parolli)
     # hisoblar va OTP orqali kirganlar uchun `True` (ular uchun bu qadam yo'q).
     registration_completed = models.BooleanField(default=True)
+    # oxirgi so'rov vaqti (onlaynlik) — apps/users/activity.py yozadi
+    last_seen = models.DateTimeField(null=True, blank=True, db_index=True)
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = []
@@ -90,6 +92,16 @@ class User(AbstractUser):
         uchun — UI'da "biriktirilmagan" bilan aralashib ketmasin."""
         full = f"{self.first_name} {self.last_name}".strip()
         return full or self.phone or self.email
+
+
+class UserActivity(models.Model):
+    """Foydalanuvchi faol bo'lgan kunlar (statistika uchun, kuniga bitta yozuv)."""
+
+    user = models.ForeignKey("users.User", on_delete=models.CASCADE, related_name="activity_days")
+    date = models.DateField(db_index=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("user", "date"), name="users_activity_once_a_day")]
 
 
 class AppleAccount(models.Model):

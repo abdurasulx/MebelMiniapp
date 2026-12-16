@@ -62,6 +62,7 @@ from apps.projects.views import (
     ProjectViewerView,
     ProjectViewSet,
 )
+from apps.users.stats import AdminUserStatsView
 from apps.users.views import (
     AccountDeletionRequestView,
     AdminAccountDeletionApproveView,
@@ -210,6 +211,7 @@ urlpatterns = [
         name="telegram-link-session-poll",
     ),
     path("users/me/deletion-request/", AccountDeletionRequestView.as_view(), name="deletion-request"),
+    path("admin/user-stats/", AdminUserStatsView.as_view(), name="admin-user-stats"),
     path("admin/stats/", AdminStatsView.as_view(), name="admin-stats"),
     path("admin/users/", AdminUserListView.as_view(), name="admin-users"),
     path(
