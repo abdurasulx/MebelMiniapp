@@ -44,10 +44,10 @@ const BG_WIREFRAME = 0xeef0f5;
  * `<model-viewer>` bunday material-darajadagi rejimlarni bermaydi, shuning
  * uchun bu yerda xom Three.js sahnasi ishlatiladi.
  */
-export default function ModelSceneViewer({ glb, alt = "3D model", style }) {
+export default function ModelSceneViewer({ glb, alt = "3D model", style, initialMode = "textured_lines" }) {
   const mountRef = useRef(null);
   const stateRef = useRef({});
-  const [mode, setMode] = useState("textured_lines");
+  const [mode, setMode] = useState(initialMode);
   const [menuOpen, setMenuOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [loading, setLoading] = useState(true);

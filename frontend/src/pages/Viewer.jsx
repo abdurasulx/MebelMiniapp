@@ -121,6 +121,8 @@ export default function Viewer() {
       )}
       <div className="min-h-0 flex-1 px-4 pb-4">
         <ModelSceneViewer
+          key={aiModel ? "ai" : "pro"}
+          initialMode={aiModel ? "textured" : "textured_lines"}
           glb={activeGlb}
           alt={data.product_name}
           style={{ height: "100%", width: "100%", background: "#16161f" }}
