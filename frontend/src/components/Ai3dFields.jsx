@@ -54,6 +54,29 @@ const GUIDE = [
   ]],
 ];
 
+// eng ko'p model buzadigan xatolar: qo'llanma ochilmasa ham ko'rinib turadi
+const WARNINGS = [
+  "Mebel orqasida boshqa stul, stol oyog‘i yoki kabel ko‘rinmasin — ular modelga “yopishib” qoladi.",
+  "Tik turib tepadan olmang: old, orqa, chap, o‘ng rasmlar uchun cho‘kkalab, o‘rindiq balandligidan oling.",
+  "Chap va o‘ng rasm aniq yondan bo‘lsin, qiya burchakdan emas.",
+  "Oq mebelni oq devor va oq polda olmang — orqasiga va ostiga boshqa rangli mato tuting.",
+];
+
+function PhotoWarnings() {
+  return (
+    <div
+      role="note"
+      className="rounded-xl border p-3 text-xs"
+      style={{ borderColor: "#d99a00", background: "color-mix(in srgb, #f5b301 14%, transparent)" }}
+    >
+      <div className="text-sm font-semibold">Diqqat! Aks holda model buzilib chiqadi</div>
+      <ul className="mt-1 list-disc pl-5">
+        {WARNINGS.map((text) => <li key={text}>{text}</li>)}
+      </ul>
+    </div>
+  );
+}
+
 function PhotoGuide() {
   return (
     <details className="rounded-xl border p-3 text-xs" style={{ borderColor: "var(--border)" }}>
@@ -80,6 +103,7 @@ export default function Ai3dFields({ value, onChange }) {
 
   return (
     <div className="flex w-full flex-col gap-3">
+      <PhotoWarnings />
       <PhotoGuide />
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {AI_VIEWS.map(([key, title, hint]) => (

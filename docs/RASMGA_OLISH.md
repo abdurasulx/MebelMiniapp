@@ -14,6 +14,17 @@ Shu qo'llanmaning qisqa ko'rinishi rasm yuklash joyining o'zida ham bor
 
 Rasmda **ko'ringan** joy haqiqiyga yaqin chiqadi. **Ko'rinmagan** joyni (ost, ichki tomon, to'silgan qism) AI taxmin qiladi.
 
+## Diqqat! Eng ko'p buzadigan xatolar
+
+Bular haqiqiy sinovda uchragan (oq karkasli stul):
+
+| Xato | Natija | To'g'risi |
+|---|---|---|
+| Mebel orqasida stol, boshqa stul, kabel turgan | Stol tayog'i stulga qo'shilib, modelda **tikan** bo'lib chiqdi | Mebelni ochiq joyga suring, orqasi bo'sh bo'lsin |
+| Tik turib, tepadan olingan | Shakl buziladi | Cho'kkalab, o'rindiq balandligidan oling |
+| "Yon" rasm qiya burchakdan olingan | AI tomonlarni noto'g'ri birlashtiradi | Aniq yondan turing |
+| Oq mebel oq devor va oq pol oldida | Chetlari ajralmaydi, rang o'zgaradi | Orqasiga va ostiga boshqa rangli mato tuting |
+
 ## Muhit
 
 | Nima | Qanday bo'lsin |
