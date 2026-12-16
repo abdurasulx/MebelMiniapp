@@ -16,6 +16,8 @@ Rasmda **ko'ringan** joy haqiqiyga yaqin chiqadi. **Ko'rinmagan** joyni (ost, ic
 
 ## Diqqat! Eng ko'p buzadigan xatolar
 
+**Orqa fon bo'm-bo'sh bo'lsin:** kadrda mebeldan boshqa ortiqcha buyum va detal turmasin.
+
 Bular haqiqiy sinovda uchragan (oq karkasli stul):
 
 | Xato | Natija | To'g'risi |

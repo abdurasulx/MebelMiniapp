@@ -56,6 +56,7 @@ const GUIDE = [
 
 // eng ko'p model buzadigan xatolar: qo'llanma ochilmasa ham ko'rinib turadi
 const WARNINGS = [
+  "Orqa fon bo‘m-bo‘sh bo‘lsin: kadrda mebeldan boshqa ortiqcha buyum va detal turmasin.",
   "Mebel orqasida boshqa stul, stol oyog‘i yoki kabel ko‘rinmasin — ular modelga “yopishib” qoladi.",
   "Tik turib tepadan olmang: old, orqa, chap, o‘ng rasmlar uchun cho‘kkalab, o‘rindiq balandligidan oling.",
   "Chap va o‘ng rasm aniq yondan bo‘lsin, qiya burchakdan emas.",
