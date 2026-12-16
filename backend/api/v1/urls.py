@@ -15,6 +15,7 @@ from apps.custom_orders.views import (
     OrderItemCostViewSet,
 )
 from apps.ai3d.views import GenerationViewSet, WebhookView, blob as ai3d_blob
+from apps.filestore.views import StorageView
 from apps.assets.views import Model3DViewerView, Model3DViewSet
 from apps.companies.views import (
     CompanyViewSet,
@@ -252,6 +253,7 @@ urlpatterns = [
     path("workflow-capacity/", WorkflowCapacityView.as_view(), name="workflow-capacity"),
     path("finance/summary/", FinanceSummaryView.as_view(), name="finance-summary"),
     path("dashboard/metrics/", DashboardMetricsView.as_view(), name="dashboard-metrics"),
+    path("admin/storage/", StorageView.as_view(), name="admin-storage"),
     path("viewer/<uuid:token>/", Model3DViewerView.as_view(), name="model3d-viewer"),
     path("ai3d/blob/<str:token>/", ai3d_blob, name="ai3d-blob"),
     path("ai3d/webhook/<str:token>/", WebhookView.as_view(), name="ai3d-webhook"),

@@ -9,6 +9,7 @@ from django.core.management.base import BaseCommand, CommandError
 
 from apps.assets.geometry import extract_bbox
 from apps.assets.models import Model3D
+from apps.filestore.storage import local_copy
 
 SOURCE_FORMATS = (".fbx", ".obj", ".dae")
 ARCHIVE_FORMATS = (".zip", ".rar")
@@ -68,9 +69,8 @@ class Command(BaseCommand):
         # Blender bo'lmasligi mumkin) — shuning uchun bu yerda darhol to'xtamaymiz.
         blender_bin = shutil.which("blender")
 
-        source_path = Path(model.glb_file.path)
-
-        with tempfile.TemporaryDirectory() as tmp_dir:
+        with local_copy(model.glb_file) as source_path, tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_copies = Path(tmp_dir)
             # Manba arxiv bo'lsa (foydalanuvchi marketplace'dan yuklab olgan
             # .zip/.rar'ni to'g'ridan-to'g'ri shu yerga tashlagan bo'lishi
             # mumkin) — ochib, ichidan haqiqiy model faylini topamiz.
@@ -90,7 +90,7 @@ class Command(BaseCommand):
                 with open(found, "rb") as f:
                     model.glb_file.save(found.name, File(f), save=False)
                 model.save(update_fields=["glb_file"])
-                source_path = Path(model.glb_file.path)
+                source_path = self._copy(model.glb_file, tmp_copies)
                 archive_texture_dir = extract_dir
 
             glb_path = source_path
@@ -106,6 +106,8 @@ class Command(BaseCommand):
 
                 texture_dir = None
                 texture_archive = options["texture_archive"]
+                if texture_archive and not Path(texture_archive).is_file() and model.texture_archive:
+                    texture_archive = self._copy(model.texture_archive, tmp_copies)
                 if texture_archive:
                     texture_dir = Path(tmp_dir) / "textures"
                     texture_dir.mkdir()
@@ -130,7 +132,7 @@ class Command(BaseCommand):
                 with open(converted, "rb") as f:
                     model.glb_file.save(f"{model.id}.glb", File(f), save=False)
                 model.save(update_fields=["glb_file"])
-                glb_path = Path(model.glb_file.path)
+                glb_path = self._copy(model.glb_file, tmp_copies)
 
             # arxiv/FBX orqali yashirib yuklangan AI model ham aniqlansin (belgi teksturada);
             # mm->m tuzatishdan oldin, asl faylning o'zida tekshiriladi
@@ -151,7 +153,7 @@ class Command(BaseCommand):
                     with open(rescaled, "rb") as f:
                         model.glb_file.save(f"{model.id}.glb", File(f), save=False)
                     model.save(update_fields=["glb_file"])
-                    glb_path = Path(model.glb_file.path)
+                    glb_path = self._copy(model.glb_file, tmp_copies)
                     with open(glb_path, "rb") as f:
                         bbox = extract_bbox(f)
                     if bbox and max(bbox["width"], bbox["height"], bbox["depth"]) > IMPLAUSIBLE_SIZE_METERS:
@@ -201,6 +203,13 @@ class Command(BaseCommand):
             model.save(update_fields=["usdz_file", "status", *bbox_fields])
 
         self.stdout.write(self.style.SUCCESS(f"Tayyor: {model.id}"))
+
+    def _copy(self, field_file, folder):
+        """Yangi saqlangan faylning diskdagi nusxasi (ombor bulutda bo'lishi mumkin)."""
+        with local_copy(field_file) as path:
+            target = Path(folder) / f"copy-{path.name}"
+            shutil.copyfile(path, target)
+        return target
 
     def _find_model_file(self, directory):
         """Arxiv ichidan haqiqiy 3D model faylini topadi.

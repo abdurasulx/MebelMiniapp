@@ -3,7 +3,8 @@ import re
 from django.conf import settings
 from django.contrib import admin
 from django.urls import include, path, re_path
-from django.views.static import serve as serve_static
+
+from apps.filestore.views import media
 
 urlpatterns = [
     path("admin/", admin.site.urls),
@@ -19,9 +20,5 @@ urlpatterns = [
 # edi. Pastdagi `re_path` shu DEBUG-tekshiruvisiz, to'g'ridan-to'g'ri serve
 # view'ini ro'yxatdan o'tkazadi.
 urlpatterns += [
-    re_path(
-        r"^%s(?P<path>.*)$" % re.escape(settings.MEDIA_URL.lstrip("/")),
-        serve_static,
-        {"document_root": settings.MEDIA_ROOT},
-    ),
+    re_path(r"^%s(?P<path>.*)$" % re.escape(settings.MEDIA_URL.lstrip("/")), media),
 ]

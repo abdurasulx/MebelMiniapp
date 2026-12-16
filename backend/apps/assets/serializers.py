@@ -91,7 +91,7 @@ class Model3DSerializer(StorageStampMixin, serializers.ModelSerializer):
             # yuklansa, moslashtirish uchun FBX/OBJ qayta yuklanishi kerak
             # (glb_file allaqachon yakuniy GLB'ga almashtirilgan bo'ladi).
             texture_archive_path = (
-                instance.texture_archive.path if needs_conversion and instance.texture_archive else None
+                instance.texture_archive.name if needs_conversion and instance.texture_archive else None
             )
             self._trigger_processing(
                 instance.id, skip_usdz=usdz_uploaded_manually, texture_archive_path=texture_archive_path

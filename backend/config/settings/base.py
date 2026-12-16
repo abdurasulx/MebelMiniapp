@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "apps.orders",
     "apps.assets",
     "apps.ai3d",
+    "apps.filestore",
     "apps.production",
     "apps.likes",
     "apps.workflow",
@@ -254,6 +255,11 @@ STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
+# Fayllar diskda yoki R2'da: super admin → Fayl saqlash (apps/filestore)
+STORAGES = {
+    "default": {"BACKEND": "apps.filestore.storage.ActiveStorage"},
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}
 
 # Python'ning standart `mimetypes` moduli 3D-model kengaytmalarini (.usdz/
 # .glb/.gltf) UMUMAN bilmaydi — `config.urls`dagi media serve view'i

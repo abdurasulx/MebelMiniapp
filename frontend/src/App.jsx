@@ -25,6 +25,7 @@ import Liked from "./pages/Liked";
 import PrivacyPolicy from "./pages/PrivacyPolicy";
 import Support from "./pages/Support";
 import Employees from "./pages/Employees";
+import AdminStorage from "./pages/admin/AdminStorage";
 import FirmaDashboard from "./pages/firma/FirmaDashboard";
 import FirmaOrders from "./pages/firma/FirmaOrders";
 import FirmaOrderDetail from "./pages/firma/FirmaOrderDetail";
@@ -85,6 +86,7 @@ const ADMIN_MENU = [
   { to: "/showcase", icon: Store, label: "Vitrina (demo)", group: "Boshqaruv" },
   { to: "/tariff-plans", icon: Banknote, label: "Tarif rejalari", group: "Boshqaruv" },
   { to: "/app-versions", icon: Smartphone, label: "Versiya nazorati", group: "Boshqaruv" },
+  { to: "/storage", icon: Warehouse, label: "Fayl saqlash", group: "Boshqaruv" },
 ];
 
 const FIRMA_MENU = [
@@ -328,6 +330,7 @@ export default function App() {
           <Route path="/showcase" element={<AdminShowcase />} />
           <Route path="/tariff-plans" element={<AdminTariffPlans />} />
           <Route path="/app-versions" element={<AdminAppVersions />} />
+          <Route path="/storage" element={<AdminStorage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
