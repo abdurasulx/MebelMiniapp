@@ -2,7 +2,9 @@
 standartlashtirish (kvadrat, 85% kadr, WebP/AVIF 400/800/1600). Chromium/GPU
 serverda KERAK EMAS — faqat Pillow."""
 import io
+from urllib.parse import unquote
 
+from django.conf import settings
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.utils.text import slugify
@@ -107,3 +109,53 @@ def store_shot(product: Product, *, variant, variant_name: str, shot: str, uploa
     )
     obj._hero_png = imaging.encode(base, 1600, "png") if shot == "hero" else None
     return obj
+
+
+# ---------------------------------------------------------------- asosiy rasm
+def _hero_bytes(product: Product, variant):
+    """Variantning tayyor "hero" rasmi (eng katta o'lcham) yoki None."""
+    shot = product.renders.filter(is_deleted=False, variant=variant, shot="hero").first()
+    if not shot:
+        return None
+    url = (shot.urls.get("1600") or {}).get("webp")
+    if not url or not url.startswith(settings.MEDIA_URL if settings.MEDIA_URL.startswith("/") else "/" + settings.MEDIA_URL):
+        return None
+    key = unquote(url.split("/media/", 1)[1])
+    try:
+        with default_storage.open(key, "rb") as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def use_primary_image(product: Product) -> bool:
+    """Asosiy variantning rasmini mahsulotning asosiy rasmi qiladi."""
+    variant = product.primary_variant()
+    data = _hero_bytes(product, variant) if variant else None
+    if not data:
+        return False
+    product.image.save(f"render-{product.id}.webp", ContentFile(data), save=False)
+    product.image_from_render = True
+    product.save(update_fields=["image", "image_from_render", "updated_at"])
+    return True
+
+
+def after_variant_removed(product: Product, variant=None):
+    """O'chirilgan variantdan olingan rasmlar ham ketadi (sotuvchi o'zi yuklagani qoladi)."""
+    gone = product.renders.filter(is_deleted=False)
+    live = product.variants.filter(is_deleted=False)
+    if live.exists() or _usable(getattr(product, "model3d", None)):
+        gone = gone.filter(variant__is_deleted=True)
+    gone.update(is_deleted=True)
+
+    remaining = product.renders.filter(is_deleted=False).exists()
+    product.render_source = source_key(product) if remaining else ""
+    if not remaining:
+        product.render_status = Product.RenderStatus.NONE
+        product.model_dims_cm = None
+    product.save(update_fields=["render_source", "render_status", "model_dims_cm", "updated_at"])
+
+    if product.image_from_render and not use_primary_image(product) and not remaining:
+        product.image = None
+        product.image_from_render = False
+        product.save(update_fields=["image", "image_from_render", "image_signature", "color_tag", "updated_at"])

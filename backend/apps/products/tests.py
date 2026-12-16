@@ -1,7 +1,10 @@
 import io
+import shutil
+import tempfile
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
 from PIL import Image
 from rest_framework.test import APIClient, APITestCase
 
@@ -366,3 +369,63 @@ class PublishNeedsVariantTests(APITestCase):
     def test_cannot_be_created_already_published(self):
         data = {"name_uz": "Yangi", "category": str(self.category.id), "is_published": True}
         self.assertEqual(self.client.post("/api/v1/products/", data).status_code, 400)
+
+
+class PrimaryVariantTests(APITestCase):
+    def setUp(self):
+        self.media = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.media, True)
+        override = override_settings(MEDIA_ROOT=self.media)
+        override.enable()
+        self.addCleanup(override.disable)
+        owner = get_user_model().objects.create_user(email="pv@test.uz", password="x", role="company_owner")
+        company = Company.objects.create(owner=owner, name="PV", slug="pv")
+        self.product = Product.objects.create(company=company, name_uz="K",
+                                              category=Category.objects.create(name_uz="PVK"))
+        self.first = Variant.objects.create(product=self.product, name="oq", base_price=1)
+        self.second = Variant.objects.create(product=self.product, name="qora", base_price=2)
+        self.client.force_authenticate(owner)
+        self.url = f"/api/v1/products/{self.product.id}/"
+
+    def shoot(self, variant, color):
+        buf = io.BytesIO()
+        Image.new("RGB", (600, 600), color).save(buf, "PNG")
+        upload = SimpleUploadedFile("s.png", buf.getvalue(), content_type="image/png")
+        response = self.client.post(self.url + "render-image/",
+                                    {"image": upload, "shot": "hero", "variant": str(variant.id)}, format="multipart")
+        self.assertEqual(response.status_code, 200, response.content)
+
+    def main_colour(self):
+        self.product.refresh_from_db()
+        with self.product.image.open("rb") as f:
+            r, g, b = Image.open(f).convert("RGB").resize((1, 1)).getpixel((0, 0))
+        return "red" if r > b else "blue"
+
+    def test_primary_variant_leads_and_gives_the_main_image(self):
+        self.shoot(self.first, "red")
+        self.shoot(self.second, "blue")
+        self.assertEqual(self.main_colour(), "red")
+        response = self.client.post(f"{self.url}variants/{self.second.id}/set-primary/")
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual([v["name"] for v in self.client.get(self.url).json()["variants"]], ["qora", "oq"])
+        self.assertEqual(self.main_colour(), "blue")
+
+    def test_removing_variants_removes_their_pictures(self):
+        self.shoot(self.first, "red")
+        self.shoot(self.second, "blue")
+        self.client.delete(f"{self.url}variants/{self.first.id}/")
+        self.assertEqual(self.main_colour(), "blue")
+        self.assertEqual(self.product.renders.filter(is_deleted=False).count(), 1)
+        self.client.delete(f"{self.url}variants/{self.second.id}/")
+        data = self.client.get(self.url).json()
+        self.assertEqual((data["image_url"], data["renders"]), (None, []))
+        self.assertEqual(self.product.renders.filter(is_deleted=False).count(), 0)
+
+    def test_sellers_own_picture_is_kept(self):
+        buf = io.BytesIO()
+        Image.new("RGB", (64, 64), "green").save(buf, "PNG")
+        self.product.image.save("own.png", SimpleUploadedFile("own.png", buf.getvalue()))
+        self.client.delete(f"{self.url}variants/{self.first.id}/")
+        self.client.delete(f"{self.url}variants/{self.second.id}/")
+        self.product.refresh_from_db()
+        self.assertTrue(self.product.image)

@@ -812,6 +812,9 @@ function VariantsTab({ product: p, onDone }) {
     }
   };
 
+  const makePrimary = (v) =>
+    call(() => api(`/products/${p.id}/variants/${v.id}/set-primary/`, { method: "POST" }));
+
   const removeVariant = (v) => {
     if (!confirm(`"${v.name}" varianti o'chirilsinmi?`)) return;
     call(() => api(`/products/${p.id}/variants/${v.id}/`, { method: "DELETE" }));
@@ -840,6 +843,7 @@ function VariantsTab({ product: p, onDone }) {
                       }}
                     />
                     <span style={{ fontSize: 14, fontWeight: 700, color: ENT.text }}>{v.name}</span>
+                    {p.variants.length > 1 && v.id === p.variants[0].id && <Pill tone="success">Asosiy</Pill>}
                   </div>
                   <div style={{ display: "flex", gap: 4 }}>
                     <button
@@ -858,6 +862,11 @@ function VariantsTab({ product: p, onDone }) {
                     </button>
                   </div>
                 </div>
+                {p.variants.length > 1 && v.id !== p.variants[0].id && (
+                  <EntButton small variant="ghost" type="button" onClick={() => makePrimary(v)}>
+                    ★ Asosiy qilish
+                  </EntButton>
+                )}
                 <Row label="Narx">
                   {v.discount_active ? (
                     <span style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>

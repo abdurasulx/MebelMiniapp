@@ -331,8 +331,8 @@ class ProductViewSet(viewsets.ModelViewSet):
         except store.RenderUploadError as exc:
             raise ValidationError(str(exc))
         hero_png = getattr(obj, "_hero_png", None)
-        first_variant = product.variants.filter(is_deleted=False).order_by("created_at").first()
-        is_primary = variant is None or first_variant is None or variant.pk == first_variant.pk
+        main = product.primary_variant()
+        is_primary = variant is None or main is None or variant.pk == main.pk
         if hero_png and is_primary:
             # Birinchi variant (yoki umumiy model) hero'si — asosiy rasm: katalog kartochkasi,
             # rasm bo'yicha qidiruv va mobil ilovalar shuni ishlatadi.
@@ -484,6 +484,22 @@ class VariantViewSet(viewsets.ModelViewSet):
         if product.is_published and not product.variants.filter(is_deleted=False).exists():
             product.is_published = False
             product.save(update_fields=["is_published", "updated_at"])
+        from .rendering import store
+
+        store.after_variant_removed(product, instance)
+
+    @action(detail=True, methods=["post"], url_path="set-primary")
+    def set_primary(self, request, product_pk=None, pk=None):
+        """Variantni asosiy qiladi: marketda birinchi turadi va rasmi katalogda ko'rinadi."""
+        from .rendering import store
+
+        product = self._get_product()
+        variant = self.get_object()
+        product.variants.exclude(pk=variant.pk).update(is_primary=False)
+        variant.is_primary = True
+        variant.save(update_fields=["is_primary", "updated_at"])
+        has_image = store.use_primary_image(product)
+        return Response({"id": str(variant.pk), "image_updated": has_image})
 
 
 class ProductSearchByImageView(APIView):

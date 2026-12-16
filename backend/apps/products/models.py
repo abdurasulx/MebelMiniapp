@@ -100,6 +100,11 @@ class Product(BaseModel, StoredFileMixin):
         # shuning uchun pk saqlangandan keyin, alohida qadam sifatida.
         upsert_product_embedding(self)
 
+    def primary_variant(self):
+        """Marketda birinchi ko'rsatiladigan variant: belgilangani, bo'lmasa eng birinchi qo'shilgani."""
+        live = self.variants.filter(is_deleted=False)
+        return live.filter(is_primary=True).first() or live.order_by("created_at").first()
+
     def has_3d_model(self):
         """Mahsulot yoki uning (o'chirilmagan) variantlaridan birida 3D fayl bormi."""
         from apps.assets.models import Model3D
@@ -137,6 +142,8 @@ class Variant(BaseModel, StoredFileMixin):
     """
 
     product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="variants")
+    # egasi tanlagan asosiy variant (mahsulotda bitta): rasmi katalogda, o'zi ro'yxatda birinchi
+    is_primary = models.BooleanField(default=False)
     name = models.CharField(max_length=100)  # masalan: "Yong'oq", "MDF", "Tolda"
     base_price = models.DecimalField(max_digits=12, decimal_places=2)  # 1 m³ narxi
     width = models.DecimalField(max_digits=6, decimal_places=2, default=1)

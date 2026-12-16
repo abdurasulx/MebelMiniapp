@@ -41,13 +41,13 @@ class VariantSerializer(StorageStampMixin, serializers.ModelSerializer):
     class Meta:
         model = Variant
         fields = (
-            "id", "name", "base_price", "width", "height", "depth",
+            "id", "name", "is_primary", "base_price", "width", "height", "depth",
             "color_hex", "texture", "texture_url", "model3d",
             "cost_price", "discount_type", "discount_percent", "discount_fixed_amount",
             "discount_starts_at", "discount_ends_at", "discount_enabled",
             "discount_active", "effective_base_price", "pricing", "available_quantity",
         )
-        read_only_fields = ("id",)
+        read_only_fields = ("is_primary", "id",)
 
     def get_pricing(self, obj):
         return obj.pricing.as_dict()
@@ -323,7 +323,8 @@ class ProductSerializer(StorageStampMixin, serializers.ModelSerializer):
         # soft-delete'ni avtomatik chiqarib tashlaydigan custom manager yo'q),
         # shuning uchun o'chirilgan variantlar filtrlamasak abadiy ko'rinib
         # qolar edi (masalan variant o'chirilgandan keyin ham ro'yxatda turadi).
-        visible = [v for v in obj.variants.all() if not v.is_deleted]
+        # asosiy variant birinchi: sayt va ilovalar ro'yxatdagi birinchisini ko'rsatadi
+        visible = sorted((v for v in obj.variants.all() if not v.is_deleted), key=lambda v: not v.is_primary)
         return VariantSerializer(visible, many=True, context=self.context).data
 
 
