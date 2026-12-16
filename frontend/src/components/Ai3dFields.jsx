@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Camera } from "lucide-react";
+import { Camera, X } from "lucide-react";
 
 // AI rejimida variantning 3D modeli uchun 7 rakurs + haqiqiy o'lcham (sm).
 export const AI_VIEWS = [
@@ -121,6 +121,13 @@ export default function Ai3dFields({ value, onChange }) {
     onChange({ ...value, photos });
   };
 
+  const clear = (key) => {
+    URL.revokeObjectURL(value.photos[key]?.preview);
+    const photos = { ...value.photos };
+    delete photos[key];
+    onChange({ ...value, photos });
+  };
+
   // Ctrl+V: sichqoncha turgan katakka, bo'lmasa birinchi bo'sh katakka
   const placeRef = useRef(place);
   useEffect(() => {
@@ -178,6 +185,20 @@ export default function Ai3dFields({ value, onChange }) {
               <>
                 <img src={value.photos[key].preview} alt={title} className="absolute inset-0 h-full w-full object-contain" />
                 <span className="badge absolute left-1.5 top-1.5">{title} ✓</span>
+                <button
+                  type="button"
+                  className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full"
+                  style={{ background: "rgba(0,0,0,.6)", color: "#fff" }}
+                  aria-label={`${title} rasmini olib tashlash`}
+                  title="Olib tashlash"
+                  onClick={(e) => {
+                    e.preventDefault(); // katak (label) fayl oynasini ochib yubormasin
+                    e.stopPropagation();
+                    clear(key);
+                  }}
+                >
+                  <X size={15} />
+                </button>
               </>
             ) : (
               <>
