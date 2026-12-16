@@ -156,11 +156,36 @@ def remove_background(img: Image.Image, bg: dict, mode: str = "auto") -> Image.I
         return img.convert("RGBA")
     from rembg import remove
     work = img.convert("RGB")
-    out = remove(work, session=_rembg_session(), post_process_mask=True)
-    a = np.asarray(out)[:, :, 3]
+
+    def mask_of(im):
+        return np.asarray(remove(im, session=_rembg_session(), post_process_mask=True))[:, :, 3]
+
+    a = _second_look(work, _clean_mask(mask_of(work)), mask_of)
     a = _clean_mask(a)
     rgba = np.dstack([np.asarray(work), a])
     return Image.fromarray(rgba, "RGBA")
+
+
+def _second_look(work: Image.Image, alpha: np.ndarray, mask_of) -> np.ndarray:
+    """Segment again on a crop around the item and keep only what both passes agree on.
+
+    Things standing behind the item (a table rail, cables) touch it in the first mask and would
+    be modelled as part of it; seen closer they are recognised as background.
+    """
+    binm = (alpha > 127).astype(np.uint8)
+    n, lab, stats, _ = cv2.connectedComponentsWithStats(binm, 8)
+    if n < 2:
+        return alpha
+    main = 1 + int(stats[1:, cv2.CC_STAT_AREA].argmax())
+    x, y, w, h, area = (int(v) for v in stats[main])
+    pad = int(0.06 * max(w, h))
+    box = (max(0, x - pad), max(0, y - pad), min(work.width, x + w + pad), min(work.height, y + h + pad))
+    second = np.zeros_like(alpha)
+    second[box[1]:box[3], box[0]:box[2]] = mask_of(work.crop(box))
+    both = np.minimum(alpha, second)
+    if ((both > 127) & (lab == main)).sum() < 0.85 * area:   # the crop confused the model: trust the first pass
+        return alpha
+    return both
 
 
 def _clean_mask(alpha: np.ndarray) -> np.ndarray:
