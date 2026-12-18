@@ -330,9 +330,27 @@ class ProductSerializer(StorageStampMixin, serializers.ModelSerializer):
 
 
 class ImageSearchSerializer(serializers.Serializer):
-    """`/products/search-by-image/` uchun kirish ma'lumoti."""
+    """`/products/search-by-image/` uchun kirish ma'lumoti. Ochiq endpoint:
+    hajm va piksel soni cheklangan (buzuq/katta fayl so'rovni sekinlashtirmasin)."""
+
+    MAX_BYTES = 10 * 1024 * 1024
+    MAX_PIXELS = 50_000_000
 
     image = serializers.ImageField()
+
+    def validate_image(self, value):
+        if value.size > self.MAX_BYTES:
+            raise serializers.ValidationError("Rasm hajmi 10 MB dan oshmasligi kerak")
+        from PIL import Image
+
+        try:
+            value.seek(0)
+            with Image.open(value) as img:
+                if img.width * img.height > self.MAX_PIXELS:
+                    raise serializers.ValidationError("Rasm o'lchami juda katta")
+        finally:
+            value.seek(0)
+        return value
 
 
 class ShowcaseImageSerializer(StorageStampMixin, serializers.ModelSerializer):

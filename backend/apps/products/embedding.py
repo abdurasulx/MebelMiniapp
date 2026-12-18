@@ -21,6 +21,11 @@ EMBEDDING_DIM = 512
 COLLECTION_NAME = "product_images"
 _MODEL_NAME = "ViT-B-32-quickgelu"
 _PRETRAINED = "openai"
+# Rasmni tayyorlash yoki model o'zgarganda shuni oshiring: eski nuqtalar
+# audit'da "stale" bo'lib ko'rinadi va qayta hisoblanadi.
+MODEL_VERSION = "openclip-vitb32-quickgelu-openai-prep2"
+# Dekodlash bombasidan himoya (ochiq endpoint): shundan katta rasm rad etiladi.
+MAX_IMAGE_PIXELS = 50_000_000
 
 _model = None
 _preprocess = None
@@ -64,23 +69,29 @@ def preload_model():
         logger.exception("CLIP modelini oldindan yuklab bo'lmadi — birinchi so'rovda qayta urinib ko'riladi")
 
 
-def compute_embedding(image_file):
-    """Fayl-omonlik obyektidan (Django `ImageField` yoki oddiy fayl)
-    normallashtirilgan 512-o'lchamli CLIP embedding hisoblaydi. Rasmni
-    o'qib bo'lmasa `None` qaytaradi."""
+def prepare_image(image_file):
+    """Fayl-omonlik obyektidan CLIP'ga tayyor PIL rasm (RGB, <=512px, EXIF
+    yo'nalishi qo'llangan). Ochib bo'lmasa `None`."""
     try:
-        from PIL import Image
+        from PIL import Image, ImageOps
 
         if hasattr(image_file, "open"):
             image_file.open("rb")
         image_file.seek(0)
         img = Image.open(image_file)
+        if img.width * img.height > MAX_IMAGE_PIXELS:
+            raise ValueError("Rasm juda katta (piksellar soni)")
         # Telefon rasmlari katta (4000+ px): JPEG'ni dekodlashdayoq kichik
         # o'lchamda ochamiz (draft) va CLIP baribir 224px ishlatadi —
         # shuning uchun 512px'dan kattasini kichraytiramiz.
         img.draft("RGB", (512, 512))
+        # EXIF yo'nalishi: telefon rasmlari ko'pincha yon tomonga yotgan holda
+        # saqlanadi (yo'nalish EXIF'da). Buni qo'llamasak, CLIP stulni 90 gradus
+        # burilgan holda ko'radi va natija yomonlashadi.
+        img = ImageOps.exif_transpose(img)
         img = img.convert("RGB")
         img.thumbnail((512, 512))
+        return img
     except Exception:
         logger.exception("Rasmni ochib bo'lmadi (CLIP embedding)")
         return None
@@ -89,6 +100,15 @@ def compute_embedding(image_file):
             image_file.seek(0)
         except Exception:
             pass
+
+
+def compute_embedding(image_file):
+    """Fayl-omonlik obyektidan (Django `ImageField` yoki oddiy fayl)
+    normallashtirilgan 512-o'lchamli CLIP embedding hisoblaydi. Rasmni
+    o'qib bo'lmasa `None` qaytaradi."""
+    img = prepare_image(image_file)
+    if img is None:
+        return None
 
     import torch
 
@@ -140,9 +160,46 @@ def _ensure_collection():
     _collection_ready = True
 
 
-def upsert_product_embedding(product):
+def _image_fingerprint(product):
+    """Rasm mazmuniga bog'liq barmoq izi: `Product.save()` hisoblagan
+    `image_signature` (rasm piksellaridan) + model versiyasi. Shu o'zgarmasa
+    vektorni qayta hisoblash kerak emas (masalan faqat narx o'zgarganda)."""
+    import hashlib
+    import json
+
+    raw = json.dumps(product.image_signature, sort_keys=True, default=str) + "|" + (product.image.name or "")
+    return hashlib.sha1(raw.encode()).hexdigest()
+
+
+def _payload(product, fingerprint):
+    return {
+        "category_id": str(product.category_id) if product.category_id else None,
+        "company_id": str(product.company_id) if product.company_id else None,
+        "is_published": bool(product.is_published),
+        "image_fp": fingerprint,
+        "model_version": MODEL_VERSION,
+    }
+
+
+def get_point(product_id, with_vector=False):
+    """Qdrant'dagi nuqtani UUID bo'yicha to'g'ridan-to'g'ri oladi (yo'q bo'lsa None)."""
+    _ensure_collection()
+    points = get_qdrant_client().retrieve(
+        collection_name=COLLECTION_NAME,
+        ids=[str(product_id)],
+        with_payload=True,
+        with_vectors=with_vector,
+    )
+    return points[0] if points else None
+
+
+def upsert_product_embedding(product, force=False):
     """Mahsulot rasmini embedding qilib Qdrant'ga saqlaydi (yoki rasm
     yo'q/o'chirilgan bo'lsa, mavjud yozuvni o'chiradi).
+
+    Rasm va model o'zgarmagan bo'lsa (`force=False`) CLIP qayta ISHLAMAYDI,
+    faqat payload (kategoriya, nashr holati) yangilanadi — har saqlashda
+    og'ir hisob bo'lmasin.
 
     Bu `Product.save()` ichidan, ma'lumot MySQL'ga allaqachon yozilgandan
     KEYIN chaqiriladi — shuning uchun bu yerdagi xato (masalan embedded
@@ -154,29 +211,34 @@ def upsert_product_embedding(product):
     try:
         if not product.image or product.is_deleted:
             delete_product_embedding(product.id)
-            return
-        embedding = compute_embedding(product.image)
-        if embedding is None:
-            return
-        from qdrant_client.models import PointStruct
-
+            return "deleted"
+        fingerprint = _image_fingerprint(product)
         _ensure_collection()
         client = get_qdrant_client()
+        if not force:
+            existing = get_point(product.id)
+            if existing and (existing.payload or {}).get("image_fp") == fingerprint and (
+                existing.payload or {}
+            ).get("model_version") == MODEL_VERSION:
+                client.set_payload(
+                    collection_name=COLLECTION_NAME,
+                    payload=_payload(product, fingerprint),
+                    points=[str(product.id)],
+                )
+                return "payload"
+        embedding = compute_embedding(product.image)
+        if embedding is None:
+            return "error"
+        from qdrant_client.models import PointStruct
+
         client.upsert(
             collection_name=COLLECTION_NAME,
-            points=[
-                PointStruct(
-                    id=str(product.id),
-                    vector=embedding,
-                    payload={
-                        "category_id": str(product.category_id) if product.category_id else None,
-                        "is_published": product.is_published,
-                    },
-                )
-            ],
+            points=[PointStruct(id=str(product.id), vector=embedding, payload=_payload(product, fingerprint))],
         )
+        return "embedded"
     except Exception:
         logger.exception("Mahsulot embedding'ini Qdrant'ga yozib bo'lmadi")
+        return "error"
 
 
 def delete_product_embedding(product_id):
@@ -188,26 +250,55 @@ def delete_product_embedding(product_id):
         logger.exception("Qdrant'dan o'chirib bo'lmadi")
 
 
-def search_similar(image_file, category_id=None, limit=20, score_threshold=None):
+def iter_indexed_points(batch=256):
+    """Kolleksiyadagi barcha nuqtalarni (id, payload) sahifalab beradi."""
+    _ensure_collection()
+    client = get_qdrant_client()
+    offset = None
+    while True:
+        points, offset = client.scroll(
+            collection_name=COLLECTION_NAME, limit=batch, offset=offset, with_payload=True, with_vectors=False
+        )
+        for point in points:
+            yield str(point.id), (point.payload or {})
+        if offset is None:
+            break
+
+
+def search_similar(image_file, category_id=None, limit=20, score_threshold=None, published_only=True):
     """Berilgan rasmga eng o'xshash mahsulot ID'lari va o'xshashlik
     ballarini (0..1) qaytaradi, eng o'xshashidan boshlab. `score_threshold`
     berilsa, shundan past ballilar butunlay tashlab yuboriladi — aks holda
     Qdrant har doim eng yaqin `limit` tanani qaytaradi, hatto ular umuman
-    aloqador bo'lmasa ham (masalan stul rasmiga karta rasmi)."""
+    aloqador bo'lmasa ham (masalan stul rasmiga karta rasmi).
+    `published_only` — nashr etilmagan mahsulotlar nomzod o'rinlarini
+    egallamasligi uchun Qdrant ichida filtrlanadi (baribir bazada qayta tekshiriladi)."""
     embedding = compute_embedding(image_file)
     if embedding is None:
         return []
+    return search_by_vector(
+        embedding, category_id=category_id, limit=limit, score_threshold=score_threshold, published_only=published_only
+    )
 
+
+def search_by_vector(embedding, category_id=None, limit=20, score_threshold=None, published_only=True):
     _ensure_collection()
     client = get_qdrant_client()
 
-    query_filter = None
+    must = []
     if category_id:
-        from qdrant_client.models import FieldCondition, Filter, MatchValue
+        from qdrant_client.models import FieldCondition, MatchValue
 
-        query_filter = Filter(
-            must=[FieldCondition(key="category_id", match=MatchValue(value=str(category_id)))]
-        )
+        must.append(FieldCondition(key="category_id", match=MatchValue(value=str(category_id))))
+    if published_only:
+        from qdrant_client.models import FieldCondition, MatchValue
+
+        must.append(FieldCondition(key="is_published", match=MatchValue(value=True)))
+    query_filter = None
+    if must:
+        from qdrant_client.models import Filter
+
+        query_filter = Filter(must=must)
 
     result = client.query_points(
         collection_name=COLLECTION_NAME,

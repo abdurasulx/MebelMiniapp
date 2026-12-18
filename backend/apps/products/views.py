@@ -539,6 +539,33 @@ class ProductSearchByImageView(APIView):
     def match_level(cls, score, top_score):
         return "close" if score * 100 >= top_score * 100 - cls.CLOSE_MARGIN else "similar"
 
+    @staticmethod
+    def _parse_search_coords(data):
+        """lat/lng: ikkalasi yo'q — (None, None); ikkalasi to'g'ri — float; chala yoki
+        noto'g'ri — aniq xato (jimgina "joylashuvsiz" qilib yuborilmaydi)."""
+        raw_lat, raw_lng = data.get("lat"), data.get("lng")
+        if raw_lat in (None, "") and raw_lng in (None, ""):
+            return None, None
+        lat, lng = _parse_coords(raw_lat, raw_lng)
+        if lat is None:
+            raise ValidationError("Joylashuv noto'g'ri: lat va lng ikkalasi ham to'g'ri son bo'lishi kerak")
+        return lat, lng
+
+    def _eligible_products(self, product_ids, lat, lng, viloyat):
+        """Katalog qoidalari bo'yicha HOZIR ko'rsatilishi mumkin mahsulotlar:
+        nashr etilgan, o'chirilmagan va mijoz hududiga mos. Qoidalar mahsulotlar
+        ro'yxati bilan bir xil."""
+        qs = Product.objects.filter(
+            id__in=product_ids, is_deleted=False, is_published=True
+        ).select_related("company", "company__delivery_settings", "category").prefetch_related("variants", "images")
+        if lat is not None:
+            qs = qs.filter(company_id__in=_companies_within_radius(lat, lng))
+        else:
+            if viloyat:
+                qs = qs.filter(company_id__in=_companies_for_viloyat(viloyat))
+            qs = qs.exclude(_radius_limited_q())
+        return {str(p.id): p for p in qs}
+
     def post(self, request):
         serializer = ImageSearchSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -546,45 +573,52 @@ class ProductSearchByImageView(APIView):
         category_id = None
         category_slug = request.data.get("category")
         if category_slug:
-            category_id = Category.objects.filter(slug=category_slug).values_list(
-                "id", flat=True
-            ).first()
+            category_id = Category.objects.filter(slug=category_slug).values_list("id", flat=True).first()
 
-        try:
-            min_similarity = float(request.data.get("min_similarity", self.DEFAULT_MIN_SIMILARITY))
-        except (TypeError, ValueError):
+        raw_min = request.data.get("min_similarity")
+        if raw_min in (None, ""):
             min_similarity = self.DEFAULT_MIN_SIMILARITY
-
-        hits = embedding.search_similar(
-            serializer.validated_data["image"],
-            category_id=category_id,
-            limit=self.CANDIDATE_LIMIT,
-            score_threshold=min_similarity / 100,
-        )
-        if not hits:
-            return Response([])
-
-        top_score = max(score for _, score in hits)
-        hits = self.select_hits(hits)
-        score_by_id = {product_id: score for product_id, score in hits}
-        candidates_qs = Product.objects.filter(
-            id__in=score_by_id.keys(), is_deleted=False, is_published=True
-        ).select_related("company", "company__delivery_settings", "category").prefetch_related("variants", "images")
-        # Mahsulotlar ro'yxati bilan bir xil qoida: foydalanuvchi lokatsiyasi
-        # berilsa, firma xizmat radiusidan tashqaridagi mahsulotlar chiqmaydi.
-        lat, lng = _parse_coords(request.data.get("lat"), request.data.get("lng"))
-        if lat is not None:
-            candidates_qs = candidates_qs.filter(company_id__in=_companies_within_radius(lat, lng))
         else:
-            candidates_qs = candidates_qs.exclude(_radius_limited_q())
-        candidates = {str(p.id): p for p in candidates_qs}
+            try:
+                min_similarity = float(raw_min)
+            except (TypeError, ValueError):
+                raise ValidationError("min_similarity son bo'lishi kerak (0-100)")
+            if not 0 <= min_similarity <= 100:
+                raise ValidationError("min_similarity 0 dan 100 gacha bo'lishi kerak")
 
-        ordered = [
-            (candidates[pid], score)
-            for pid, score in hits
-            if pid in candidates
-        ][: self.MAX_RESULTS]
+        lat, lng = self._parse_search_coords(request.data)
+        viloyat = request.data.get("viloyat")
 
+        vector = embedding.compute_embedding(serializer.validated_data["image"])
+        if vector is None:
+            raise ValidationError("Rasmni o'qib bo'lmadi")
+
+        limit = self.CANDIDATE_LIMIT
+        candidates = {}
+        hits = []
+        # Eng yaqin nomzodlar boshqa hududda bo'lib, mos keladiganlari keyinroq
+        # turgan bo'lishi mumkin — shunda nomzodlar paketini bir marta kattalashtiramiz.
+        for attempt in range(2):
+            hits = embedding.search_by_vector(
+                vector, category_id=category_id, limit=limit, score_threshold=min_similarity / 100
+            )
+            if not hits:
+                return Response([])
+            candidates = self._eligible_products([pid for pid, _ in hits], lat, lng, viloyat)
+            if candidates or len(hits) < limit:
+                break
+            limit = self.CANDIDATE_LIMIT * 3
+
+        # Nisbiy chegara va "close" bazasi — faqat HAQIQATAN ko'rsatilishi mumkin
+        # mahsulotlarning eng yaxshisi: boshqa hududdagi 94% mahalliy 81% va 78% ni
+        # yo'q qilib yubormasin.
+        eligible = [(pid, score) for pid, score in hits if pid in candidates]
+        if not eligible:
+            return Response([])
+        top_score = max(score for _, score in eligible)
+        eligible = self.select_hits(eligible)[: self.MAX_RESULTS]
+
+        ordered = [(candidates[pid], score) for pid, score in eligible]
         products_data = ProductSerializer(
             [p for p, _ in ordered], many=True, context={"request": request}
         ).data
