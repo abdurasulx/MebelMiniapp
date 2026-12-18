@@ -30,7 +30,7 @@ class NotificationTriggerTests(TestCase):
         self.product = Product.objects.create(company=self.company, category=self.category, name_uz="Stul", is_published=True)
         Variant.objects.create(product=self.product, name="oddiy", base_price=Decimal("100000"))
         self.order = Order.objects.create(
-            company=self.company, customer=self.customer, phone="+998900000000", address="Toshkent"
+            company=self.company, customer=self.customer, phone="+998900000000", address="Toshkent", status=Order.Status.ACCEPTED
         )
 
     def test_notify_order_status_creates_notification_for_customer(self):

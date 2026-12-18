@@ -897,6 +897,10 @@ class Order {
   final List<OrderItemSummary> items;
   final List<WorkflowStepInstance> workflowSteps;
   final int? progressPercent;
+  // Sotuvchi kiritgan buyurtmani mijoz tasdiqlamaguncha firma qabul qila olmaydi.
+  final bool customerConfirmed;
+  final String source;
+  final bool isPickup;
 
   Order({
     required this.id,
@@ -909,6 +913,9 @@ class Order {
     this.items = const [],
     this.workflowSteps = const [],
     this.progressPercent,
+    this.customerConfirmed = true,
+    this.source = 'online',
+    this.isPickup = false,
   });
 
   factory Order.fromJson(Map<String, dynamic> j) => Order(
@@ -927,6 +934,9 @@ class Order {
                 (e) => WorkflowStepInstance.fromJson(e as Map<String, dynamic>))
             .toList(),
         progressPercent: j['progress_percent'],
+        customerConfirmed: j['customer_confirmed'] ?? true,
+        source: j['source'] ?? 'online',
+        isPickup: j['is_pickup'] ?? false,
       );
 }
 

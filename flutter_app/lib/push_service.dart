@@ -184,6 +184,7 @@ class PushService {
         await showEmployeeInvitationSheet(navigator.context);
         break;
       case 'order_status':
+      case 'order_needs_confirmation':
         // Bu — mijozning O'Z bozor xaridi haqidagi bildirishnoma
         // (`OrderDetailScreen` faqat shu kontekst uchun, qarang uning
         // docstringi) — "usta" rejimida turib bosilsa, avval "user"
@@ -202,6 +203,15 @@ class PushService {
         } catch (_) {
           // Buyurtma topilmadi/tarmoq xatosi — jim o'tkaziladi, foydalanuvchi
           // baribir Profil > "So'nggi buyurtmalar"dan qo'lda topa oladi.
+        }
+        break;
+      case 'delivery_assigned':
+        // Haydovchiga yangi yetkazish biriktirildi — haydovchi rejimiga o'tib,
+        // ro'yxatni ko'rsatamiz (topshiriqlar ro'yxati ekrani shu rejimning bosh tabi).
+        final driverPositions = _auth?.user?.positions ?? const [];
+        if (driverPositions.contains('haydovchi')) {
+          _auth?.enterWorkerMode('haydovchi');
+          navigator.popUntil((r) => r.isFirst);
         }
         break;
       case 'task_assigned':

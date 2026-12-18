@@ -3,6 +3,9 @@ import SwiftUI
 struct OrderCheckoutView: View {
 
     @EnvironmentObject private var locale: LocaleStore
+    // Backend firma xizmat hududini (radius/viloyat) buyurtma yaratishda ham
+    // tekshiradi — shuning uchun savatdagi kabi GPS koordinatasi yuboriladi.
+    @EnvironmentObject private var location: LocationStore
     let productName: String
     let variantId: String
     let width: Double
@@ -66,15 +69,20 @@ struct OrderCheckoutView: View {
     }
 
     private func submit() {
+        if location.lat == nil { location.detectFromGps() }
         busy = true
         errorMessage = nil
         struct Item: Encodable {
             let variant: String; let width: Double; let height: Double
             let depth: Double; let quantity: Int
         }
-        struct Body: Encodable { let phone: String; let address: String; let note: String; let items: [Item] }
+        struct Body: Encodable {
+            let phone: String; let address: String; let note: String
+            let latitude: Double?; let longitude: Double?; let items: [Item]
+        }
         let body = Body(
             phone: phone, address: address, note: note,
+            latitude: location.lat, longitude: location.lng,
             items: [Item(variant: variantId, width: width, height: height, depth: depth, quantity: quantity)]
         )
         Task {

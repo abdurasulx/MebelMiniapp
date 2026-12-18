@@ -5,11 +5,16 @@ from django.test import TestCase
 from rest_framework.test import APIClient, APITestCase
 
 from apps.companies.models import Company, Employee
+from apps.custom_orders.models import Design, DesignVersion
 from apps.orders.models import Order
 from apps.products.models import Category, Product, Variant
 
 from .models import StepStatus, WorkflowStep, WorkflowStepInstance, WorkType
-from .services import create_workflow_instances, sync_order_status_on_step_completion
+from .services import (
+    create_workflow_instances,
+    sync_order_status_on_step_completion,
+    sync_order_status_on_step_start,
+)
 
 User = get_user_model()
 
@@ -915,3 +920,179 @@ class OpenPoolManagerTests(APITestCase):
         resp = self.client.post(f"/api/v1/workflow-instances/{instance.id}/cancel/", {}, format="json")
         self.assertEqual(resp.status_code, 200, resp.data)
         self.assertEqual(resp.data["status"], "cancelled")
+
+
+class ProductionFlowHardeningTests(APITestCase):
+    """Ikki xodim (usta1/usta2) ishtirokidagi real ishlab chiqarish oqimi va
+    ruxsat/holat o'tishlari — ishlab chiqarish audit natijalari."""
+
+    def setUp(self):
+        self.owner = User.objects.create_user(email="o@x.uz", password="pass12345", role=User.Role.COMPANY_OWNER)
+        self.company = Company.objects.create(owner=self.owner, name="F", slug="f")
+        self.u1 = User.objects.create_user(email="u1@x.uz", password="pass12345", role=User.Role.EMPLOYEE)
+        self.u2 = User.objects.create_user(email="u2@x.uz", password="pass12345", role=User.Role.EMPLOYEE)
+        self.e1 = Employee.objects.create(company=self.company, user=self.u1, positions=["usta"])
+        self.e2 = Employee.objects.create(company=self.company, user=self.u2, positions=["usta"])
+        cat = Category.objects.create(name_uz="S", slug="s")
+        self.product = Product.objects.create(company=self.company, category=cat, name_uz="Stol", is_published=True)
+        self.customer = User.objects.create_user(email="m@x.uz", password="pass12345", role=User.Role.CUSTOMER)
+        self.s1 = WorkflowStep.objects.create(product=self.product, order_index=0, name="Kesish", role="usta")
+        self.s2 = WorkflowStep.objects.create(product=self.product, order_index=1, name="Yig'ish", role="usta")
+        self.s3 = WorkflowStep.objects.create(product=self.product, order_index=2, name="Sifat", role="usta")
+        self.s2.depends_on.set([self.s1])
+        self.s3.depends_on.set([self.s2])
+        self.order = Order.objects.create(company=self.company, customer=self.customer, phone="+998900000000", status=Order.Status.ACCEPTED)
+        self.insts = {i.name: i for i in create_workflow_instances(self.order, self.product)}
+
+    def api(self, user):
+        c = APIClient()
+        c.force_authenticate(user)
+        return c
+
+    def url(self, step, action=""):
+        return f"/api/v1/workflow-instances/{step.id}/{action}"
+
+    def test_full_two_worker_flow_with_owner_approval_does_not_block_chain(self):
+        k, y, q = self.insts["Kesish"], self.insts["Yig'ish"], self.insts["Sifat"]
+        # usta1 Kesishni oladi va tugatadi; usta2 uni ko'ra/bajara olmaydi
+        self.assertEqual(self.api(self.u1).post(self.url(k, "apply/")).status_code, 200)
+        self.assertEqual(self.api(self.u2).post(self.url(k, "apply/")).status_code, 400)
+        self.assertEqual(self.api(self.u2).post(self.url(k, "complete/")).status_code, 404)
+        self.assertEqual(self.api(self.u1).post(self.url(k, "complete/")).status_code, 200)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.IN_PRODUCTION)
+        # Egasi tasdiqlagach ham keyingi bosqich usta2 uchun ochiq qolishi kerak
+        self.assertEqual(self.api(self.owner).post(self.url(k, "approve/")).status_code, 200)
+        self.assertEqual(self.api(self.u2).post(self.url(y, "apply/")).status_code, 200)
+        self.assertEqual(self.api(self.u2).post(self.url(y, "complete/")).status_code, 200)
+        self.assertEqual(self.api(self.u1).post(self.url(q, "apply/")).status_code, 200)
+        self.assertEqual(self.api(self.u1).post(self.url(q, "complete/")).status_code, 200)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.READY)
+
+    def test_cancelled_dependency_unblocks_next_step_and_order_still_reaches_ready(self):
+        k, y, q = self.insts["Kesish"], self.insts["Yig'ish"], self.insts["Sifat"]
+        self.assertEqual(self.api(self.owner).post(self.url(k, "cancel/")).status_code, 200)
+        y.refresh_from_db()
+        self.assertTrue(y.is_available)
+        for step in (y, q):
+            step.employee = self.e1
+            step.save(update_fields=["employee"])
+        self.assertEqual(self.api(self.u1).post(self.url(y, "complete/")).status_code, 200)
+        self.assertEqual(self.api(self.u1).post(self.url(q, "complete/")).status_code, 200)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.READY)
+
+    def test_progress_rejected_on_approved_and_cancelled_steps(self):
+        k = self.insts["Kesish"]
+        k.employee = self.e1
+        k.save(update_fields=["employee"])
+        self.assertEqual(self.api(self.u1).post(self.url(k, "complete/")).status_code, 200)
+        self.api(self.owner).post(self.url(k, "approve/"))
+        self.assertEqual(self.api(self.u1).post(self.url(k, "progress/"), {"comment": "x"}).status_code, 400)
+        y = self.insts["Yig'ish"]
+        self.api(self.owner).post(self.url(y, "cancel/"))
+        self.assertEqual(self.api(self.owner).post(self.url(y, "progress/"), {"comment": "x"}).status_code, 400)
+
+    def test_employee_cannot_edit_work_type_prices_or_workflow_template(self):
+        wt = WorkType.objects.create(company=self.company, name="Kesish", price_per_unit=Decimal("10"))
+        client = self.api(self.u1)
+        r = client.patch(f"/api/v1/work-types/{wt.id}/", {"price_per_unit": "999999"}, format="json")
+        self.assertEqual(r.status_code, 403)
+        r = client.post(f"/api/v1/products/{self.product.id}/workflow-steps/", {"name": "Hack", "role": "usta"}, format="json")
+        self.assertEqual(r.status_code, 403)
+        r = client.delete(f"/api/v1/products/{self.product.id}/workflow-steps/{self.s1.id}/")
+        self.assertEqual(r.status_code, 403)
+        wt.refresh_from_db()
+        self.assertEqual(wt.price_per_unit, Decimal("10"))
+        # egasi esa o'zgartira oladi
+        r = self.api(self.owner).patch(f"/api/v1/work-types/{wt.id}/", {"price_per_unit": "20"}, format="json")
+        self.assertEqual(r.status_code, 200)
+
+    def test_assignee_cannot_self_approve_manual_task(self):
+        task = WorkflowStepInstance.objects.create(
+            company=self.company, name="Qo'lda", employee=self.e1, requires_approval=True,
+            status=StepStatus.IN_PROGRESS,
+        )
+        client = self.api(self.u1)
+        for bad in ("approved", "cancelled"):
+            r = client.patch(f"/api/v1/workflow-instances/{task.id}/", {"status": bad}, format="json")
+            self.assertEqual(r.status_code, 403, bad)
+        task.refresh_from_db()
+        self.assertEqual(task.status, StepStatus.IN_PROGRESS)
+
+    def test_cancelling_order_cancels_open_steps_and_blocks_work(self):
+        k = self.insts["Kesish"]
+        k.employee = self.e1
+        k.status = StepStatus.IN_PROGRESS
+        k.save(update_fields=["employee", "status"])
+        r = self.api(self.owner).post(f"/api/v1/orders/{self.order.id}/set_status/", {"status": "cancelled"}, format="json")
+        self.assertEqual(r.status_code, 200, r.data)
+        statuses = set(WorkflowStepInstance.objects.filter(order=self.order).values_list("status", flat=True))
+        self.assertEqual(statuses, {StepStatus.CANCELLED})
+        self.assertEqual(self.api(self.u1).post(self.url(k, "complete/")).status_code, 400)
+
+
+class ProductionStartGuardTests(APITestCase):
+    """Firma qabul qilmaguncha (va custom_project'da dizayn tasdiqlanmaguncha)
+    ishlab chiqarish boshlanmaydi."""
+
+    def setUp(self):
+        self.owner = User.objects.create_user(email="o@shop.uz", password="pass12345", role=User.Role.COMPANY_OWNER)
+        self.company = Company.objects.create(owner=self.owner, name="Shop", slug="shop-g")
+        self.category = Category.objects.create(name_uz="Stullar", slug="stullar-g")
+        self.product = Product.objects.create(company=self.company, category=self.category, name_uz="Stul", is_published=True)
+        self.customer = User.objects.create_user(email="m@test.uz", password="pass12345", role=User.Role.CUSTOMER)
+        WorkflowStep.objects.create(product=self.product, order_index=0, name="Kesish")
+        self.client.force_authenticate(self.owner)
+
+    def _order(self, status, order_type=Order.OrderType.READY_PRODUCT):
+        order = Order.objects.create(
+            company=self.company, customer=self.customer, status=status, order_type=order_type
+        )
+        create_workflow_instances(order, self.product)
+        return order
+
+    def _complete(self, order):
+        step = WorkflowStepInstance.objects.get(order=order)
+        return self.client.post(f"/api/v1/workflow-instances/{step.id}/complete/", {}, format="json")
+
+    def test_new_order_step_cannot_be_completed(self):
+        order = self._order(Order.Status.NEW)
+        self.assertEqual(self._complete(order).status_code, 400)
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.NEW)
+
+    def test_new_order_never_jumps_to_in_production_or_ready(self):
+        order = self._order(Order.Status.NEW)
+        sync_order_status_on_step_start(order)
+        sync_order_status_on_step_completion(order)
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.NEW)
+
+    def test_accepted_order_step_start_moves_to_in_production(self):
+        order = self._order(Order.Status.ACCEPTED)
+        sync_order_status_on_step_start(order)
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.IN_PRODUCTION)
+        self.assertIsNone(order.responded_at)  # tizim o'tishi firma javobi emas
+
+    def test_custom_project_without_approved_design_is_blocked(self):
+        order = self._order(Order.Status.IN_PRODUCTION, Order.OrderType.CUSTOM_PROJECT)
+        Design.objects.create(order=order)
+        self.assertEqual(self._complete(order).status_code, 400)
+        accepted = self._order(Order.Status.ACCEPTED, Order.OrderType.CUSTOM_PROJECT)
+        Design.objects.create(order=accepted)
+        sync_order_status_on_step_start(accepted)
+        accepted.refresh_from_db()
+        self.assertEqual(accepted.status, Order.Status.ACCEPTED)
+
+    def test_custom_project_with_approved_design_proceeds(self):
+        order = self._order(Order.Status.ACCEPTED, Order.OrderType.CUSTOM_PROJECT)
+        design = Design.objects.create(order=order)
+        version = DesignVersion.objects.create(design=design, version_number=1)
+        design.approved_version = version
+        design.save()
+        sync_order_status_on_step_start(order)
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.IN_PRODUCTION)

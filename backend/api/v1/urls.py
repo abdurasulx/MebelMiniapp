@@ -43,8 +43,10 @@ from apps.inventory.views import (
     WarehouseViewSet,
 )
 from apps.cart.views import CartItemViewSet
+from apps.deliveries.views import DeliveryViewSet
 from apps.likes.views import LikeViewSet
 from apps.notifications.views import NotificationViewSet
+from apps.orders.seller import SellerCatalogView, SellerOrdersView
 from apps.orders.views import DashboardMetricsView, FinanceSummaryView, OrderViewSet
 from apps.production.views import PayslipViewSet
 from apps.products.views import (
@@ -114,6 +116,7 @@ router.register("employees", EmployeeViewSet, basename="employee")
 router.register("employee-invitations", EmployeeInvitationViewSet, basename="employee-invitation")
 router.register("tariff-plans", TariffPlanViewSet, basename="tariff-plan")
 router.register("orders", OrderViewSet, basename="order")
+router.register("deliveries", DeliveryViewSet, basename="delivery")
 router.register("categories", CategoryViewSet, basename="category")
 router.register("products", ProductViewSet, basename="product")
 router.register("models3d", Model3DViewSet, basename="model3d")
@@ -290,6 +293,8 @@ urlpatterns = [
         name="ar-collection-item-detail",
     ),
     path("app/version/", AppVersionCheckView.as_view(), name="app-version-check"),
+    path("seller/catalog/", SellerCatalogView.as_view(), name="seller-catalog"),
+    path("seller/orders/", SellerOrdersView.as_view(), name="seller-orders"),
     path("custom-orders/create/", CustomOrderCreateView.as_view(), name="custom-order-create"),
     path("custom-orders/parse-bazis/", BazisPreviewView.as_view(), name="custom-order-parse-bazis"),
     path(

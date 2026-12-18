@@ -14,11 +14,11 @@ function isTokenExpiring(token) {
 
 const API_BASE = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000/api/v1";
 
-function wsUrl() {
+function wsUrl(path = "/ws/notifications/") {
   const httpBase = API_BASE.replace(/\/api\/v1\/?$/, "");
   const wsBase = httpBase.replace(/^https/, "wss").replace(/^http/, "ws");
   const tokens = getTokens();
-  return `${wsBase}/ws/notifications/?token=${encodeURIComponent(tokens?.access || "")}`;
+  return `${wsBase}${path}?token=${encodeURIComponent(tokens?.access || "")}`;
 }
 
 /**
@@ -33,7 +33,7 @@ function wsUrl() {
  * (`{type: "unread_count", count}`). Qaytarilgan funksiya ulanishni
  * butunlay to'xtatadi (masalan logout bo'lganda chaqiriladi).
  */
-export function connectNotificationSocket(onMessage) {
+export function connectNotificationSocket(onMessage, path = "/ws/notifications/") {
   if (!getTokens()?.access) return () => {};
 
   let ws = null;
@@ -56,7 +56,7 @@ export function connectNotificationSocket(onMessage) {
       if (stopped || !tokens?.access) return;
     }
 
-    ws = new WebSocket(wsUrl());
+    ws = new WebSocket(wsUrl(path));
     ws.onopen = () => {
       retryDelay = 1000;
     };
@@ -82,4 +82,11 @@ export function connectNotificationSocket(onMessage) {
     if (retryTimer) clearTimeout(retryTimer);
     ws?.close();
   };
+}
+
+/** Buyurtma yetkazilishini jonli kuzatish (`/ws/orders/<id>/track/`):
+ * `snapshot` (ulanishda), `location` (haydovchi nuqtasi), holat o'zgarishi.
+ * Qayta ulanish va token yangilash `connectNotificationSocket` bilan bir xil. */
+export function connectTrackingSocket(orderId, onMessage) {
+  return connectNotificationSocket(onMessage, `/ws/orders/${orderId}/track/`);
 }

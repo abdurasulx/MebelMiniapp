@@ -6,6 +6,7 @@ from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from PIL import Image
+from django.test import SimpleTestCase
 from rest_framework.test import APIClient, APITestCase
 
 from apps.cart.models import CartItem
@@ -434,3 +435,31 @@ class PrimaryVariantTests(APITestCase):
         names = [v["name"] for v in self.client.get(self.url).json()["variants"]]
         self.assertEqual(names, ["oq", "qora"])          # yangi qo'shilgan variant asosiy bo'lib qolmaydi
         self.assertEqual(self.product.primary_variant().name, "oq")
+
+
+class ImageSearchSelectionTests(SimpleTestCase):
+    """Rasm bilan qidiruv: Qdrant/CLIP'siz, tanlash qoidalari (ko'proq variant, lekin begona emas)."""
+
+    def setUp(self):
+        from .views import ProductSearchByImageView
+
+        self.view = ProductSearchByImageView
+
+    def test_keeps_results_within_wider_margin(self):
+        hits = [("a", 0.92), ("b", 0.88), ("c", 0.82), ("d", 0.79), ("e", 0.70)]
+        kept = [pid for pid, _ in self.view.select_hits(hits)]
+        self.assertEqual(kept, ["a", "b", "c"])  # 92-12=80 chegarasi: 0.79 va 0.70 tashlanadi
+        self.assertNotIn("e", kept)
+
+    def test_more_results_than_the_old_8_point_margin(self):
+        hits = [("a", 0.92), ("b", 0.88), ("c", 0.84), ("d", 0.81)]
+        kept = [pid for pid, _ in self.view.select_hits(hits)]
+        old = [pid for pid, s in hits if s * 100 >= 92 - 8]
+        self.assertGreater(len(kept), len(old))
+
+    def test_empty_hits(self):
+        self.assertEqual(self.view.select_hits([]), [])
+
+    def test_match_level_marks_close_and_similar(self):
+        self.assertEqual(self.view.match_level(0.90, 0.92), "close")
+        self.assertEqual(self.view.match_level(0.83, 0.92), "similar")

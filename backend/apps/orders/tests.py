@@ -4,10 +4,11 @@ from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient, APITestCase
 
 from apps.companies.models import Company
+from apps.custom_orders.models import AuditLogEntry
 from apps.inventory.models import ManufacturedUnit, ProductMovement, ProductStock, Warehouse
 from apps.products.models import Category, Product, Variant
 
-from .models import Order
+from .models import Order, OrderItem
 
 User = get_user_model()
 
@@ -243,3 +244,171 @@ class CoordinatePrecisionTests(APITestCase):
         f = CoordinateField()
         self.assertEqual(str(f.run_validation(41.31108123456)), "41.311081")
         self.assertEqual(str(f.run_validation("69.2405629999")), "69.240563")
+
+
+class OrderResponseTimestampTests(APITestCase):
+    def setUp(self):
+        self.owner, self.company, self.product, self.variant, self.customer = make_company_with_product()
+        self.order = Order.objects.create(company=self.company, customer=self.customer)
+
+    def test_company_accept_sets_responded_at(self):
+        self.client.force_authenticate(self.owner)
+        resp = self.client.post(f"/api/v1/orders/{self.order.id}/set_status/", {"status": "accepted"}, format="json")
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.order.refresh_from_db()
+        self.assertIsNotNone(self.order.responded_at)
+
+    def test_customer_cancel_does_not_set_responded_at(self):
+        self.client.force_authenticate(self.customer)
+        resp = self.client.post(f"/api/v1/orders/{self.order.id}/set_status/", {"status": "cancelled"}, format="json")
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.order.refresh_from_db()
+        self.assertIsNone(self.order.responded_at)
+
+
+class RespondedAtFlowsTests(APITestCase):
+    """responded_at barcha tegishli oqimlarda, faqat bir marta yoziladi."""
+
+    def setUp(self):
+        self.owner, self.company, self.product, self.variant, self.customer = make_company_with_product()
+        self.warehouse = Warehouse.objects.create(
+            company=self.company, name="Asosiy", kind=Warehouse.Kind.FINISHED_GOODS, address="Toshkent"
+        )
+
+    def _order(self, **kw):
+        order = Order.objects.create(company=self.company, customer=self.customer, **kw)
+        OrderItem.objects.create(
+            order=order, product=self.product, variant=self.variant, product_name="Stul",
+            width=1, height=1, depth=1, quantity=1, subtotal=Decimal("100000"),
+        )
+        return order
+
+    def _units(self, n):
+        for _ in range(n):
+            ManufacturedUnit.objects.create(
+                product=self.product, variant=self.variant, warehouse=self.warehouse,
+                material_cost=Decimal("1"), labor_cost=Decimal("1"),
+            )
+        ProductStock.objects.update_or_create(
+            warehouse=self.warehouse, product=self.product, variant=self.variant,
+            defaults={"quantity": Decimal(n)},
+        )
+
+    def _set(self, user, order, status):
+        self.client.force_authenticate(user)
+        return self.client.post(f"/api/v1/orders/{order.id}/set_status/", {"status": status}, format="json")
+
+    def test_company_reject_sets_responded_at(self):
+        order = self._order()
+        self.assertEqual(self._set(self.owner, order, "cancelled").status_code, 200)
+        order.refresh_from_db()
+        self.assertIsNotNone(order.responded_at)
+
+    def test_sold_from_stock_on_new_sets_responded_at_and_ready(self):
+        self._units(1)
+        order = self._order()
+        self.client.force_authenticate(self.owner)
+        resp = self.client.post(f"/api/v1/orders/{order.id}/confirm_sold_from_stock/", format="json")
+        self.assertEqual(resp.status_code, 200, resp.data)
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.READY)
+        self.assertIsNotNone(order.responded_at)
+        self.assertEqual(ProductMovement.objects.count(), 1)
+        self.assertTrue(
+            AuditLogEntry.objects.filter(entity_id=order.id, action="sold_from_stock").exists()
+        )
+
+    def test_sold_from_stock_twice_does_not_deduct_twice(self):
+        self._units(2)
+        order = self._order()
+        self.client.force_authenticate(self.owner)
+        url = f"/api/v1/orders/{order.id}/confirm_sold_from_stock/"
+        self.assertEqual(self.client.post(url, format="json").status_code, 200)
+        self.assertEqual(self.client.post(url, format="json").status_code, 400)
+        self.assertEqual(ManufacturedUnit.objects.filter(status=ManufacturedUnit.Status.SOLD).count(), 1)
+        self.assertEqual(ProductMovement.objects.count(), 1)
+
+    def test_sold_from_stock_insufficient_changes_nothing(self):
+        self._units(0)
+        order = self._order()
+        self.client.force_authenticate(self.owner)
+        resp = self.client.post(f"/api/v1/orders/{order.id}/confirm_sold_from_stock/", format="json")
+        self.assertEqual(resp.status_code, 400)
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.NEW)
+        self.assertIsNone(order.responded_at)
+
+    def test_responded_at_written_once_and_not_overwritten(self):
+        order = self._order()
+        self._set(self.owner, order, "accepted")
+        order.refresh_from_db()
+        first = order.responded_at
+        self.assertIsNotNone(first)
+        self._set(self.owner, order, "in_production")
+        order.refresh_from_db()
+        self.assertEqual(order.responded_at, first)
+
+    def test_legacy_accepted_order_does_not_get_guessed_responded_at(self):
+        order = self._order(status=Order.Status.ACCEPTED)  # responded_at yo'q (eski buyurtma)
+        self._set(self.owner, order, "in_production")
+        order.refresh_from_db()
+        self.assertIsNone(order.responded_at)
+
+    def test_plain_status_edit_cannot_bypass_stock_flow(self):
+        order = self._order()
+        for status in ("ready", "completed", "delivering", "in_production"):
+            self.assertEqual(self._set(self.owner, order, status).status_code, 400, status)
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.NEW)
+
+
+class OrderServiceAreaTests(APITestCase):
+    """Buyurtma yaratishda ham firma xizmat hududi backendda tekshiriladi."""
+
+    def setUp(self):
+        self.owner, self.company, self.product, self.variant, self.customer = make_company_with_product()
+        # Andijon markazida, 30 km radius
+        self.company.latitude = Decimal("40.782100")
+        self.company.longitude = Decimal("72.344200")
+        self.company.service_radius_km = 30
+        self.company.service_mode = Company.ServiceMode.RADIUS
+        self.company.save()
+        self.client.force_authenticate(self.customer)
+
+    def _post(self, **extra):
+        body = {
+            "items": [{"variant": str(self.variant.id), "width": "1", "height": "1", "depth": "1", "quantity": 1}],
+        }
+        body.update(extra)
+        return self.client.post("/api/v1/orders/", body, format="json")
+
+    def test_inside_radius_allowed(self):
+        self.assertEqual(self._post(latitude=40.80, longitude=72.35).status_code, 201)
+
+    def test_outside_radius_rejected(self):
+        resp = self._post(latitude=41.3111, longitude=69.2797)  # Toshkent
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(Order.objects.count(), 0)
+
+    def test_radius_company_without_location_rejected(self):
+        self.assertEqual(self._post().status_code, 400)
+
+    def test_pickup_skips_radius_check_and_is_saved(self):
+        resp = self._post(latitude=41.3111, longitude=69.2797, pickup=True)
+        self.assertEqual(resp.status_code, 201, resp.data)
+        self.assertTrue(Order.objects.get(pk=resp.data["id"]).is_pickup)
+
+    def test_unconfigured_company_open_to_all(self):
+        self.company.service_radius_km = None
+        self.company.save()
+        self.assertEqual(self._post(latitude=41.3111, longitude=69.2797).status_code, 201)
+        self.assertEqual(self._post().status_code, 201)
+
+    def test_viloyat_mode(self):
+        self.company.service_mode = Company.ServiceMode.VILOYAT
+        self.company.viloyat = "andijon"
+        self.company.save()
+        self.assertEqual(self._post(latitude=40.80, longitude=72.35).status_code, 201)
+        self.assertEqual(self._post(latitude=41.3111, longitude=69.2797).status_code, 400)
+        # Chet eldagi nuqta viloyat rejimida rad etiladi (katalog qoidasi bilan bir xil)
+        self.assertEqual(self._post(latitude=51.5, longitude=-0.12).status_code, 400)

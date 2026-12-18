@@ -67,7 +67,7 @@ export async function initPush(onOrderNotification) {
 
     onMessage(messaging, (payload) => {
       const data = payload.data || {};
-      if (data.type === "order_status" && onOrderNotification) {
+      if ((data.type === "order_status" || data.type === "order_needs_confirmation") && onOrderNotification) {
         onOrderNotification(data.order_id);
       }
     });

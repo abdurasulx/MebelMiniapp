@@ -164,7 +164,16 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         if (!mounted) return;
         await showEmployeeInvitationSheet(context);
         break;
+      case 'delivery_assigned':
+        if (!mounted) return;
+        final auth = context.read<AuthStore>();
+        if ((auth.user?.positions ?? const []).contains('haydovchi')) {
+          auth.enterWorkerMode('haydovchi');
+          Navigator.of(context).popUntil((r) => r.isFirst);
+        }
+        break;
       case 'order_status':
+      case 'order_needs_confirmation':
         if (n.orderId == null) return;
         try {
           final order = await ApiClient.instance.get(
@@ -279,7 +288,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   IconData _iconFor(String type) {
     switch (type) {
       case 'order_status':
+      case 'order_needs_confirmation':
         return Icons.inventory_2_outlined;
+      case 'delivery_assigned':
+      case 'delivery_needs_courier':
+        return Icons.local_shipping_outlined;
       case 'task_assigned':
       case 'task_available':
       case 'task_pool_open':

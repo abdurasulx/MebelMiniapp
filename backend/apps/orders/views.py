@@ -15,6 +15,7 @@ from apps.workflow.models import StepStatus, WorkflowStepInstance
 
 from .models import Order
 from .serializers import OrderCreateSerializer, OrderSerializer
+from .services import sell_order_from_stock, stamp_company_response
 
 
 class OrderViewSet(
@@ -131,14 +132,95 @@ class OrderViewSet(
             design = Design.objects.filter(order=order).first()
             if design is None or design.approved_version_id is None:
                 raise ValidationError("Ishlab chiqarish faqat dizayn versiyasi tasdiqlangach boshlanadi")
+        if new_status == Order.Status.DELIVERING and not order.is_pickup:
+            # Faol haydovchi va manzil koordinatasisiz yo'lga chiqish taqiqlanadi
+            # (firma admini ham shu tekshiruvdan o'tadi).
+            from apps.deliveries.services import active_delivery, ensure_delivery_for_order, has_destination
+
+            delivery = active_delivery(order) or ensure_delivery_for_order(order)
+            if delivery is None or delivery.courier_id is None:
+                raise ValidationError("Avval yetkazib beruvchi (haydovchi) biriktirilishi kerak")
+            if not has_destination(order):
+                raise ValidationError("Buyurtma manzili (koordinata) yo'q — yetkazishga chiqib bo'lmaydi")
+        if (
+            new_status == Order.Status.ACCEPTED
+            and not order.customer_confirmed
+            and (is_company_side or user.role == "platform_admin")
+        ):
+            raise ValidationError("Mijoz bu buyurtmani hali tasdiqlamagan")
+        update_fields = ["status", "updated_at"]
+        # Mijozning o'zi bekor qilishi firma javobi hisoblanmaydi.
+        if (is_company_side or user.role == "platform_admin") and stamp_company_response(order, order.status):
+            update_fields.append("responded_at")
         order.status = new_status
-        order.save(update_fields=["status", "updated_at"])
+        order.save(update_fields=update_fields)
         if new_status == Order.Status.IN_PRODUCTION and order.order_type == Order.OrderType.CUSTOM_PROJECT:
             from apps.custom_orders.services import create_workflow_instances_from_design
 
             create_workflow_instances_from_design(order, design)
+        if new_status == Order.Status.CANCELLED:
+            # Bekor qilingan buyurtma ustida ishlab chiqarish to'xtaydi:
+            # tugallanmagan bosqichlar bekor qilinadi (ishlatilgan material
+            # ombor holatiga qaytariladi).
+            from apps.workflow.services import cancel_open_steps_for_order
+
+            cancel_open_steps_for_order(order, user)
+        if new_status == Order.Status.READY:
+            from apps.deliveries.services import ensure_delivery_for_order
+
+            ensure_delivery_for_order(order)
+        if new_status == Order.Status.COMPLETED:
+            from apps.deliveries.services import cancel_active_deliveries
+
+            cancel_active_deliveries(order, user)
         notify_order_status(order)
         return Response(OrderSerializer(order, context={"request": request}).data)
+
+    @action(detail=True, methods=["post"])
+    def confirm(self, request, pk=None):
+        """Mijoz sotuvchi kiritgan buyurtmani tasdiqlaydi (faqat o'zi).
+        Yetkazish bo'lsa mijoz o'z manzil koordinatasini yuboradi — firma
+        xizmat hududi shu paytda tekshiriladi."""
+        order = self.get_object()
+        if order.customer_id != request.user.id:
+            raise PermissionDenied("Bu buyurtma sizniki emas")
+        if order.status != Order.Status.NEW:
+            raise ValidationError("Bu buyurtmani endi tasdiqlab bo'lmaydi")
+        if order.customer_confirmed:
+            return Response(OrderSerializer(order, context={"request": request}).data)
+        update_fields = ["customer_confirmed", "updated_at"]
+        if "pickup" in request.data:
+            order.is_pickup = bool(request.data.get("pickup"))
+            update_fields.append("is_pickup")
+        if not order.is_pickup:
+            from common.fields import CoordinateField
+
+            try:
+                lat = CoordinateField().run_validation(request.data.get("latitude"))
+                lng = CoordinateField().run_validation(request.data.get("longitude"))
+            except Exception:
+                raise ValidationError("Yetkazish uchun manzil joylashuvini yuboring")
+            if lat is None or lng is None:
+                raise ValidationError("Yetkazish uchun manzil joylashuvini yuboring")
+            if not order.company.serves_point(float(lat), float(lng)):
+                raise ValidationError("Bu firma sizning hududingizga yetkazib bermaydi")
+            order.latitude, order.longitude = lat, lng
+            order.address = f"{lat}, {lng}"
+            update_fields += ["latitude", "longitude", "address"]
+        order.customer_confirmed = True
+        order.save(update_fields=update_fields)
+        return Response(OrderSerializer(order, context={"request": request}).data)
+
+    @action(detail=True, methods=["get"])
+    def tracking(self, request, pk=None):
+        """Buyurtma yetkazilishining joriy ko'rinishi (mijoz/firma): holat,
+        manzil nuqtasi va — haydovchi yo'lda bo'lsa — oxirgi joylashuv."""
+        from apps.deliveries.services import can_view_tracking, tracking_snapshot
+
+        order = self.get_object()
+        if not can_view_tracking(request.user, order):
+            raise PermissionDenied("Bu buyurtma sizniki emas")
+        return Response(tracking_snapshot(order))
 
     @action(detail=True, methods=["get"])
     def stock_availability(self, request, pk=None):
@@ -163,8 +245,6 @@ class OrderViewSet(
         Omborda yetarli bo'lmasa xatolik qaytadi — bunday holda firma
         buyurtmani odatdagi `set_status(in_production)` orqali ishlab
         chiqarishga yuborishi kerak (mavjud yo'l, o'zgarishsiz)."""
-        from apps.inventory.services import fulfill_order_from_stock
-
         order = self.get_object()
         user = request.user
         company = user_company(user)
@@ -182,9 +262,7 @@ class OrderViewSet(
                 f"'{order.get_status_display()}' holatidagi buyurtmani ombordan sotilgan deb bo'lmaydi"
             )
 
-        fulfill_order_from_stock(order, user)
-        order.status = Order.Status.READY
-        order.save(update_fields=["status", "updated_at"])
+        order = sell_order_from_stock(order, user)
         notify_order_status(order)
         return Response(OrderSerializer(order, context={"request": request}).data)
 

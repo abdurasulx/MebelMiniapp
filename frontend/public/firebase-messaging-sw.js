@@ -35,8 +35,10 @@ self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const data = event.notification.data || {};
   let url = "/";
-  if (data.type === "order_status" && data.order_id) {
+  if ((data.type === "order_status" || data.type === "order_needs_confirmation") && data.order_id) {
     url = `/orders?highlight=${data.order_id}`;
+  } else if (data.type === "delivery_needs_courier") {
+    url = "/deliveries"; // firma portali: kuryer (haydovchi) biriktirish sahifasi
   }
   event.waitUntil(
     clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {

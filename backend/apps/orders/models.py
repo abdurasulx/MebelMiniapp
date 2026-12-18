@@ -78,6 +78,26 @@ class Order(BaseModel):
     # buyurtma baribir yaratiladi (savdoni bloklamaslik uchun), lekin firma
     # egasiga xabar boradi va shu bayroq orqali keyinroq ko'rib chiqilishi mumkin.
     location_flagged = models.BooleanField(default=False)
+    # Firma (yoki platforma admini) buyurtmaga birinchi marta javob bergan paytlar
+    # (NEW dan chiqqan: qabul yoki rad). Mijozning o'zi bekor qilsa to'ldirilmaydi
+    # va firma jazolanmaydi. Qarang apps/companies/scoring.py.
+    responded_at = models.DateTimeField(null=True, blank=True)
+    # Mijoz buyurtmani o'zi olib ketadi (yetkazish yo'q) — firma xizmat
+    # radiusi/viloyat cheklovi bunday buyurtmaga qo'llanmaydi.
+    is_pickup = models.BooleanField(default=False)
+
+    class Source(models.TextChoices):
+        ONLINE = "online", "Mijoz o'zi"
+        SELLER = "seller", "Sotuvchi kiritgan"
+
+    # Buyurtma qayerdan kelgani va uni kim kiritgani (sotuvchi nomidan
+    # yaratilganda). `customer_confirmed=False` bo'lsa firma qabul qila
+    # olmaydi — mijoz avval o'z ilovasida tasdiqlashi shart.
+    source = models.CharField(max_length=10, choices=Source.choices, default=Source.ONLINE)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    customer_confirmed = models.BooleanField(default=True)
     location_flag_reason = models.CharField(max_length=255, blank=True)
 
     class Meta:

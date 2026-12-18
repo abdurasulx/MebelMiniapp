@@ -104,6 +104,9 @@ class Company(BaseModel, StoredFileMixin):
     # `viloyat` rejimida xizmat ko'rsatiladigan viloyatlar (bir nechta bo'lishi mumkin).
     # Bo'sh bo'lsa — faqat firmaning o'z `viloyat`i.
     service_viloyatlar = models.JSONField(default=list, blank=True)
+    # Platforma ishonchlilik bali (0-100): buyurtmaga o'z vaqtida javob berish va h.k.
+    # Mijoz sharhlaridagi yulduzlardan alohida (qarang apps/companies/scoring.py).
+    platform_score = models.PositiveSmallIntegerField(default=100)
 
     def served_viloyatlar(self):
         """`viloyat` rejimida firma xizmat qiladigan viloyatlar to'plami (bo'sh = cheklanmagan)."""
@@ -111,6 +114,33 @@ class Company(BaseModel, StoredFileMixin):
         if self.viloyat:
             items.add(self.viloyat)
         return items
+
+    def is_radius_limited(self):
+        """Radius rejimi to'liq sozlangan (nuqta + radius) — joylashuvsiz
+        mijozga ko'rsatilmaydi va buyurtma qabul qilmaydi."""
+        return (
+            self.service_mode == self.ServiceMode.RADIUS
+            and self.latitude is not None
+            and self.longitude is not None
+            and self.service_radius_km is not None
+        )
+
+    def serves_point(self, lat, lng):
+        """Mijoz nuqtasi (`lat`, `lng`) firma xizmat hududida ekanini aytadi.
+        Katalog filtri (apps/products/views.py) va buyurtma yaratish
+        validatsiyasi shu BITTA qoidadan foydalanadi. Radius/viloyat
+        sozlanmagan firma hammaga xizmat qiladi."""
+        from common.geo import haversine_km, nearest_viloyat
+
+        if self.service_mode == self.ServiceMode.VILOYAT:
+            user_viloyat = nearest_viloyat(lat, lng)
+            served = self.served_viloyatlar()
+            # Chet eldagi nuqta (None) — viloyat rejimi qo'llanmaydi.
+            return user_viloyat is not None and (not served or user_viloyat in served)
+        if not self.is_radius_limited():
+            return True
+        return haversine_km(lat, lng, float(self.latitude), float(self.longitude)) <= self.service_radius_km
+
     logo = models.ImageField(upload_to="companies/logos/", blank=True, null=True)
     # Ijtimoiy tarmoq/veb-sahifa havolalari — firma profilida (Do'kon sahifasi)
     # bosiladigan ikonka sifatida ko'rsatiladi. Barchasi ixtiyoriy.
@@ -427,3 +457,29 @@ class CompanyDeliverySettings(BaseModel):
 
     def __str__(self):
         return f"{self.company} delivery"
+
+
+class ScoreEvent(BaseModel):
+    """Firma ishonchlilik balidagi har bir o'zgarish (shaffoflik va apellyatsiya uchun)."""
+
+    class Kind(models.TextChoices):
+        LATE_RESPONSE = "late_response", "Buyurtmaga kech javob"
+        ON_TIME_RESPONSE = "on_time_response", "O'z vaqtida javob"
+
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="score_events")
+    order = models.ForeignKey(
+        "orders.Order", on_delete=models.CASCADE, null=True, blank=True, related_name="score_events"
+    )
+    kind = models.CharField(max_length=30, choices=Kind.choices)
+    points = models.SmallIntegerField()
+    note = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+        # Bitta buyurtma uchun bitta tur bir marta (buyruq qayta ishga tushsa takrorlanmasin).
+        constraints = [
+            models.UniqueConstraint(fields=["order", "kind"], name="uniq_score_event_order_kind"),
+        ]
+
+    def __str__(self):
+        return f"{self.company} {self.points:+d} ({self.kind})"

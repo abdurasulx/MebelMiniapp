@@ -42,6 +42,10 @@ dependencies:
   # Bildirishnoma qo'ng'irog'i sonini real vaqtda yangilash uchun — avval
   # 30s'da bir marta HTTP so'rov bilan so'ralardi (qarang notification_ws.dart).
   web_socket_channel: ^3.0.1
+  # Yetkazishni xaritada kuzatish (OpenStreetMap, kalitsiz) — qarang
+  # screens/order_tracking_screen.dart.
+  flutter_map: ^7.0.2
+  latlong2: ^0.9.1
   # Ilova versiyasi/build raqamini (vcode) runtime'da o'qish uchun — qo'lda
   # qattiq yozib qo'yish o'rniga, `pubspec.yaml`dagi `version: X.Y.Z+BUILD`
   # avtomatik o'qiladi.

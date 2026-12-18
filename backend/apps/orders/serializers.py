@@ -61,7 +61,7 @@ class OrderSerializer(serializers.ModelSerializer):
             "order_type", "order_type_display",
             "status", "status_display", "phone", "address", "latitude", "longitude", "note",
             "total_price", "items", "workflow_steps", "production_cost", "progress_percent",
-            "sold_by", "sold_by_name",
+            "sold_by", "sold_by_name", "is_pickup", "source", "customer_confirmed",
             "created_at", "updated_at",
         )
         read_only_fields = fields
@@ -137,6 +137,8 @@ class OrderCreateSerializer(serializers.Serializer):
     latitude = CoordinateField(required=False, allow_null=True, default=None)
     longitude = CoordinateField(required=False, allow_null=True, default=None)
     items = OrderItemInputSerializer(many=True, allow_empty=False)
+    # Mijoz buyurtmani o'zi olib ketadi — xizmat hududi cheklovi qo'llanmaydi.
+    pickup = serializers.BooleanField(required=False, default=False)
 
     def validate(self, data):
         variant_ids = [i["variant"] for i in data["items"]]
@@ -158,13 +160,47 @@ class OrderCreateSerializer(serializers.Serializer):
             if not v.product.is_published:
                 raise serializers.ValidationError(f"{v.product.name_uz} sotuvda emas")
 
+        company_id = companies.pop()
+        self._check_service_area(company_id, data)
         data["_variants"] = variants
-        data["_company_id"] = companies.pop()
+        data["_company_id"] = company_id
         return data
+
+    def _check_service_area(self, company_id, data):
+        """Firmaning xizmat hududi (radius/viloyat) buyurtma yaratishda ham
+        backendda tekshiriladi — faqat katalog filtriga tayanilmaydi, shunda
+        API orqali cheklovni aylanib o'tib bo'lmaydi. Qoida katalog bilan bir
+        xil (Company.serves_point). Olib ketish (pickup) buyurtmasida yo'q."""
+        if data.get("pickup"):
+            return
+        from apps.companies.models import Company
+
+        company = Company.objects.get(pk=company_id)
+        lat, lng = data.get("latitude"), data.get("longitude")
+        if lat is None and lng is None and self.context.get("source") == "seller":
+            # Sotuvchi qurilmasining GPS'i mijoz manzili emas: manzil koordinatasi
+            # mijozning o'z tasdig'ida olinadi va o'sha paytda hudud tekshiriladi
+            # (qarang OrderViewSet.confirm).
+            return
+        if lat is None or lng is None:
+            # Katalog ham joylashuvsiz mijozga radius bilan cheklangan firmani
+            # ko'rsatmaydi — buyurtma ham berib bo'lmaydi. Viloyat rejimida
+            # joylashuv shart emas (mijoz viloyatni qo'lda tanlaydi).
+            if company.is_radius_limited():
+                # {"detail": [...]} — mobil ilovalar shu kalitdan xabarni o'qiydi.
+                raise serializers.ValidationError(
+                    {"detail": "Bu firma radius bo'yicha xizmat qiladi: buyurtma uchun joylashuvingizni yoqing"}
+                )
+            return
+        if not company.serves_point(float(lat), float(lng)):
+            raise serializers.ValidationError({"detail": "Bu firma sizning hududingizga yetkazib bermaydi"})
 
     def create(self, validated_data):
         variants = validated_data["_variants"]
-        user = self.context["request"].user
+        # Sotuvchi nomidan yaratilganda mijoz kontekstdan keladi.
+        user = self.context.get("customer") or self.context["request"].user
+        creator = self.context["request"].user
+        source = self.context.get("source", Order.Source.ONLINE)
         lat = validated_data.get("latitude")
         lng = validated_data.get("longitude")
         order = Order.objects.create(
@@ -174,6 +210,10 @@ class OrderCreateSerializer(serializers.Serializer):
             address=f"{lat}, {lng}" if lat is not None and lng is not None else "",
             latitude=lat,
             longitude=lng,
+            is_pickup=validated_data.get("pickup", False),
+            source=source,
+            created_by=creator,
+            customer_confirmed=source != Order.Source.SELLER,
         )
         total = Decimal("0")
         for item in validated_data["items"]:
@@ -200,7 +240,7 @@ class OrderCreateSerializer(serializers.Serializer):
                 original_unit_m3_price=snapshot["original_unit_m3_price"],
                 discount_amount=snapshot["discount_amount"],
                 subtotal=snapshot["subtotal"],
-                created_by=user,
+                created_by=creator,
             )
             total += snapshot["subtotal"]
         order.total_price = total

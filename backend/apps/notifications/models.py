@@ -20,6 +20,9 @@ class NotificationType(models.TextChoices):
     ACCOUNT_DELETION_REQUESTED = "account_deletion_requested", "Hisobni o'chirish so'rovi"
     ACCOUNT_DELETION_APPROVED = "account_deletion_approved", "Hisobni o'chirish tasdiqlandi"
     ACCOUNT_DELETION_REJECTED = "account_deletion_rejected", "Hisobni o'chirish rad etildi"
+    ORDER_NEEDS_CONFIRMATION = "order_needs_confirmation", "Buyurtmani tasdiqlang"
+    DELIVERY_ASSIGNED = "delivery_assigned", "Yetkazish topshirig'i"
+    DELIVERY_NEEDS_COURIER = "delivery_needs_courier", "Haydovchi biriktirish kerak"
     BROADCAST = "broadcast", "Umumiy xabarnoma"
 
 

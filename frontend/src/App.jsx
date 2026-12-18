@@ -29,6 +29,8 @@ import AdminStorage from "./pages/admin/AdminStorage";
 import AdminUserStats from "./pages/admin/AdminUserStats";
 import FirmaDashboard from "./pages/firma/FirmaDashboard";
 import FirmaOrders from "./pages/firma/FirmaOrders";
+import FirmaDeliveries from "./pages/firma/FirmaDeliveries";
+import { SellerCatalog, SellerOrders } from "./pages/firma/SellerPanel";
 import FirmaOrderDetail from "./pages/firma/FirmaOrderDetail";
 import FirmaPayroll from "./pages/firma/FirmaPayroll";
 import FirmaProduction from "./pages/firma/FirmaProduction";
@@ -95,6 +97,7 @@ const FIRMA_MENU = [
   { to: "/", icon: LayoutDashboard, label: "Dashboard", end: true, group: "Asosiy" },
   { to: "/products", icon: Sofa, label: "Mahsulotlar", group: "Katalog" },
   { to: "/orders", icon: Package, label: "Buyurtmalar", group: "Savdo" },
+  { to: "/deliveries", icon: Truck, label: "Yetkazish", group: "Savdo" },
   { to: "/production", icon: Hammer, label: "Ishlab chiqarish", group: "Ishlab chiqarish" },
   { to: "/warehouses", icon: Warehouse, label: "Omborlar", group: "Ishlab chiqarish" },
   { to: "/suppliers", icon: Truck, label: "Ta'minot", group: "Ishlab chiqarish" },
@@ -115,6 +118,12 @@ const EMPLOYEE_FIRMA_MENU = FIRMA_MENU.filter((m) =>
   ["/", "/orders"].includes(m.to)
 );
 
+// Sotuvchi roli (xodim): bozor katalogi va o'z sotuvlari.
+const SELLER_MENU = [
+  { to: "/seller", icon: Store, label: "Katalog", end: true, group: "Savdo" },
+  { to: "/seller/orders", icon: Package, label: "Sotuvlarim", group: "Savdo" },
+];
+
 // Firma egasi darajasidagi bo'limlar (xodimlar/maosh/moliya/sozlamalar/
 // omborlar/ta'minot) — menyudan yashirilgan, lekin to'g'ridan-to'g'ri URL
 // kiritilsa ham xodim ko'rmasligi kerak (backend baribir bloklaydi, bu esa
@@ -123,6 +132,20 @@ function OwnerOnly({ children }) {
   const { user } = useAuth();
   if (user?.role === "employee") return <Navigate to="/" replace />;
   return children;
+}
+
+// Faqat sotuvchi lavozimidagi xodim (backend ham qayta tekshiradi).
+function SellerOnly({ children }) {
+  const { user } = useAuth();
+  if (user?.role !== "employee" || !(user.positions || []).includes("sotuvchi")) return <Navigate to="/" replace />;
+  return children;
+}
+
+// Bosh sahifa: sotuvchi rolida — katalogga, qolganlarda — dashboard.
+function FirmaHome() {
+  const { user } = useAuth();
+  if (user?.role === "employee" && getActivePosition() === "sotuvchi") return <Navigate to="/seller" replace />;
+  return <FirmaDashboard />;
 }
 
 function Protected({ children, roles }) {
@@ -177,14 +200,47 @@ function FirmaShell() {
       if (!valid) return <RolePicker onPicked={setActive} />;
     }
   }
+  // Yetkazib beruvchi (haydovchi) faqat mobil ilovada ishlaydi.
+  if (user.role === "employee" && active === "haydovchi") {
+    return <MobileOnlyNotice onSwitched={setActive} />;
+  }
+  const employeeMenu = active === "sotuvchi" ? SELLER_MENU : EMPLOYEE_FIRMA_MENU;
   return (
     <PortalLayout
       title="Firma kabineti"
-      menu={user.role === "employee" ? EMPLOYEE_FIRMA_MENU : FIRMA_MENU}
+      menu={user.role === "employee" ? employeeMenu : FIRMA_MENU}
       activePosition={user.role === "employee" ? active : null}
       onSwitchPosition={setActive}
       showNotifications
     />
+  );
+}
+
+function MobileOnlyNotice({ onSwitched }) {
+  const { user, logout } = useAuth();
+  const others = (user.positions || []).filter((p) => p !== "haydovchi");
+  return (
+    <div className="flex min-h-[70vh] items-center justify-center p-4">
+      <div className="card flex w-full max-w-sm flex-col items-center gap-3 p-8 text-center">
+        <Truck size={32} style={{ color: "var(--muted)" }} />
+        <h2 className="text-lg font-semibold">Yetkazib beruvchi — mobil ilovada</h2>
+        <p className="text-sm" style={{ color: "var(--muted)" }}>
+          Yetkazib beruvchi topshiriqlari va xarita faqat Vida Market mobil ilovasida ishlaydi.
+        </p>
+        {others.length > 0 && (
+          <button
+            className="btn w-full"
+            onClick={() => {
+              setActivePosition(others[0]);
+              onSwitched(others[0]);
+            }}
+          >
+            Boshqa rolga o'tish
+          </button>
+        )}
+        <button className="btn-ghost w-full" onClick={logout}>Chiqish</button>
+      </div>
+    </div>
   );
 }
 
@@ -350,12 +406,15 @@ export default function App() {
             </Protected>
           }
         >
-          <Route path="/" element={<FirmaDashboard />} />
+          <Route path="/" element={<FirmaHome />} />
+          <Route path="/seller" element={<SellerOnly><SellerCatalog /></SellerOnly>} />
+          <Route path="/seller/orders" element={<SellerOnly><SellerOrders /></SellerOnly>} />
           <Route path="/products" element={<FirmaProducts />} />
           <Route path="/products/:id" element={<FirmaProductDetail />} />
           <Route path="/employees" element={<OwnerOnly><Employees /></OwnerOnly>} />
           <Route path="/orders" element={<FirmaOrders />} />
           <Route path="/orders/:id" element={<FirmaOrderDetail />} />
+          <Route path="/deliveries" element={<OwnerOnly><FirmaDeliveries /></OwnerOnly>} />
           <Route path="/production" element={<OwnerOnly><FirmaProduction /></OwnerOnly>} />
           <Route path="/warehouses" element={<OwnerOnly><FirmaWarehouses /></OwnerOnly>} />
           <Route path="/warehouses/:id" element={<OwnerOnly><FirmaWarehouseDetail /></OwnerOnly>} />

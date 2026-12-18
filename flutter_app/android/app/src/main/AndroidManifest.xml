@@ -3,6 +3,9 @@
     <!-- Viloyat bo'yicha filtrlash uchun GPS lokatsiya (geolocator paketi) -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <!-- Haydovchi "yo'lda" paytida joylashuvni ilova fonda ham yuborishi uchun (foreground service). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
     <!-- Bosh sahifadagi "rasm bilan qidirish" uchun (image_picker paketi) -->
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>

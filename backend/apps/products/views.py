@@ -514,12 +514,30 @@ class ProductSearchByImageView(APIView):
     mahsulot ham "eng yaqin"i sifatida chiqib qolardi."""
 
     permission_classes = (permissions.AllowAny,)
-    MAX_RESULTS = 20
-    CANDIDATE_LIMIT = 60
-    DEFAULT_MIN_SIMILARITY = 80
-    # Eng yaxshi natijadan shuncha foiz punktdan ko'p past bo'lganlar tashlanadi:
-    # CLIP'da turli stullar ham 74-83% oladi, haqiqiy o'xshashi esa 88%+.
-    RELATIVE_MARGIN = 8
+    MAX_RESULTS = 30
+    CANDIDATE_LIMIT = 100
+    DEFAULT_MIN_SIMILARITY = 75
+    # Eng yaxshi natijadan shuncha foiz punktdan ko'p past bo'lganlar tashlanadi.
+    # CLIP'da turli stullar ham 74-83% oladi, haqiqiy o'xshashi esa 88%+. Avval
+    # chegara 8 punkt edi — natija juda kam chiqardi; endi 12 punkt, lekin eng
+    # yaqinlari (<= CLOSE_MARGIN) `match_level="close"`, qolganlari "similar" deb
+    # belgilanadi — ilova ularni "Yana o'xshashlari" sifatida ajratib ko'rsatishi mumkin.
+    RELATIVE_MARGIN = 12
+    CLOSE_MARGIN = 8
+
+    @classmethod
+    def select_hits(cls, hits):
+        """(product_id, score 0..1) ro'yxatidan eng yaxshisiga nisbatan
+        `RELATIVE_MARGIN` ichidagilarini qoldiradi (score kamayish tartibida
+        kelgan deb qabul qilinadi)."""
+        if not hits:
+            return []
+        top = max(score for _, score in hits) * 100
+        return [h for h in hits if h[1] * 100 >= top - cls.RELATIVE_MARGIN]
+
+    @classmethod
+    def match_level(cls, score, top_score):
+        return "close" if score * 100 >= top_score * 100 - cls.CLOSE_MARGIN else "similar"
 
     def post(self, request):
         serializer = ImageSearchSerializer(data=request.data)
@@ -547,7 +565,7 @@ class ProductSearchByImageView(APIView):
             return Response([])
 
         top_score = max(score for _, score in hits)
-        hits = [h for h in hits if h[1] * 100 >= top_score * 100 - self.RELATIVE_MARGIN]
+        hits = self.select_hits(hits)
         score_by_id = {product_id: score for product_id, score in hits}
         candidates_qs = Product.objects.filter(
             id__in=score_by_id.keys(), is_deleted=False, is_published=True
@@ -572,6 +590,7 @@ class ProductSearchByImageView(APIView):
         ).data
         for item, (_, score) in zip(products_data, ordered):
             item["similarity_percent"] = round(score * 100, 1)
+            item["match_level"] = self.match_level(score, top_score)
 
         return Response(products_data)
 

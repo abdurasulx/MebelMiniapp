@@ -47,6 +47,34 @@ from .services import (
 )
 
 
+def _check_order_active(instance):
+    """Bekor qilingan buyurtmaning bosqichi ustida ish yuritib bo'lmaydi."""
+    if not instance.order_id:
+        return
+    order = instance.order
+    if order.status == "cancelled":
+        raise ValidationError("Buyurtma bekor qilingan — bu bosqich ustida ishlab bo'lmaydi")
+    # Firma buyurtmani qabul qilmaguncha ishlab chiqarish boshlanmaydi.
+    if order.status == "new":
+        raise ValidationError("Buyurtma hali firma tomonidan qabul qilinmagan — avval uni qabul qiling")
+    # Individual loyiha: tasdiqlangan dizaynsiz hech bir bosqich boshlanmaydi.
+    from .services import order_design_ready
+
+    if not order_design_ready(order):
+        raise ValidationError("Individual loyiha dizayni tasdiqlanmagan — ishlab chiqarish boshlanmaydi")
+
+
+def _require_catalog_manager(user, company):
+    """Ish turlari narxi va mahsulot workflow shabloni — ish haqi hisobiga
+    to'g'ridan-to'g'ri ta'sir qiladi, shuning uchun faqat firma egasi
+    (yoki platforma admini) o'zgartira oladi. Oddiy xodim (usta) o'z
+    stavkasini/bosqichini o'zgartira olmasligi kerak."""
+    if user.role == "platform_admin":
+        return
+    if company is None or not is_company_owner(user, company):
+        raise PermissionDenied("Faqat firma egasi buni o'zgartira oladi")
+
+
 class WorkTypeViewSet(viewsets.ModelViewSet):
     """Ish turlari katalogi (`/work-types/`) — firma egasi/menejer
     boshqaradi, xodimlar faqat ko'radi (mahsulot bosqichini yaratishda
@@ -69,6 +97,7 @@ class WorkTypeViewSet(viewsets.ModelViewSet):
         company = user_company(self.request.user)
         if company is None:
             raise PermissionDenied("Faqat firma a'zolari ish turlarini boshqaradi")
+        _require_catalog_manager(self.request.user, company)
         return company
 
     def perform_create(self, serializer):
@@ -103,6 +132,8 @@ class WorkflowStepViewSet(viewsets.ModelViewSet):
         )
         if not can_manage(self.request.user, product.company):
             raise PermissionDenied("Bu mahsulot sizniki emas")
+        if self.request.method not in permissions.SAFE_METHODS:
+            _require_catalog_manager(self.request.user, product.company)
         return product
 
     def perform_create(self, serializer):
@@ -163,6 +194,7 @@ class WorkflowStepBazisImportView(APIView):
         product = Product.objects.select_related("company").get(pk=product_pk, is_deleted=False)
         if not can_manage(self.request.user, product.company):
             raise PermissionDenied("Bu mahsulot sizniki emas")
+        _require_catalog_manager(self.request.user, product.company)
         return product
 
     def _get_or_create_work_type(self, company, name, unit, stage):
@@ -338,6 +370,15 @@ class WorkflowStepInstanceViewSet(viewsets.ModelViewSet):
             provided = set(self.request.data.keys())
             if not provided.issubset(allowed_fields):
                 raise PermissionDenied("Faqat statusni o'zgartira olasiz")
+            # ...va faqat "jarayonda"/"bajarildi"ga. Tasdiqlash (approved) va
+            # bekor qilish faqat firma egasining `approve`/`cancel` amallari
+            # orqali — aks holda usta o'z vazifasini o'zi "tasdiqlab" olardi.
+            new = serializer.validated_data.get("status")
+            if new not in (None, StepStatus.IN_PROGRESS, StepStatus.COMPLETED):
+                raise PermissionDenied("Bu holatga faqat firma egasi o'tkaza oladi")
+            if instance.status in (StepStatus.APPROVED, StepStatus.CANCELLED):
+                raise ValidationError("Bu vazifa yakunlangan — o'zgartirib bo'lmaydi")
+        _check_order_active(instance)
 
         extra = {}
         new_status = serializer.validated_data.get("status")
@@ -421,6 +462,9 @@ class WorkflowStepInstanceViewSet(viewsets.ModelViewSet):
             raise PermissionDenied("Siz bu kompaniya xodimi emassiz")
         if instance.role and instance.role not in (employee.positions or []):
             raise ValidationError("Bu bosqich sizning lavozimingizga mos emas")
+        if instance.status != StepStatus.PENDING:
+            raise ValidationError("Bu bosqich endi erkin emas")
+        _check_order_active(instance)
         now = timezone.now()
         with transaction.atomic():
             locked = WorkflowStepInstance.objects.select_for_update().get(pk=instance.pk)
@@ -535,8 +579,11 @@ class WorkflowStepInstanceViewSet(viewsets.ModelViewSet):
         """Ishchi tomonidan cheksiz sonda qoldiriladigan yangilanish (rasm/izoh)."""
         instance = self.get_object()
         self._check_company_access(instance)
-        if instance.status == StepStatus.COMPLETED:
+        if instance.status in (StepStatus.COMPLETED, StepStatus.APPROVED):
             raise ValidationError("Bu bosqich allaqachon yakunlangan")
+        if instance.status == StepStatus.CANCELLED:
+            raise ValidationError("Bu bosqich bekor qilingan")
+        _check_order_active(instance)
         instance.activate_if_ready()
         serializer = ProgressUpdateSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
@@ -566,6 +613,7 @@ class WorkflowStepInstanceViewSet(viewsets.ModelViewSet):
             raise ValidationError("Bu bosqich allaqachon yakunlangan")
         if instance.status == StepStatus.CANCELLED:
             raise ValidationError("Bu bosqich bekor qilingan")
+        _check_order_active(instance)
         if not instance.is_available and instance.status != StepStatus.IN_PROGRESS:
             raise ValidationError("Bu bosqich hali boshlanishi mumkin emas — oldingi bosqichlar tugamagan")
         if instance.photo_requirement == PhotoRequirement.REQUIRED and not request.data.get("image"):
@@ -632,6 +680,10 @@ class WorkflowStepInstanceViewSet(viewsets.ModelViewSet):
             raise PermissionDenied("Faqat firma egasi/menejer bekor qiladi")
 
         cancel_step(instance, request.user)
+        # Qolgan bosqichlarning hammasi tugagan bo'lsa, bekor qilingan bosqich
+        # buyurtmani "Ishlab chiqarilmoqda"da ushlab turmasligi kerak.
+        if instance.order_id:
+            sync_order_status_on_step_completion(instance.order)
 
         instance = self.get_queryset().get(pk=instance.pk)
         return Response(

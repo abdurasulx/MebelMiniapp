@@ -8,6 +8,8 @@ import 'home_screen.dart';
 import 'auth_screen.dart' show authFlowActive;
 import 'likes_screen.dart';
 import 'profile_screen.dart';
+import 'courier/courier_deliveries_screen.dart';
+import 'seller/seller_screens.dart';
 import 'worker/worker_home_screen.dart';
 import 'worker/worker_orders_screen.dart';
 import 'worker/worker_payslips_screen.dart';
@@ -34,7 +36,17 @@ class _RootScreenState extends State<RootScreen> {
     final cartCount = context.watch<CartStore>().count;
     final loc = context.watch<LocaleStore>();
 
-    final tabs = isWorker
+    // Tanlangan kasbga qarab alohida panel: yetkazib beruvchi (haydovchi) va
+    // sotuvchi o'z ekranlarini ko'radi; qolgan kasblar — usta paneli.
+    final position = auth.activePosition;
+    final isCourier = isWorker && position == 'haydovchi';
+    final isSeller = isWorker && position == 'sotuvchi';
+
+    final tabs = isCourier
+        ? const [CourierDeliveriesScreen(), ProfileScreen()]
+        : isSeller
+            ? const [SellerCatalogScreen(), SellerOrdersScreen(), ProfileScreen()]
+            : isWorker
         ? const [
             WorkerHomeScreen(),
             WorkerOrdersScreen(),
@@ -48,7 +60,23 @@ class _RootScreenState extends State<RootScreen> {
             const ProfileScreen(),
           ];
 
-    final items = isWorker
+    final items = isCourier
+        ? [
+            BottomNavigationBarItem(
+                icon: const Icon(Icons.local_shipping_rounded), label: loc.t('courier_tab')),
+            BottomNavigationBarItem(
+                icon: const Icon(Icons.person), label: loc.t('nav_profile')),
+          ]
+        : isSeller
+            ? [
+                BottomNavigationBarItem(
+                    icon: const Icon(Icons.storefront_rounded), label: loc.t('seller_tab_catalog')),
+                BottomNavigationBarItem(
+                    icon: const Icon(Icons.receipt_long_rounded), label: loc.t('seller_tab_orders')),
+                BottomNavigationBarItem(
+                    icon: const Icon(Icons.person), label: loc.t('nav_profile')),
+              ]
+            : isWorker
         ? [
             BottomNavigationBarItem(
               icon: const Icon(Icons.handyman),

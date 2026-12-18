@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Phone, MapPin, MessageSquare, X, Workflow, Upload } from "lucide-react";
+import { Phone, MapPin, MessageSquare, X, Workflow, Upload, Truck } from "lucide-react";
 import { api } from "../../api";
 import { useAuth } from "../../auth";
 import { NEXT_STATUS, ORDER_STATUS, StatusBadge } from "../../orderStatus";
@@ -161,6 +161,11 @@ export default function FirmaOrders() {
             </div>
             <div className="flex items-center gap-2">
               {o.order_type === "custom_project" && <span className="badge badge-brand">{o.order_type_display}</span>}
+              {o.source === "seller" && <span className="badge">Sotuvchi kiritgan</span>}
+              {o.is_pickup && <span className="badge">O'zi olib ketadi</span>}
+              {o.customer_confirmed === false && o.status === "new" && (
+                <span className="badge" style={{ color: "#e67e22" }}>Mijoz tasdig'i kutilmoqda</span>
+              )}
               <StatusBadge status={o.status} />
             </div>
           </div>
@@ -208,14 +213,27 @@ export default function FirmaOrders() {
               {/* Buyurtma holatini o'zgartirish (qabul/bekor) — menejerlik
                   qarori, faqat firma egasi uchun (backend ham shunday
                   cheklaydi, qarang OrderViewSet.set_status). */}
+              {!o.is_pickup && ["ready", "delivering"].includes(o.status) && (
+                <Link to="/deliveries" className="btn-ghost inline-flex items-center gap-1 !px-3 !py-1.5 text-xs">
+                  <Truck size={13} /> Yetkazish
+                </Link>
+              )}
               {user?.role === "company_owner" && (NEXT_STATUS[o.status] || []).map((s) => {
                 const Icon = ORDER_STATUS[s].icon;
+                // Sotuvchi kiritgan buyurtmani mijoz tasdiqlamaguncha qabul qilib bo'lmaydi.
+                const blocked = s === "accepted" && o.customer_confirmed === false;
                 return s === "cancelled" ? (
                   <button key={s} className="btn-danger inline-flex items-center gap-1 !px-3 !py-1.5 text-xs" onClick={() => setStatus(o, s)}>
                     <X size={13} /> Bekor qilish
                   </button>
                 ) : (
-                  <button key={s} className="btn inline-flex items-center gap-1 !px-3 !py-1.5 text-xs" onClick={() => setStatus(o, s)}>
+                  <button
+                    key={s}
+                    className="btn inline-flex items-center gap-1 !px-3 !py-1.5 text-xs"
+                    disabled={blocked}
+                    title={blocked ? "Mijoz buyurtmani hali tasdiqlamagan" : undefined}
+                    onClick={() => setStatus(o, s)}
+                  >
                     <Icon size={13} /> {ORDER_STATUS[s].label}
                   </button>
                 );

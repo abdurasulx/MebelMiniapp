@@ -276,3 +276,44 @@ def notify_deletion_reviewed(deletion_request):
     )
     send_push(deletion_request.user, title, body, data={"type": notif_type})
     push_unread_count(deletion_request.user_id)
+
+
+def notify_delivery_assigned(delivery):
+    """Haydovchiga yangi yetkazish topshirig'i biriktirilganda yuboriladi."""
+    courier = delivery.courier
+    if courier is None or not courier.user_id:
+        return
+    title = "Yangi yetkazish topshirig'i"
+    body = f"Buyurtma #{str(delivery.order_id)[:8]}"
+    Notification.objects.create(
+        recipient_id=courier.user_id, notif_type=NotificationType.DELIVERY_ASSIGNED,
+        title=title, body=body, order=delivery.order,
+    )
+    send_push(courier.user, title, body, data={"type": "delivery_assigned", "delivery_id": str(delivery.id)})
+    push_unread_count(courier.user_id)
+
+
+def notify_delivery_needs_courier(delivery):
+    """Buyurtma tayyor bo'ldi, lekin haydovchi biriktirilmagan — firma egasiga."""
+    owner = delivery.company.owner
+    title = "Haydovchi biriktirish kerak"
+    body = f"Buyurtma #{str(delivery.order_id)[:8]} yetkazishga tayyor"
+    Notification.objects.create(
+        recipient_id=owner.id, notif_type=NotificationType.DELIVERY_NEEDS_COURIER,
+        title=title, body=body, order=delivery.order,
+    )
+    send_push(owner, title, body, data={"type": "delivery_needs_courier", "delivery_id": str(delivery.id)})
+    push_unread_count(owner.id)
+
+
+def notify_order_needs_confirmation(order):
+    """Sotuvchi mijoz nomidan buyurtma kiritganda mijozga yuboriladi —
+    mijoz tasdiqlamaguncha firma buyurtmani qabul qila olmaydi."""
+    title = "Buyurtmani tasdiqlang"
+    body = f"{order.company.name}: sotuvchi sizning nomingizdan buyurtma kiritdi"
+    Notification.objects.create(
+        recipient_id=order.customer_id, notif_type=NotificationType.ORDER_NEEDS_CONFIRMATION,
+        title=title, body=body, order=order,
+    )
+    send_push(order.customer, title, body, data={"type": "order_needs_confirmation", "order_id": str(order.id)})
+    push_unread_count(order.customer_id)

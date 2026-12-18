@@ -32,6 +32,12 @@ class StepStatus(models.TextChoices):
     CANCELLED = "cancelled", "Bekor qilindi"
 
 
+# Bosqich yakuniy holatlari (hech qachon qayta ishlanmaydi) — bog'liq bosqichlar
+# uchun "oldingisi tugagan" mezoni. Enum ichida emas, chunki TextChoices
+# a'zosi sifatida qo'shilib qolmasligi kerak.
+FINISHED_STATUSES = (StepStatus.COMPLETED, StepStatus.APPROVED, StepStatus.CANCELLED)
+
+
 class Stage(models.TextChoices):
     """Qo'lda yaratiladigan (buyurtma retseptiga bog'liq bo'lmagan) vazifalar
     uchun ixtiyoriy toifa — avvalgi `apps.production.ProductionTask.Stage`dan
@@ -325,7 +331,10 @@ class WorkflowStepInstance(BaseModel):
         if self.status != StepStatus.PENDING:
             return False
         deps = list(self.depends_on.all())
-        return not deps or all(d.status == StepStatus.COMPLETED for d in deps)
+        # Usta "Bajardim" bosgach (COMPLETED) keyingi bosqich ochiladi; firma
+        # egasi uni keyin tasdiqlasa (APPROVED) yoki bekor qilsa (CANCELLED)
+        # zanjir qayta BLOKLANib qolmasligi kerak — ular ham "tugagan" hisoblanadi.
+        return not deps or all(d.status in FINISHED_STATUSES for d in deps)
 
     def activate_if_ready(self):
         # Xodimi hali biriktirilmagan ("erkin") bosqichni avtomatik

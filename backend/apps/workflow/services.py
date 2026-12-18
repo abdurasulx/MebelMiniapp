@@ -18,11 +18,30 @@ def sync_order_status_on_step_start(order):
     IN_PRODUCTION buyurtmalarni kuzatadi."""
     from apps.orders.models import Order
 
-    if order.status not in (Order.Status.NEW, Order.Status.ACCEPTED):
+    # Firma buyurtmani QABUL QILGANDAN keyingina ishlab chiqarish boshlanadi:
+    # NEW buyurtma bosqich boshlanishi bilan o'zi "ishlab chiqarilmoqda"ga
+    # o'tib, firma javobini chetlab o'tmasligi kerak. Bu o'tish firma javobi
+    # emas (responded_at yozilmaydi) — javobni faqat firmaning o'z amali yozadi.
+    if order.status != Order.Status.ACCEPTED:
+        return
+    if not order_design_ready(order):
         return
     order.status = Order.Status.IN_PRODUCTION
     order.save(update_fields=["status", "updated_at"])
     notify_order_status(order)
+
+
+def order_design_ready(order):
+    """Individual loyiha (custom_project) uchun ishlab chiqarish faqat dizayn
+    versiyasi tasdiqlangach mumkin; tayyor mahsulotda dizayn talab qilinmaydi."""
+    from apps.orders.models import Order
+
+    if order.order_type != Order.OrderType.CUSTOM_PROJECT:
+        return True
+    from apps.custom_orders.models import Design
+
+    design = Design.objects.filter(order=order).first()
+    return design is not None and design.approved_version_id is not None
 
 
 def sync_order_status_on_step_completion(order):
@@ -36,15 +55,23 @@ def sync_order_status_on_step_completion(order):
     buyurtma "Kutilmoqda"da osilib qolmasin."""
     from apps.orders.models import Order
 
-    if order.status not in (Order.Status.NEW, Order.Status.ACCEPTED, Order.Status.IN_PRODUCTION):
+    # NEW buyurtma (firma hali qabul qilmagan) bosqichlar tugashi bilan
+    # o'zi "Tayyor"ga sakramaydi.
+    if order.status not in (Order.Status.ACCEPTED, Order.Status.IN_PRODUCTION):
         return
-    steps = order.workflow_steps.filter(is_deleted=False)
+    # Bekor qilingan bosqichlar hisobga olinmaydi — aks holda bitta xato
+    # bekor qilingan bosqich buyurtmani abadiy "Ishlab chiqarilmoqda"da
+    # ushlab qolardi. Kamida bitta haqiqatan bajarilgan bosqich bo'lishi shart.
+    steps = order.workflow_steps.filter(is_deleted=False).exclude(status=StepStatus.CANCELLED)
     if not steps.exists():
         return
     if steps.exclude(status__in=(StepStatus.COMPLETED, StepStatus.APPROVED)).exists():
         return
     order.status = Order.Status.READY
     order.save(update_fields=["status", "updated_at"])
+    from apps.deliveries.services import ensure_delivery_for_order
+
+    ensure_delivery_for_order(order)
     notify_order_status(order)
 
 
@@ -286,3 +313,18 @@ def create_workflow_instances(order, product):
             notify_pool_open(instance)
 
     return instances
+
+
+def cancel_open_steps_for_order(order, cancelled_by):
+    """Buyurtma bekor qilinganda hali tugallanmagan (navbatda/bajarilmoqda)
+    bosqichlarni ham bekor qiladi — aks holda ustalar bekor qilingan
+    buyurtma ustida ishlashda davom etib, ombordan material ayirib, ish
+    haqi yozdirib yuborishi mumkin edi. Allaqachon tugagan bosqichlar
+    (COMPLETED/APPROVED) tarix sifatida o'zgarishsiz qoladi."""
+    cancelled = []
+    for step in order.workflow_steps.filter(
+        is_deleted=False, status__in=(StepStatus.PENDING, StepStatus.IN_PROGRESS)
+    ):
+        cancel_step(step, cancelled_by)
+        cancelled.append(step)
+    return cancelled

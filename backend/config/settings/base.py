@@ -43,6 +43,7 @@ INSTALLED_APPS = [
     "apps.companies",
     "apps.products",
     "apps.orders",
+    "apps.deliveries",
     "apps.assets",
     "apps.ai3d",
     "apps.filestore",
@@ -333,3 +334,14 @@ APP_VERSION_REQUIRE_HEADERS = env.bool("APP_VERSION_REQUIRE_HEADERS", default=Fa
 from corsheaders.defaults import default_headers  # noqa: E402
 
 CORS_ALLOW_HEADERS = list(default_headers) + ["x-app-version", "x-app-platform", "x-app-build"]
+
+# Buyurtmaga javob berish qoidasi (reyting/ishonchlilik bali).
+# Muddat faqat ish soatlarida o'tadi (BUSINESS_HOURS, Asia/Tashkent).
+BUSINESS_HOURS = (8, 22)
+ORDER_RESPONSE_HOURS = env.float("ORDER_RESPONSE_HOURS", default=8)
+ORDER_RESPONSE_HOURS_TOP = env.float("ORDER_RESPONSE_HOURS_TOP", default=4)
+# "Yuqori reytingli" firma: mijoz bahosi shundan past bo'lmagan va sharhlar soni yetarli.
+TOP_COMPANY_MIN_RATING = 4.5
+TOP_COMPANY_MIN_REVIEWS = 5
+LATE_RESPONSE_PENALTY = env.int("LATE_RESPONSE_PENALTY", default=5)
+ON_TIME_BONUS = env.int("ON_TIME_BONUS", default=1)

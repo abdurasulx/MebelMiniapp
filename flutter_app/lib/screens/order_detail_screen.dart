@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../api_client.dart';
+import '../location_store.dart';
 import '../locale_store.dart';
 import '../models.dart';
 import '../theme.dart';
+import 'order_tracking_screen.dart';
 import '../net_image.dart';
 
 /// Mijoz tomonidagi buyurtma tafsiloti — ishlab chiqarish bosqichlarini
@@ -37,6 +40,18 @@ class OrderDetailScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (!order.customerConfirmed && order.status == 'new') _ConfirmCard(order: order),
+          if (order.status == 'delivering' && !order.isPickup)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: FilledButton.icon(
+                icon: const Icon(Icons.local_shipping_rounded),
+                label: Text(loc.t('track_open')),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => OrderTrackingScreen(orderId: order.id)),
+                ),
+              ),
+            ),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(14),
@@ -240,6 +255,79 @@ class _UpdateTile extends StatelessWidget {
             Text(update.comment, style: const TextStyle(fontSize: 12)),
           ],
         ],
+      ),
+    );
+  }
+}
+
+
+/// Sotuvchi sizning nomingizdan kiritgan buyurtmani tasdiqlash: yetkazish
+/// bo'lsa joriy joylashuvingiz manzil sifatida yuboriladi, yoki olib ketish.
+class _ConfirmCard extends StatefulWidget {
+  final Order order;
+  const _ConfirmCard({required this.order});
+  @override
+  State<_ConfirmCard> createState() => _ConfirmCardState();
+}
+
+class _ConfirmCardState extends State<_ConfirmCard> {
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _confirm({required bool pickup}) async {
+    final location = context.read<LocationStore>();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final body = <String, dynamic>{'pickup': pickup};
+      if (!pickup) {
+        if (location.lat == null) await location.detectFromGps();
+        body['latitude'] = location.lat;
+        body['longitude'] = location.lng;
+      }
+      await ApiClient.instance.post(
+        '/orders/${widget.order.id}/confirm/',
+        (j) => j,
+        body: body,
+      );
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      setState(() => _error = friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final loc = context.watch<LocaleStore>();
+    return Card(
+      color: const Color(0xFFFFF7E0),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(loc.t('confirm_order_title'), style: const TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 4),
+          Text(loc.t('confirm_order_body')),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(_error!, style: const TextStyle(color: AppColors.error)),
+            ),
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            FilledButton(
+              onPressed: _busy ? null : () => _confirm(pickup: false),
+              child: Text(loc.t('confirm_order_delivery')),
+            ),
+            OutlinedButton(
+              onPressed: _busy ? null : () => _confirm(pickup: true),
+              child: Text(loc.t('confirm_order_pickup')),
+            ),
+          ]),
+        ]),
       ),
     );
   }
