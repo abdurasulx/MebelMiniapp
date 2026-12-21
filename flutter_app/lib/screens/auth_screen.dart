@@ -8,6 +8,8 @@ import '../auth_store.dart';
 import '../countries.dart';
 import '../locale_store.dart';
 import '../theme.dart';
+import '../widgets/auth_dialogs.dart';
+import '../widgets/otp_flow.dart';
 import '../widgets/otp_box_input.dart';
 import 'profile_screen.dart';
 
@@ -44,8 +46,14 @@ class _AuthScreenState extends State<AuthScreen> {
   _Step _step = _Step.phone;
   _BusyAction? _busyAction;
   bool get _busy => _busyAction != null;
-  int _resendSeconds = 0;
-  Timer? _resendTimer;
+  final _flow = OtpFlow();
+  final _codeFocus = FocusNode();
+  Timer? _ticker;
+  bool _dialogOpen = false;
+  bool _sendFailed = false;
+
+  /// Kod oynasidan raqamni tahrirlashga qaytilgan holat.
+  bool get _editing => _step == _Step.phone && _flow.hasSent;
 
   @override
   void initState() {
@@ -60,7 +68,8 @@ class _AuthScreenState extends State<AuthScreen> {
   void dispose() {
     _phoneController.removeListener(_onTextChanged);
     _firstNameController.removeListener(_onTextChanged);
-    _resendTimer?.cancel();
+    _ticker?.cancel();
+    _codeFocus.dispose();
     authFlowActive.value = false;
     _phoneController.dispose();
     _codeController.dispose();
@@ -74,44 +83,146 @@ class _AuthScreenState extends State<AuthScreen> {
 
   bool get _phoneValid => _country.isValid(_phoneController.text.trim());
 
-  void _startCountdown(int seconds) {
-    _resendTimer?.cancel();
-    setState(() => _resendSeconds = seconds);
-    _resendTimer = Timer.periodic(const Duration(seconds: 1), (t) {
-      if (_resendSeconds <= 1) {
-        t.cancel();
-        setState(() => _resendSeconds = 0);
-      } else {
-        setState(() => _resendSeconds--);
-      }
+  /// Faqat ekranni yangilab turadi; vaqt hisobi `_flow`dagi muddatlarda.
+  void _startTicker() {
+    _ticker?.cancel();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && _step == _Step.code) setState(() {});
     });
   }
 
-  Future<void> _sendCode() async {
-    setState(() => _busyAction = _BusyAction.otp);
+  Future<void> _sendCode(CountryInfo country, String digits) async {
+    if (_busy) return;
+    final attempt = _flow.bump();
+    setState(() {
+      _busyAction = _BusyAction.otp;
+      _sendFailed = false;
+    });
     final auth = context.read<AuthStore>();
-    final result = await auth.requestOTP(_fullPhone);
+    final result = await auth.requestOTP('${country.dialCode}$digits');
+    // Chiqilgan yoki almashtirilgan urinishning kechikkan javobi — e'tiborsiz.
+    if (!mounted || attempt != _flow.attempt) return;
     setState(() {
       _busyAction = null;
-      if (result != null) {
-        _debugCode = result.debugCode;
-        _step = _Step.code;
-        _codeController.clear();
-        _startCountdown(result.resendAfter);
+      if (result == null) {
+        _sendFailed = true;
+        return;
       }
+      _flow.markSent(country, digits, result.resendAfter);
+      _debugCode = result.debugCode;
+      _codeController.clear();
+      _step = _Step.code;
+      _startTicker();
     });
+  }
+
+  /// "Davom etish": raqam o'zgarmagan bo'lsa yangi SMS yuborilmaydi; aks holda
+  /// yuborishdan oldin raqam tasdiqlatiladi.
+  Future<void> _onContinue() async {
+    if (_busy || _dialogOpen) return;
+    final digits = _phoneController.text.trim();
+    if (_flow.hasSent && _fullPhone == _flow.sentPhone) {
+      setState(() => _step = _Step.code);
+      return;
+    }
+    final loc = context.read<LocaleStore>();
+    final ok = await _ask(() => askConfirmPhone(context, loc, formatPhone(_country, digits)));
+    if (ok == true && mounted) await _sendCode(_country, digits);
+  }
+
+  Future<T?> _ask<T>(Future<T> Function() open) async {
+    if (_dialogOpen) return null;
+    setState(() => _dialogOpen = true);
+    try {
+      return await open();
+    } finally {
+      if (mounted) setState(() => _dialogOpen = false);
+    }
   }
 
   Future<void> _verify(String code) async {
+    final phone = _flow.sentPhone;
+    if (phone == null || _busy) return;
+    final attempt = _flow.attempt;
     setState(() => _busyAction = _BusyAction.verify);
     final auth = context.read<AuthStore>();
-    final ok = await auth.verifyOTP(_fullPhone, code);
+    final ok = await auth.verifyOTP(phone, code);
+    if (!mounted) return;
     setState(() => _busyAction = null);
-    if (!ok) return;
+    if (!ok || attempt != _flow.attempt) return;
+    if (_dialogOpen) Navigator.of(context, rootNavigator: true).pop();
+    _ticker?.cancel();
     if (auth.isNewUser) {
       setState(() => _step = _Step.profile);
     } else {
-      if (!widget.isTab && mounted) Navigator.of(context).maybePop();
+      _leave();
+    }
+  }
+
+  /// Jarayon boshlangan sahifaga qaytish (tab rejimida yopiladigan sahifa yo'q).
+  /// `pop` — `PopScope` himoyasini ataylab chetlab o'tadi (tasdiqlangan chiqish).
+  void _leave() {
+    if (!widget.isTab && mounted) Navigator.of(context).pop();
+  }
+
+  void _exitFlow() {
+    _ticker?.cancel();
+    _flow.reset();
+    setState(() {
+      _phoneController.clear();
+      _codeController.clear();
+      _busyAction = null;
+      _sendFailed = false;
+      _step = _Step.phone;
+    });
+    _leave();
+  }
+
+  void _startEditing() {
+    setState(() {
+      _country = _flow.sentCountry!;
+      _phoneController.text = _flow.sentDigits!;
+      _phoneController.selection = TextSelection.collapsed(offset: _phoneController.text.length);
+      _sendFailed = false;
+      _step = _Step.phone;
+    });
+  }
+
+  void _returnToCode() {
+    setState(() {
+      _country = _flow.sentCountry!;
+      _phoneController.text = _flow.sentDigits!;
+      _step = _Step.code;
+    });
+  }
+
+  /// Yuqoridagi strelka, Android tizim tugmasi/ishorasi va iOS chetdan surish —
+  /// hammasi shu bitta joyga keladi.
+  Future<void> handleBack() async {
+    if (_dialogOpen) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    final loc = context.read<LocaleStore>();
+    if (_step == _Step.code) {
+      final phone = formatPhone(_flow.sentCountry!, _flow.sentDigits!);
+      final choice = await _ask(() => askCodeExit(context, loc, phone));
+      if (!mounted || _step != _Step.code) return;
+      if (choice == CodeExitChoice.edit) {
+        _startEditing();
+      } else if (choice == CodeExitChoice.exit) {
+        _exitFlow();
+      } else {
+        _codeFocus.requestFocus();
+      }
+    } else if (_editing) {
+      if (_fullPhone == _flow.sentPhone) {
+        _returnToCode();
+      } else {
+        final revert = await _ask(() => askDiscardNewNumber(context, loc));
+        if (mounted && revert == true) _returnToCode();
+      }
+    } else if (_step == _Step.phone && _phoneController.text.isNotEmpty) {
+      final exit = await _ask(() => askPhoneExit(context, loc, verification: false));
+      if (mounted && exit == true) _exitFlow();
     }
   }
 
@@ -168,11 +279,18 @@ class _AuthScreenState extends State<AuthScreen> {
         if (mounted) authFlowActive.value = flowActive;
       });
     }
-    return Scaffold(
+    // Tab yashirin turganda (boshqa tab ochiq) orqaga tugmasini ushlab qolmaydi.
+    final visible = TickerMode.valuesOf(context).enabled;
+    final guarded = visible &&
+        (_step == _Step.code || _editing || (_step == _Step.phone && _phoneController.text.isNotEmpty));
+    final scaffold = Scaffold(
       appBar: AppBar(
         title:
             Text(widget.isTab ? loc.t('profile_title') : loc.t('auth_title')),
         automaticallyImplyLeading: !widget.isTab,
+        leading: widget.isTab && (_step == _Step.code || _editing)
+            ? BackButton(onPressed: handleBack)
+            : null,
         actions: [
           IconButton(
             icon: const Icon(Icons.language_rounded, color: AppColors.deep),
@@ -240,6 +358,30 @@ class _AuthScreenState extends State<AuthScreen> {
           ],
         ),
       ),
+    );
+    return PopScope(
+      canPop: !guarded,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) handleBack();
+      },
+      // iOS: chetdan surish sahifani yopmaydi — o'rniga shu tanlov oynasi chiqadi.
+      child: guarded && Theme.of(context).platform == TargetPlatform.iOS
+          ? Stack(children: [
+              scaffold,
+              Positioned(
+                left: 0,
+                top: kToolbarHeight + MediaQuery.of(context).padding.top,
+                bottom: 0,
+                width: 20,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onHorizontalDragEnd: (d) {
+                    if ((d.primaryVelocity ?? 0) > 0) handleBack();
+                  },
+                ),
+              ),
+            ])
+          : scaffold,
     );
   }
 
@@ -494,14 +636,16 @@ class _AuthScreenState extends State<AuthScreen> {
             ],
           ),
         ],
+        if (_sendFailed) ...[
+          const SizedBox(height: 8),
+          Text(loc.t('auth_code_send_failed'), style: const TextStyle(color: AppColors.error, fontSize: 13)),
+        ],
         const SizedBox(height: 16),
         ElevatedButton(
-          onPressed: _busy || !_phoneValid || !_country.smsSupported
-              ? null
-              : _sendCode,
+          onPressed: _busy || !_phoneValid || !_country.smsSupported ? null : _onContinue,
           child: _busyAction == _BusyAction.otp
               ? const CircularProgressIndicator()
-              : Text(loc.t('auth_send_code')),
+              : Text(loc.t('auth_continue')),
         ),
       ],
     );
@@ -545,6 +689,7 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Widget _codeStep(LocaleStore loc) {
+    final resendIn = _flow.resendSecondsLeft;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -559,31 +704,45 @@ class _AuthScreenState extends State<AuthScreen> {
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 8),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Flexible(
+              child: Text(
+                formatPhone(_flow.sentCountry!, _flow.sentDigits!),
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+              ),
+            ),
+            TextButton(onPressed: _busy ? null : _startEditing, child: Text(loc.t('auth_edit_link'))),
+          ],
+        ),
+        const SizedBox(height: 8),
         OtpBoxInput(
           controller: _codeController,
+          focusNode: _codeFocus,
           length: _otpLength,
-          onCompleted: (code) {
-            if (!_busy) _verify(code);
-          },
+          onCompleted: _verify,
         ),
+        if (_flow.codeExpired) ...[
+          const SizedBox(height: 8),
+          Text(
+            loc.t('auth_code_expired'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: AppColors.error),
+          ),
+        ],
         const SizedBox(height: 16),
         if (_busy) const Center(child: CircularProgressIndicator()),
         const SizedBox(height: 8),
         Center(
           child: TextButton(
-            onPressed: _resendSeconds > 0 || _busy ? null : _sendCode,
+            onPressed: resendIn > 0 || _busy
+                ? null
+                : () => _sendCode(_flow.sentCountry!, _flow.sentDigits!),
             child: Text(
-              _resendSeconds > 0
-                  ? loc.t('otp_resend_in').replaceAll('%d', '$_resendSeconds')
-                  : loc.t('auth_resend'),
+              resendIn > 0 ? loc.t('otp_resend_in').replaceAll('%d', '$resendIn') : loc.t('auth_resend'),
             ),
-          ),
-        ),
-        Center(
-          child: TextButton(
-            onPressed: () => setState(() => _step = _Step.phone),
-            child: Text(loc.t('auth_change_number')),
           ),
         ),
       ],

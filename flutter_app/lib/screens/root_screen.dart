@@ -119,7 +119,14 @@ class _RootScreenState extends State<RootScreen> {
     final safeIndex = _index < tabs.length ? _index : 0;
 
     return Scaffold(
-      body: IndexedStack(index: safeIndex, children: tabs),
+      // Yashirin tablarda TickerMode o'chiq: ularning PopScope himoyasi
+      // boshqa tabdagi orqaga tugmasini ushlab qolmaydi.
+      body: IndexedStack(
+        index: safeIndex,
+        children: [
+          for (var i = 0; i < tabs.length; i++) TickerMode(enabled: i == safeIndex, child: tabs[i]),
+        ],
+      ),
       // Telefon+OTP kod/ism bosqichida pastki menyu yashiriladi (boshqa tabga
       // o'tib ketmasin); "Raqamni o'zgartirish" bilan qaytiladi.
       bottomNavigationBar: ValueListenableBuilder<bool>(

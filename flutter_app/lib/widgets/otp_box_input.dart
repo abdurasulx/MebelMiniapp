@@ -10,11 +10,13 @@ class OtpBoxInput extends StatelessWidget {
   final TextEditingController controller;
   final int length;
   final ValueChanged<String>? onCompleted;
+  final FocusNode? focusNode;
   const OtpBoxInput({
     super.key,
     required this.controller,
     this.length = 6,
     this.onCompleted,
+    this.focusNode,
   });
 
   @override
@@ -32,6 +34,7 @@ class OtpBoxInput extends StatelessWidget {
             opacity: 0,
             child: TextField(
               controller: controller,
+              focusNode: focusNode,
               autofocus: true,
               showCursor: false,
               keyboardType: TextInputType.number,

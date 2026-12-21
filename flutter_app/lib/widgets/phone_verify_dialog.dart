@@ -8,7 +8,9 @@ import '../api_client.dart';
 import '../countries.dart';
 import '../locale_store.dart';
 import '../theme.dart';
+import 'auth_dialogs.dart';
 import 'otp_box_input.dart';
+import 'otp_flow.dart';
 
 /// Google/Telegram orqali kirgan-u hali telefonini tasdiqlamagan
 /// foydalanuvchi buyurtma berishga urinsa backend 403 qaytaradi (qarang
@@ -25,6 +27,9 @@ Future<bool?> showPhoneVerifyDialog(
   return showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
+    // Surib yopish PopScope'ni chetlab o'tadi — faqat orqaga/tashqariga bosish
+    // (ikkalasi ham tanlov oynasidan o'tadi).
+    enableDrag: false,
     builder: (_) => _PhoneVerifySheet(initialPhone: initialPhone),
   );
 }
@@ -47,8 +52,13 @@ class _PhoneVerifySheetState extends State<_PhoneVerifySheet> {
   bool _busy = false;
   String? _error;
   String? _debugCode;
-  int _resendSeconds = 0;
-  Timer? _resendTimer;
+  final _flow = OtpFlow();
+  final _codeFocus = FocusNode();
+  Timer? _ticker;
+  bool _dialogOpen = false;
+  String _initialDigits = '';
+
+  bool get _editing => !_codeSent && _flow.hasSent;
 
   @override
   void initState() {
@@ -64,6 +74,7 @@ class _PhoneVerifySheetState extends State<_PhoneVerifySheet> {
         break;
       }
     }
+    _initialDigits = _phoneController.text;
     _phoneController.addListener(_onTextChanged);
   }
 
@@ -72,7 +83,8 @@ class _PhoneVerifySheetState extends State<_PhoneVerifySheet> {
   @override
   void dispose() {
     _phoneController.removeListener(_onTextChanged);
-    _resendTimer?.cancel();
+    _ticker?.cancel();
+    _codeFocus.dispose();
     _phoneController.dispose();
     _codeController.dispose();
     super.dispose();
@@ -81,17 +93,82 @@ class _PhoneVerifySheetState extends State<_PhoneVerifySheet> {
   bool get _phoneValid => _country.isValid(_phoneController.text.trim());
   String get _fullPhone => '${_country.dialCode}${_phoneController.text.trim()}';
 
-  void _startCountdown(int seconds) {
-    _resendTimer?.cancel();
-    setState(() => _resendSeconds = seconds);
-    _resendTimer = Timer.periodic(const Duration(seconds: 1), (t) {
-      if (_resendSeconds <= 1) {
-        t.cancel();
-        setState(() => _resendSeconds = 0);
-      } else {
-        setState(() => _resendSeconds--);
-      }
+  void _startTicker() {
+    _ticker?.cancel();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && _codeSent) setState(() {});
     });
+  }
+
+  Future<T?> _ask<T>(Future<T> Function() open) async {
+    if (_dialogOpen) return null;
+    setState(() => _dialogOpen = true);
+    try {
+      return await open();
+    } finally {
+      if (mounted) setState(() => _dialogOpen = false);
+    }
+  }
+
+  void _close(bool? result) {
+    _ticker?.cancel();
+    Navigator.of(context).pop(result); // pop: tasdiqlangan chiqish, himoya chetlab o'tiladi
+  }
+
+  void _startEditing() {
+    setState(() {
+      _country = _flow.sentCountry!;
+      _phoneController.text = _flow.sentDigits!;
+      _phoneController.selection = TextSelection.collapsed(offset: _phoneController.text.length);
+      _error = null;
+      _codeSent = false;
+    });
+  }
+
+  void _returnToCode() {
+    setState(() {
+      _country = _flow.sentCountry!;
+      _phoneController.text = _flow.sentDigits!;
+      _error = null;
+      _codeSent = true;
+    });
+  }
+
+  bool get _guarded => _codeSent || _editing || _phoneController.text != _initialDigits && _phoneController.text.isNotEmpty;
+
+  /// Orqaga, tashqariga bosish va yopish tugmasi shu joyga keladi.
+  Future<void> _handleBack() async {
+    if (_dialogOpen) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    final loc = context.read<LocaleStore>();
+    if (_codeSent) {
+      final phone = formatPhone(_flow.sentCountry!, _flow.sentDigits!);
+      final choice = await _ask(() => askCodeExit(context, loc, phone));
+      if (!mounted || !_codeSent) return;
+      if (choice == CodeExitChoice.edit) {
+        _startEditing();
+      } else if (choice == CodeExitChoice.exit) {
+        _flow.reset();
+        _close(null);
+      } else {
+        _codeFocus.requestFocus();
+      }
+    } else if (_editing) {
+      if (_fullPhone == _flow.sentPhone) {
+        _returnToCode();
+      } else {
+        final revert = await _ask(() => askDiscardNewNumber(context, loc));
+        if (mounted && revert == true) _returnToCode();
+      }
+    } else if (_guarded) {
+      final exit = await _ask(() => askPhoneExit(context, loc, verification: true));
+      if (mounted && exit == true) {
+        _flow.reset();
+        _close(null);
+      }
+    } else {
+      _close(null);
+    }
   }
 
   Future<void> _pickCountry() async {
@@ -123,7 +200,22 @@ class _PhoneVerifySheetState extends State<_PhoneVerifySheet> {
     });
   }
 
-  Future<void> _requestCode() async {
+  Future<void> _onContinue() async {
+    if (_busy || _dialogOpen) return;
+    if (_flow.hasSent && _fullPhone == _flow.sentPhone) {
+      _returnToCode();
+      return;
+    }
+    final loc = context.read<LocaleStore>();
+    final country = _country;
+    final digits = _phoneController.text.trim();
+    final ok = await _ask(() => askConfirmPhone(context, loc, formatPhone(country, digits)));
+    if (ok == true && mounted) await _requestCode(country, digits);
+  }
+
+  Future<void> _requestCode(CountryInfo country, String digits) async {
+    if (_busy) return;
+    final attempt = _flow.bump();
     setState(() {
       _busy = true;
       _error = null;
@@ -132,25 +224,27 @@ class _PhoneVerifySheetState extends State<_PhoneVerifySheet> {
       final resp = await ApiClient.instance.post(
         '/users/me/phone/request-otp/',
         (j) => j as Map<String, dynamic>,
-        body: {'phone': _fullPhone},
+        body: {'phone': '${country.dialCode}$digits'},
       );
+      if (!mounted || attempt != _flow.attempt) return;
       setState(() {
+        _flow.markSent(country, digits, (resp['resend_after'] as int?) ?? 60);
         _codeSent = true;
         _codeController.clear();
         _debugCode = resp['debug_code'] as String?;
       });
-      _startCountdown((resp['resend_after'] as int?) ?? 60);
+      _startTicker();
     } catch (e) {
-      setState(() => _error = friendlyError(e));
-      if (e is ApiException && e.retryAfter != null && _codeSent) {
-        _startCountdown(e.retryAfter!);
-      }
+      if (mounted && attempt == _flow.attempt) setState(() => _error = friendlyError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _confirmCode(String code) async {
+    final phone = _flow.sentPhone;
+    if (phone == null || _busy) return;
+    final attempt = _flow.attempt;
     setState(() {
       _busy = true;
       _error = null;
@@ -159,11 +253,13 @@ class _PhoneVerifySheetState extends State<_PhoneVerifySheet> {
       await ApiClient.instance.post(
         '/users/me/phone/verify-otp/',
         (j) => j as Map<String, dynamic>,
-        body: {'phone': _fullPhone, 'code': code},
+        body: {'phone': phone, 'code': code},
       );
-      if (mounted) Navigator.of(context).pop(true);
+      if (!mounted || attempt != _flow.attempt) return;
+      if (_dialogOpen) Navigator.of(context, rootNavigator: true).pop();
+      _close(true);
     } catch (e) {
-      setState(() => _error = friendlyError(e));
+      if (mounted && attempt == _flow.attempt) setState(() => _error = friendlyError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -172,7 +268,13 @@ class _PhoneVerifySheetState extends State<_PhoneVerifySheet> {
   @override
   Widget build(BuildContext context) {
     final loc = context.watch<LocaleStore>();
-    return Padding(
+    final resendIn = _flow.resendSecondsLeft;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _handleBack();
+      },
+      child: Padding(
       padding: EdgeInsets.only(
         left: 20,
         right: 20,
@@ -183,9 +285,16 @@ class _PhoneVerifySheetState extends State<_PhoneVerifySheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            loc.t('phone_verify_title'),
-            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  loc.t('phone_verify_title'),
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                ),
+              ),
+              IconButton(icon: const Icon(Icons.close), onPressed: _handleBack),
+            ],
           ),
           const SizedBox(height: 6),
           Text(
@@ -242,8 +351,8 @@ class _PhoneVerifySheetState extends State<_PhoneVerifySheet> {
               const SizedBox(height: 8),
             ],
             ElevatedButton(
-              onPressed: _busy || !_phoneValid || !_country.smsSupported ? null : _requestCode,
-              child: _busy ? const CircularProgressIndicator() : Text(loc.t('auth_send_code')),
+              onPressed: _busy || !_phoneValid || !_country.smsSupported ? null : _onContinue,
+              child: _busy ? const CircularProgressIndicator() : Text(loc.t('auth_continue')),
             ),
           ] else ...[
             Padding(
@@ -257,32 +366,39 @@ class _PhoneVerifySheetState extends State<_PhoneVerifySheet> {
                 ),
               ),
             ),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    formatPhone(_flow.sentCountry!, _flow.sentDigits!),
+                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                  ),
+                ),
+                TextButton(onPressed: _busy ? null : _startEditing, child: Text(loc.t('auth_edit_link'))),
+              ],
+            ),
             OtpBoxInput(
               controller: _codeController,
+              focusNode: _codeFocus,
               length: _otpLength,
-              onCompleted: (code) {
-                if (!_busy) _confirmCode(code);
-              },
+              onCompleted: _confirmCode,
             ),
+            if (_flow.codeExpired) ...[
+              const SizedBox(height: 8),
+              Text(loc.t('auth_code_expired'), style: const TextStyle(color: AppColors.error)),
+            ],
             const SizedBox(height: 12),
             if (_busy) const Center(child: CircularProgressIndicator()),
             const SizedBox(height: 4),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                TextButton(
-                  onPressed: () => setState(() => _codeSent = false),
-                  child: Text(loc.t('auth_change_number')),
+            Center(
+              child: TextButton(
+                onPressed: resendIn > 0 || _busy
+                    ? null
+                    : () => _requestCode(_flow.sentCountry!, _flow.sentDigits!),
+                child: Text(
+                  resendIn > 0 ? loc.t('otp_resend_in').replaceAll('%d', '$resendIn') : loc.t('auth_resend'),
                 ),
-                TextButton(
-                  onPressed: _resendSeconds > 0 || _busy ? null : _requestCode,
-                  child: Text(
-                    _resendSeconds > 0
-                        ? loc.t('otp_resend_in').replaceAll('%d', '$_resendSeconds')
-                        : loc.t('auth_resend'),
-                  ),
-                ),
-              ],
+              ),
             ),
             if (_error != null) ...[
               Text(_error!, style: const TextStyle(color: AppColors.textSecondary)),
@@ -290,6 +406,7 @@ class _PhoneVerifySheetState extends State<_PhoneVerifySheet> {
             ],
           ],
         ],
+      ),
       ),
     );
   }
