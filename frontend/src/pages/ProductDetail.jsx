@@ -1,3 +1,4 @@
+import InstallmentPreview from "../components/InstallmentPreview";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Heart, Factory, Sofa, Image, Box, Sparkles, ShoppingBag, ArrowRight, PackageCheck } from "lucide-react";
@@ -643,6 +644,7 @@ export default function ProductDetail() {
                   )}
                 </div>
               )}
+              {price > 0 && <InstallmentPreview total={price * qty} />}
               {added ? (
                 <div className="flex gap-2">
                   <Link to="/cart" className="btn btn-brand inline-flex flex-1 items-center justify-center gap-1.5">
