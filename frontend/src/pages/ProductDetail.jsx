@@ -616,70 +616,71 @@ export default function ProductDetail() {
                   onChange={(e) => setQtyState(Math.max(1, parseInt(e.target.value) || 1))}
                 />
               </div>
-              {price !== null && (
-                <div
-                  className="rounded-xl p-4"
-                  style={{ background: "color-mix(in srgb, var(--primary) 25%, transparent)" }}
-                >
-                  <div className="flex items-center gap-2">
-                    <div className="text-xs" style={{ color: "var(--muted)" }}>{t("product_approx_price")}</div>
-                    {variant.discount_active && (
-                      <span className="badge" style={{ background: "var(--accent)", color: "var(--on-accent)" }}>
-                        -{Number(variant.discount_percent)}%
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex items-baseline gap-2">
-                    {originalPrice !== null && (
-                      <span className="text-base line-through" style={{ color: "var(--muted)" }}>
-                        {(originalPrice * qty).toLocaleString()} so'm
-                      </span>
-                    )}
-                    <div className="text-2xl font-bold">{(price * qty).toLocaleString()} so'm</div>
-                  </div>
-                  {variant.discount_active && (
-                    <div className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
-                      {t("product_discount_prefix")}{new Date(variant.discount_ends_at).toLocaleString("uz-UZ")}{t("product_discount_suffix")}
+              <InstallmentPreview total={price * qty}>
+                {price !== null && (
+                  <div
+                    className="rounded-xl p-4"
+                    style={{ background: "color-mix(in srgb, var(--primary) 25%, transparent)" }}
+                  >
+                    <div className="flex items-center gap-2">
+                      <div className="text-xs" style={{ color: "var(--muted)" }}>{t("product_approx_price")}</div>
+                      {variant.discount_active && (
+                        <span className="badge" style={{ background: "var(--accent)", color: "var(--on-accent)" }}>
+                          -{Number(variant.discount_percent)}%
+                        </span>
+                      )}
                     </div>
-                  )}
-                </div>
-              )}
-              {price > 0 && <InstallmentPreview total={price * qty} />}
-              {added ? (
-                <div className="flex gap-2">
-                  <Link to="/cart" className="btn btn-brand inline-flex flex-1 items-center justify-center gap-1.5">
-                    <ShoppingBag size={15} /> {t("product_go_to_cart")}
-                  </Link>
-                  <button className="btn-ghost" onClick={() => setAdded(false)}>{t("product_add_more")}</button>
-                </div>
-              ) : (
-                <button
-                  className="btn btn-brand inline-flex items-center justify-center gap-1.5"
-                  disabled={price === null}
-                  onClick={() => {
-                    addToCart({
-                      productId: p.id,
-                      productName: p.name_uz,
-                      companyId: p.company,
-                      companyName: p.company_name,
-                      image: p.image_url || p.images?.[0]?.image_url,
-                      variantId: variant.id,
-                      variantName: variant.name,
-                      isCustomSize: false,
-                      m3Price: variant.discount_active ? parseFloat(variant.effective_base_price) : parseFloat(variant.base_price),
-                      m3OriginalPrice: variant.discount_active ? parseFloat(variant.base_price) : null,
-                      discountPercent: variant.discount_active ? Number(variant.discount_percent) : null,
-                      width: variant.width,
-                      height: variant.height,
-                      depth: variant.depth,
-                      qty,
-                    });
-                    setAdded(true);
-                  }}
-                >
-                  <ShoppingBag size={15} /> {t("product_add_to_cart")}
-                </button>
-              )}
+                    <div className="flex items-baseline gap-2">
+                      {originalPrice !== null && (
+                        <span className="text-base line-through" style={{ color: "var(--muted)" }}>
+                          {(originalPrice * qty).toLocaleString()} so'm
+                        </span>
+                      )}
+                      <div className="text-2xl font-bold">{(price * qty).toLocaleString()} so'm</div>
+                    </div>
+                    {variant.discount_active && (
+                      <div className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
+                        {t("product_discount_prefix")}{new Date(variant.discount_ends_at).toLocaleString("uz-UZ")}{t("product_discount_suffix")}
+                      </div>
+                    )}
+                  </div>
+                )}
+                {added ? (
+                  <div className="flex gap-2">
+                    <Link to="/cart" className="btn btn-brand inline-flex flex-1 items-center justify-center gap-1.5">
+                      <ShoppingBag size={15} /> {t("product_go_to_cart")}
+                    </Link>
+                    <button className="btn-ghost" onClick={() => setAdded(false)}>{t("product_add_more")}</button>
+                  </div>
+                ) : (
+                  <button
+                    className="btn btn-brand inline-flex items-center justify-center gap-1.5"
+                    disabled={price === null}
+                    onClick={() => {
+                      addToCart({
+                        productId: p.id,
+                        productName: p.name_uz,
+                        companyId: p.company,
+                        companyName: p.company_name,
+                        image: p.image_url || p.images?.[0]?.image_url,
+                        variantId: variant.id,
+                        variantName: variant.name,
+                        isCustomSize: false,
+                        m3Price: variant.discount_active ? parseFloat(variant.effective_base_price) : parseFloat(variant.base_price),
+                        m3OriginalPrice: variant.discount_active ? parseFloat(variant.base_price) : null,
+                        discountPercent: variant.discount_active ? Number(variant.discount_percent) : null,
+                        width: variant.width,
+                        height: variant.height,
+                        depth: variant.depth,
+                        qty,
+                      });
+                      setAdded(true);
+                    }}
+                  >
+                    <ShoppingBag size={15} /> {t("product_add_to_cart")}
+                  </button>
+                )}
+              </InstallmentPreview>
               {error && <div className="error">{error}</div>}
             </>
           ) : (
