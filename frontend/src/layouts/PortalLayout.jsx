@@ -160,7 +160,7 @@ export default function PortalLayout({ title, menu, activePosition, onSwitchPosi
           sinxronlanmaydi. */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <header
-          className="z-20 flex shrink-0 items-center gap-3 px-4 py-3 lg:px-6"
+          className={`flex shrink-0 items-center gap-3 px-4 py-3 lg:px-6 ${open ? "z-20 lg:z-[35]" : "z-[35]"}`}
           style={{
             background: "var(--card)",
             borderBottom: "1px solid var(--border)",
