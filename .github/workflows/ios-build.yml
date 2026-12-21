@@ -1,0 +1,32 @@
+# iOS ilovani Mac'siz tekshirish: simulyator uchun imzosiz yig'ish.
+# Kompilyatsiya xatolari "annotation" sifatida chiqadi.
+name: iOS build
+
+on:
+  push:
+    branches: [feat/phone-auth-ux]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode versiyasi
+        run: xcodebuild -version
+      - name: XcodeGen
+        run: brew install xcodegen
+      - name: Loyihani yaratish
+        working-directory: ios/FurniturePlatform
+        run: xcodegen generate
+      - name: Yig'ish (simulyator, imzosiz)
+        working-directory: ios/FurniturePlatform
+        run: |
+          set -o pipefail
+          xcodebuild -project VidaMarket.xcodeproj -scheme VidaMarket \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build.log || {
+              grep -E "error:" build.log | sort -u | head -40 | sed 's/^/::error::/'
+              exit 1
+            }
