@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 const providers = {
-  uzum: { name: "Uzum Nasiya", months: [3] },
+  uzum: { name: "Uzum Nasiya", months: [3, 6, 12] },
   anor: { name: "Anorbank", months: [6, 12, 24] },
 };
 
@@ -15,6 +15,7 @@ export default function InstallmentPreview({ total, children }) {
   const [months, setMonths] = useState(3);
   if (!(total > 0)) return children;
 
+  const uzumTariffPending = provider === "uzum" && months > 3;
   const tiyin = Math.round(total * 100);
   const base = Math.floor(tiyin / months);
   const extra = tiyin % months;
@@ -49,12 +50,14 @@ export default function InstallmentPreview({ total, children }) {
             </div>
           </fieldset>
           <div aria-live="polite" className="grid gap-1 border-t pt-3">
-            <span className="text-sm">Taxminiy oylik to‘lov</span>
+            <span className="text-sm">{uzumTariffPending ? "Oyiga asosiy summa (ustamasiz)" : "Taxminiy oylik to‘lov"}</span>
             <strong className="text-2xl">{money(base + Number(extra > 0))}</strong>
             {extra > 0 && <span className="text-sm">{extra} oy × {money(base + 1)}, {months - extra} oy × {money(base)}</span>}
-            <span className="mt-2 text-sm">Jami · {money(tiyin)}</span>
+            <span className="mt-2 text-sm">{uzumTariffPending ? "Mahsulot narxi" : "Jami"} · {money(tiyin)}</span>
           </div>
-          <p className="text-xs" style={{ color: "var(--muted)" }}>Komissiyasiz taxminiy hisob. Yakuniy jadval bank tarifiga bog‘liq.</p>
+          <p className="text-xs" style={{ color: "var(--muted)" }}>{uzumTariffPending
+            ? "Uzum ustamasi hali hisoblanmagan. Yakuniy oylik to‘lov va jami summa hamkor tarifiga bog‘liq."
+            : "Komissiyasiz taxminiy hisob. Yakuniy jadval bank tarifiga bog‘liq."}</p>
         </>
       )}
     </section>
