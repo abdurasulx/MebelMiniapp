@@ -25,8 +25,10 @@ struct PhoneVerifySheet: View {
     @State private var debugCode: String?
     @State private var busy = false
     @State private var errorMessage: String?
-    @State private var resendSeconds = 0
-    @State private var resendTimer: Timer?
+    @State private var flow = OtpFlow()
+    @State private var dialog: AuthDialog?
+    @State private var focusToken = 0
+    private let initialDigits: String
 
     init(initialPhone: String, onVerified: @escaping () -> Void) {
         self.initialPhone = initialPhone
@@ -43,6 +45,7 @@ struct PhoneVerifySheet: View {
         }
         _country = State(initialValue: country)
         _phone = State(initialValue: localNumber)
+        initialDigits = localNumber
     }
 
     private var phoneValid: Bool { country.isValid(phone) }
@@ -54,6 +57,8 @@ struct PhoneVerifySheet: View {
         #endif
     }
     private var fullPhone: String { "\(country.dialCode)\(phone)" }
+    private var editing: Bool { !codeSent && flow.hasSent }
+    private var guarded: Bool { codeSent || editing || (!phone.isEmpty && phone != initialDigits) }
 
     var body: some View {
         NavigationStack {
@@ -99,9 +104,18 @@ struct PhoneVerifySheet: View {
                             .font(.caption).foregroundStyle(Color.textSecondary)
                             .accessibilityIdentifier("authDebugCodeLabel")
                             .accessibilityValue(debugAccessibilityCode)
-                        OtpBoxInput(code: $code, length: Self.otpLength) { code in
-                            if !busy { confirmCode(code) }
+                        if let c = flow.sentCountry, let d = flow.sentDigits {
+                            HStack {
+                                Text(formatPhone(c, d)).font(.headline)
+                                Spacer()
+                                Button(locale.t("auth_edit_link"), action: startEditing)
+                                    .buttonStyle(.borderless)
+                                    .disabled(busy)
+                            }
                         }
+                        OtpBoxInput(code: $code, length: Self.otpLength, onCompleted: { code in
+                            if !busy { confirmCode(code) }
+                        }, focusToken: focusToken)
                         .frame(maxWidth: .infinity)
                         .listRowInsets(EdgeInsets())
                         .padding(.vertical, 6)
@@ -110,14 +124,21 @@ struct PhoneVerifySheet: View {
                         }
                     }
                     Section {
-                        Button {
-                            if resendSeconds == 0 { requestCode() }
-                        } label: {
-                            Text(resendSeconds > 0 ? locale.tf("otp_resend_in", resendSeconds) : locale.t("auth_resend"))
+                        TimelineView(.periodic(from: .now, by: 1)) { context in
+                            let left = flow.resendSecondsLeft(at: context.date)
+                            VStack(alignment: .leading, spacing: 8) {
+                                if flow.codeExpired(at: context.date) {
+                                    Text(locale.t("auth_code_expired")).foregroundStyle(Color.appError)
+                                }
+                                Button {
+                                    if let c = flow.sentCountry, let d = flow.sentDigits { requestCode(c, d) }
+                                } label: {
+                                    Text(left > 0 ? locale.tf("otp_resend_in", left) : locale.t("auth_resend"))
+                                }
+                                .buttonStyle(.borderless)
+                                .disabled(left > 0 || busy)
+                            }
                         }
-                        .disabled(resendSeconds > 0 || busy)
-                        Button(locale.t("auth_change_number")) { codeSent = false }
-                            .font(.caption)
                     }
                 }
                 if let errorMessage {
@@ -125,11 +146,11 @@ struct PhoneVerifySheet: View {
                 }
                 if !codeSent {
                     Section {
-                        Button(action: requestCode) {
+                        Button(action: onContinue) {
                             if busy {
                                 ProgressView()
                             } else {
-                                Text(locale.t("auth_send_code")).bold()
+                                Text(locale.t("auth_continue")).bold()
                             }
                         }
                         .disabled(busy || !phoneValid || !country.smsSupported)
@@ -151,29 +172,28 @@ struct PhoneVerifySheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(locale.t("Bekor")) { dismiss() }
+                    Button(locale.t("Bekor"), action: handleBack)
                 }
             }
-            .onDisappear { resendTimer?.invalidate() }
+            .modifier(AuthDialogModifier(dialog: $dialog, onAction: handleDialog))
         }
+        // Surib yopish bevosita ishlamaydi: himoya paytida chetdan surish tanlov oynasini ochadi.
+        .interactiveDismissDisabled(guarded)
+        .modifier(EdgeSwipeBack(enabled: guarded, action: handleBack))
     }
 
-    private func startCountdown(_ seconds: Int) {
-        resendTimer?.invalidate()
-        resendSeconds = seconds
-        resendTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
-            Task { @MainActor in
-                if resendSeconds <= 1 {
-                    resendTimer?.invalidate()
-                    resendSeconds = 0
-                } else {
-                    resendSeconds -= 1
-                }
-            }
+    private func onContinue() {
+        guard !busy, dialog == nil else { return }
+        if flow.hasSent && fullPhone == flow.sentPhone {
+            returnToCode()
+            return
         }
+        dialog = .confirmPhone(phone: formatPhone(country, phone))
     }
 
-    private func requestCode() {
+    private func requestCode(_ sendCountry: CountryInfo, _ digits: String) {
+        guard !busy else { return }
+        let attempt = flow.bump()
         busy = true
         errorMessage = nil
         struct Body: Encodable { let phone: String }
@@ -181,34 +201,85 @@ struct PhoneVerifySheet: View {
         Task {
             do {
                 let resp: Resp = try await APIClient.shared.post(
-                    "/users/me/phone/request-otp/", body: Body(phone: fullPhone), auth: true
+                    "/users/me/phone/request-otp/", body: Body(phone: sendCountry.dialCode + digits), auth: true
                 )
+                guard attempt == flow.attempt else { return }
+                flow.markSent(sendCountry, digits, resendAfter: resp.resendAfter ?? 60)
                 debugCode = resp.debugCode
                 code = ""
                 codeSent = true
-                startCountdown(resp.resendAfter ?? 60)
             } catch {
-                errorMessage = error.userMessage
+                if attempt == flow.attempt { errorMessage = error.userMessage }
             }
             busy = false
         }
     }
 
-    private func confirmCode(_ code: String) {
+    private func confirmCode(_ entered: String) {
+        guard let sentPhone = flow.sentPhone, !busy else { return }
+        let attempt = flow.attempt
         busy = true
         errorMessage = nil
         struct Body: Encodable { let phone: String; let code: String }
         Task {
             do {
                 let _: User = try await APIClient.shared.post(
-                    "/users/me/phone/verify-otp/", body: Body(phone: fullPhone, code: code), auth: true
+                    "/users/me/phone/verify-otp/", body: Body(phone: sentPhone, code: entered), auth: true
                 )
+                guard attempt == flow.attempt else { return }
+                dialog = nil
                 dismiss()
                 onVerified()
             } catch {
-                errorMessage = error.userMessage
+                if attempt == flow.attempt { errorMessage = error.userMessage }
             }
             busy = false
+        }
+    }
+
+    private func startEditing() {
+        guard let c = flow.sentCountry, let d = flow.sentDigits else { return }
+        country = c
+        phone = d
+        errorMessage = nil
+        codeSent = false
+    }
+
+    private func returnToCode() {
+        guard let c = flow.sentCountry, let d = flow.sentDigits else { return }
+        country = c
+        phone = d
+        errorMessage = nil
+        codeSent = true
+    }
+
+    private func handleBack() {
+        guard dialog == nil else { return }
+        if codeSent, let c = flow.sentCountry, let d = flow.sentDigits {
+            dialog = .codeExit(phone: formatPhone(c, d))
+        } else if editing {
+            if fullPhone == flow.sentPhone {
+                returnToCode()
+            } else {
+                dialog = .discardNewNumber
+            }
+        } else if guarded {
+            dialog = .phoneExit(verification: true)
+        } else {
+            dismiss()
+        }
+    }
+
+    private func handleDialog(_ action: AuthDialogAction) {
+        dialog = nil
+        switch action {
+        case .edit: startEditing()
+        case .exit:
+            flow.reset()
+            dismiss()
+        case .send: requestCode(country, phone)
+        case .revert: returnToCode()
+        case .keep: if codeSent { focusToken += 1 }
         }
     }
 }

@@ -8,6 +8,8 @@ struct OtpBoxInput: View {
     @Binding var code: String
     let length: Int
     var onCompleted: ((String) -> Void)?
+    /// O'zgarsa klaviatura fokusi qaytariladi (tanlov oynasi yopilgach).
+    var focusToken = 0
 
     @FocusState private var focused: Bool
 
@@ -32,6 +34,7 @@ struct OtpBoxInput: View {
         .frame(height: 56)
         .onTapGesture { focused = true }
         .onAppear { focused = true }
+        .onChange(of: focusToken) { _, _ in focused = true }
     }
 
     private func box(_ index: Int) -> some View {

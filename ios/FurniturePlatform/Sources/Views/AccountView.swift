@@ -341,10 +341,16 @@ private struct AuthFormView: View {
     private enum BusyAction { case otp, verify, google, telegram, profile }
     @State private var busyAction: BusyAction?
     private var busy: Bool { busyAction != nil }
-    @State private var resendSeconds = 0
-    @State private var resendTimer: Timer?
+    @State private var flow = OtpFlow()
+    @State private var dialog: AuthDialog?
+    @State private var sendFailed = false
+    @State private var focusToken = 0
 
     enum Step { case phone, code, profile }
+
+    /// Kod oynasidan raqamni tahrirlashga qaytilgan holat.
+    private var editing: Bool { step == .phone && flow.hasSent }
+    private var fullPhone: String { country.dialCode + phone }
 
     private var phoneValid: Bool { country.isValid(phone) }
 
@@ -387,10 +393,19 @@ private struct AuthFormView: View {
                 }
             }
         }
-        .onDisappear { resendTimer?.invalidate() }
         // Kod/ism bosqichida pastki menyu yashiriladi — foydalanuvchi boshqa tabga
-        // o'tib ketmasin (qaytish: "Raqamni o'zgartirish").
-        .toolbar(step == .phone ? .automatic : .hidden, for: .tabBar)
+        // o'tib ketmasin (qaytish: yuqoridagi strelka yoki "Tahrirlash").
+        .toolbar(step == .phone && !editing ? .automatic : .hidden, for: .tabBar)
+        .toolbar {
+            if step == .code || editing {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(action: handleBack) { Image(systemName: "chevron.left") }
+                        .accessibilityIdentifier("authBackButton")
+                }
+            }
+        }
+        .modifier(AuthDialogModifier(dialog: $dialog, onAction: handleDialog))
+        .modifier(EdgeSwipeBack(enabled: step == .code || editing, action: handleBack))
         .animation(.easeOut(duration: 0.2), value: step)
     }
 
@@ -429,9 +444,12 @@ private struct AuthFormView: View {
                     .accessibilityIdentifier("authCountryUnsupportedNote")
             }
         }
+        if sendFailed {
+            Section { Text(locale.t("auth_code_send_failed")).foregroundStyle(Color.appError) }
+        }
         Section {
-            Button(action: sendOTP) {
-                if busyAction == .otp { ProgressView() } else { Text(locale.t("auth_send_code")).bold() }
+            Button(action: onContinue) {
+                if busyAction == .otp { ProgressView() } else { Text(locale.t("auth_continue")).bold() }
             }
             .accessibilityIdentifier("authSendCodeButton")
             .disabled(!phoneValid || !country.smsSupported || busy)
@@ -482,9 +500,19 @@ private struct AuthFormView: View {
                 .font(.caption).foregroundStyle(Color.textSecondary)
                 .accessibilityIdentifier("authDebugCodeLabel")
                 .accessibilityValue(debugAccessibilityCode)
-            OtpBoxInput(code: $otpCode, length: Self.otpLength) { code in
-                if !busy { verifyOTP(code) }
+            if let sentCountry = flow.sentCountry, let digits = flow.sentDigits {
+                HStack {
+                    Text(formatPhone(sentCountry, digits)).font(.headline)
+                    Spacer()
+                    Button(locale.t("auth_edit_link"), action: startEditing)
+                        .buttonStyle(.borderless)
+                        .disabled(busy)
+                        .accessibilityIdentifier("authEditNumberButton")
+                }
             }
+            OtpBoxInput(code: $otpCode, length: Self.otpLength, onCompleted: { code in
+                if !busy { verifyOTP(code) }
+            }, focusToken: focusToken)
             .frame(maxWidth: .infinity)
             .listRowInsets(EdgeInsets())
             .padding(.vertical, 6)
@@ -493,14 +521,21 @@ private struct AuthFormView: View {
             }
         }
         Section {
-            Button {
-                if resendSeconds == 0 { sendOTP() }
-            } label: {
-                Text(resendSeconds > 0 ? locale.tf("otp_resend_in", resendSeconds) : locale.t("auth_resend"))
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                let left = flow.resendSecondsLeft(at: context.date)
+                VStack(alignment: .leading, spacing: 8) {
+                    if flow.codeExpired(at: context.date) {
+                        Text(locale.t("auth_code_expired")).foregroundStyle(Color.appError)
+                    }
+                    Button {
+                        if let c = flow.sentCountry, let d = flow.sentDigits { sendCode(c, d) }
+                    } label: {
+                        Text(left > 0 ? locale.tf("otp_resend_in", left) : locale.t("auth_resend"))
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(left > 0 || busy)
+                }
             }
-            .disabled(resendSeconds > 0 || busy)
-            Button(locale.t("auth_change_number")) { step = .phone }
-                .font(.caption)
         }
     }
 
@@ -521,32 +556,86 @@ private struct AuthFormView: View {
         }
     }
 
-    private func startCountdown(_ seconds: Int) {
-        resendTimer?.invalidate()
-        resendSeconds = seconds
-        resendTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
-            Task { @MainActor in
-                if resendSeconds <= 1 {
-                    resendTimer?.invalidate()
-                    resendSeconds = 0
-                } else {
-                    resendSeconds -= 1
-                }
+    // MARK: - Telefon oqimi
+
+    /// "Davom etish": raqam o'zgarmagan bo'lsa yangi SMS yuborilmaydi; aks holda
+    /// yuborishdan oldin raqam tasdiqlatiladi.
+    private func onContinue() {
+        guard !busy, dialog == nil else { return }
+        if flow.hasSent && fullPhone == flow.sentPhone {
+            step = .code
+            return
+        }
+        dialog = .confirmPhone(phone: formatPhone(country, phone))
+    }
+
+    private func sendCode(_ sendCountry: CountryInfo, _ digits: String) {
+        guard !busy else { return }
+        let attempt = flow.bump()
+        busyAction = .otp
+        sendFailed = false
+        Task {
+            let result = await auth.requestOTP(phone: sendCountry.dialCode + digits)
+            // Chiqilgan yoki almashtirilgan urinishning kechikkan javobi — e'tiborsiz.
+            guard attempt == flow.attempt else { return }
+            busyAction = nil
+            guard let result else {
+                sendFailed = true
+                return
+            }
+            flow.markSent(sendCountry, digits, resendAfter: result.resendAfter)
+            debugCode = result.debugCode
+            otpCode = ""
+            step = .code
+        }
+    }
+
+    private func startEditing() {
+        guard let c = flow.sentCountry, let d = flow.sentDigits else { return }
+        country = c
+        phone = d
+        sendFailed = false
+        step = .phone
+    }
+
+    private func returnToCode() {
+        guard let c = flow.sentCountry, let d = flow.sentDigits else { return }
+        country = c
+        phone = d
+        step = .code
+    }
+
+    private func exitFlow() {
+        flow.reset()
+        phone = ""
+        otpCode = ""
+        busyAction = nil
+        sendFailed = false
+        step = .phone
+    }
+
+    /// Yuqoridagi strelka va chetdan surish shu joyga keladi.
+    private func handleBack() {
+        guard dialog == nil else { return }
+        if step == .code, let c = flow.sentCountry, let d = flow.sentDigits {
+            dialog = .codeExit(phone: formatPhone(c, d))
+        } else if editing {
+            if fullPhone == flow.sentPhone {
+                returnToCode()
+            } else {
+                dialog = .discardNewNumber
             }
         }
     }
 
-    private func sendOTP() {
-        busyAction = .otp
-        Task {
-            let result = await auth.requestOTP(phone: "\(country.dialCode)\(phone)")
-            busyAction = nil
-            if let result {
-                debugCode = result.debugCode
-                otpCode = ""
-                step = .code
-                startCountdown(result.resendAfter)
-            }
+    private func handleDialog(_ action: AuthDialogAction) {
+        dialog = nil
+        switch action {
+        case .edit: startEditing()
+        case .exit: exitFlow()
+        case .send: sendCode(country, phone)
+        case .revert: returnToCode()
+        case .keep: if step == .code { focusToken += 1 }
         }
     }
 
@@ -603,11 +692,15 @@ private struct AuthFormView: View {
     }
 
     private func verifyOTP(_ code: String) {
+        guard let sentPhone = flow.sentPhone, !busy else { return }
+        let attempt = flow.attempt
         busyAction = .verify
         Task {
-            let ok = await auth.verifyOTP(phone: "\(country.dialCode)\(phone)", code: code)
+            let ok = await auth.verifyOTP(phone: sentPhone, code: code)
             busyAction = nil
-            if ok && auth.isNewUser {
+            guard ok, attempt == flow.attempt else { return }
+            dialog = nil
+            if auth.isNewUser {
                 step = .profile
             }
         }

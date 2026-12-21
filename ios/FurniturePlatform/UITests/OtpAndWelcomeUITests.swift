@@ -209,6 +209,7 @@ final class OtpAndWelcomeUITests: XCTestCase {
         phoneField.tap()
         phoneField.typeText("90\(Int.random(in: 1_000_000...9_999_999))")
         app.buttons["authSendCodeButton"].tap()
+        app.alerts.buttons["Ha, kodni yuborish"].tap()
 
         let label = app.staticTexts["authDebugCodeLabel"]
         XCTAssertTrue(label.waitForExistence(timeout: 15), "Kod bosqichi ochilmadi")
@@ -235,12 +236,17 @@ final class OtpAndWelcomeUITests: XCTestCase {
         phoneField.tap()
         phoneField.typeText(phone)
         app.buttons["authSendCodeButton"].tap()
+        app.alerts.buttons["Yes, send the code"].tap()
         XCTAssertTrue(app.staticTexts["authDebugCodeLabel"].waitForExistence(timeout: 15))
 
-        app.buttons["Change number"].tap()
-        let send = app.buttons["authSendCodeButton"]
-        XCTAssertTrue(send.waitForExistence(timeout: 5))
-        send.tap()
+        // Raqam o'zgarmasa qayta SMS ketmaydi — cooldown'ni ko'rish uchun oqimdan chiqib qayta boshlaymiz.
+        app.buttons["authBackButton"].tap()
+        app.alerts.buttons["Leave verification"].tap()
+        XCTAssertTrue(phoneField.waitForExistence(timeout: 5))
+        phoneField.tap()
+        phoneField.typeText(phone)
+        app.buttons["authSendCodeButton"].tap()
+        app.alerts.buttons["Yes, send the code"].tap()
 
         let message = app.alerts.firstMatch.staticTexts.matching(
             NSPredicate(format: "label CONTAINS 'Please wait'")

@@ -27,6 +27,7 @@ final class SmokeUITests: XCTestCase {
         phoneField.typeText(phone)
 
         app.buttons["authSendCodeButton"].tap()
+        app.alerts.buttons["Ha, kodni yuborish"].tap()
 
         // Kod ekranda ko'rsatilmaydi — DEBUG build'da ko'rinmas accessibilityValue orqali beriladi.
         let debugLabel = app.staticTexts["authDebugCodeLabel"]
