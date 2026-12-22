@@ -105,16 +105,25 @@ class CartStore extends ChangeNotifier {
   int get selectedCount => selectedItems.fold(0, (s, i) => s + i.qty);
   double get selectedTotal => selectedItems.fold(0, (s, i) => s + i.subtotal);
 
-  /// Nasiyada birinchi belgilangan mahsulotning firmasi — qolgan firmalar o'chiq (deactivate).
+  /// Buyurtma BITTA firmadan beriladi (naqdda ham, nasiyada ham): birinchi belgilangan
+  /// mahsulotning firmasi — qolgan firmalar o'chiq (deactivate), ular keyingi buyurtmada.
   String? get lockedCompanyId {
-    if (!isInstallment) return null;
     for (final i in _items) {
       if (i.selected) return i.companyId;
     }
     return null;
   }
 
-  /// Mahsulotni belgilash mumkinmi (nasiyada boshqa firma bo'lsa — yo'q).
+  /// Faqat birinchi belgilangan firma belgilangan qoladi (eski saqlangan holat/yangi qo'shilgan mahsulot uchun).
+  void _normalizeSelection() {
+    final locked = lockedCompanyId;
+    if (locked == null) return;
+    for (final i in _items) {
+      if (i.companyId != locked) i.selected = false;
+    }
+  }
+
+  /// Mahsulotni belgilash mumkinmi (boshqa firma belgilangan bo'lsa — yo'q).
   bool canSelect(CartItem item) {
     final locked = lockedCompanyId;
     return locked == null || locked == item.companyId;
@@ -123,14 +132,6 @@ class CartStore extends ChangeNotifier {
   void setMode(String mode) {
     if (mode == _mode) return;
     _mode = mode;
-    if (isInstallment) {
-      // Birinchi belgilangan firmada qoladi, boshqa firmalar belgisi olinadi.
-      final locked = lockedCompanyId;
-      for (final i in _items) {
-        if (locked != null && i.companyId != locked) i.selected = false;
-      }
-      _persist();
-    }
     notifyListeners();
   }
 
@@ -156,6 +157,13 @@ class CartStore extends ChangeNotifier {
   void removeItems(List<CartItem> done) {
     final ids = done.toSet();
     _items = _items.where((i) => !ids.contains(i)).toList();
+    // Navbatdagi firma avtomatik belgilanadi: buyurtmalar bittadan, ketma-ket beriladi.
+    if (_items.isNotEmpty && !_items.any((i) => i.selected)) {
+      final next = _items.first.companyId;
+      for (final i in _items) {
+        i.selected = i.companyId == next;
+      }
+    }
     notifyListeners();
     _persist();
     for (final item in done) {
@@ -176,6 +184,7 @@ class CartStore extends ChangeNotifier {
       _items = list
           .map((e) => CartItem.fromJson(e as Map<String, dynamic>))
           .toList();
+      _normalizeSelection();
       notifyListeners();
     } catch (_) {
       // buzilgan mahalliy ma'lumot — e'tiborsiz qoldiriladi
@@ -193,6 +202,7 @@ class CartStore extends ChangeNotifier {
   @visibleForTesting
   void seed(List<CartItem> items) {
     _items = items;
+    _normalizeSelection();
     notifyListeners();
   }
 
@@ -225,6 +235,7 @@ class CartStore extends ChangeNotifier {
         unitM3Price: variant.effectivePriceValue,
         qty: qty,
       );
+      item.selected = canSelect(item);
       _items.add(item);
       notifyListeners();
       _persist();

@@ -62,8 +62,8 @@ class _CartScreenState extends State<CartScreen> {
     for (final i in selected) {
       (groups[i.companyId] ??= []).add(i);
     }
-    if (cart.isInstallment && groups.length > 1) {
-      throw ApiException('Nasiya faqat bitta firmadan');
+    if (groups.length > 1) {
+      throw ApiException('Buyurtma bitta firmadan beriladi');
     }
     for (final entry in groups.entries.toList()) {
       await ApiClient.instance.post(
@@ -405,10 +405,6 @@ class _CartScreenState extends State<CartScreen> {
                   onSelected: (_) => setState(() => _selectedMonths = m),
                 ),
             ]),
-            const SizedBox(height: 8),
-            Text(loc.t('cart_installment_one_firm'),
-                style: const TextStyle(
-                    fontSize: 12, color: AppColors.textSecondary, height: 1.35)),
           ],
         ],
       ),
@@ -435,7 +431,7 @@ class _CartScreenState extends State<CartScreen> {
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  loc.t('cart_multi_company_note'),
+                  loc.t('cart_one_firm_note'),
                   style: const TextStyle(
                       fontSize: 12.5,
                       color: AppColors.textSecondary,

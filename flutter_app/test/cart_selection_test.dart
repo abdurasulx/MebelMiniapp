@@ -24,54 +24,51 @@ CartStore _store() {
 }
 
 void main() {
+  test('only one firm is selected at a time, even in cash mode (initial normalization)', () {
+    final s = _store();
+    expect(s.lockedCompanyId, 'A');
+    expect(s.selectedItems.every((i) => i.companyId == 'A'), true);
+    expect(s.selectedCount, 3); // A1 + A2(qty 2)
+  });
+
   test('only selected items count toward the total', () {
     final s = _store();
-    expect(s.selectedCount, 5);
     s.toggleItem(1); // A2 (qty 2) belgisi olinadi
-    expect(s.selectedCount, 3);
-    expect(s.selectedTotal, 3000);
+    expect(s.selectedCount, 1);
+    expect(s.selectedTotal, 1000);
     expect(s.total, 5000); // savatdagi umumiy summa o'zgarmaydi
-    expect(s.selectedItems.map((i) => i.productId), ['1', '3', '4']);
   });
 
-  test('company checkbox selects/clears the whole firm', () {
+  test('items of other firms are locked until the selected firm is cleared', () {
     final s = _store();
-    s.setCompanySelected('A', false);
-    expect(s.selectedItems.every((i) => i.companyId != 'A'), true);
-    s.setCompanySelected('A', true);
-    expect(s.selectedItems.where((i) => i.companyId == 'A').length, 2);
+    final b = s.items.firstWhere((i) => i.companyId == 'B');
+    expect(s.canSelect(b), false);
+    s.toggleItem(s.items.indexOf(b)); // bloklangan
+    expect(b.selected, false);
+    s.setCompanySelected('B', true);
+    expect(b.selected, false);
+    s.setCompanySelected('A', false); // birinchi firmadan belgi olinadi
+    expect(s.lockedCompanyId, isNull);
+    s.setCompanySelected('B', true);
+    expect(s.lockedCompanyId, 'B');
+    expect(s.canSelect(s.items.firstWhere((i) => i.companyId == 'A')), false);
   });
 
-  test('installment keeps only the first selected firm; others are locked', () {
+  test('switching to installment keeps the single selected firm', () {
     final s = _store();
     s.setMode('installment');
     expect(s.lockedCompanyId, 'A');
     expect(s.selectedItems.every((i) => i.companyId == 'A'), true);
-    final b = s.items.firstWhere((i) => i.companyId == 'B');
-    expect(s.canSelect(b), false);
-    s.toggleItem(s.items.indexOf(b)); // bloklangan: e'tiborga olinmaydi
-    expect(b.selected, false);
-    s.setCompanySelected('B', true);
-    expect(b.selected, false);
-  });
-
-  test('after deselecting the locked firm another firm can be chosen; cash mode unlocks all', () {
-    final s = _store();
-    s.setMode('installment');
-    s.setCompanySelected('A', false);
-    expect(s.lockedCompanyId, isNull);
-    s.setCompanySelected('B', true);
-    expect(s.lockedCompanyId, 'B');
     s.setMode('cash');
-    s.setCompanySelected('A', true);
-    expect(s.selectedItems.map((i) => i.companyId).toSet(), {'A', 'B'});
+    expect(s.lockedCompanyId, 'A');
   });
 
-  test('removeItems drops only the ordered items; unselected stay in the cart', () {
+  test('removeItems drops only the ordered firm; other firms stay for the next order', () {
     final s = _store();
-    s.toggleItem(3); // C4 belgisi olinadi
     final ordered = s.selectedItems;
     s.removeItems(ordered);
-    expect(s.items.map((i) => i.productId), ['4']);
+    expect(s.items.map((i) => i.companyId).toSet(), {'B', 'C'});
+    // navbatdagi firma avtomatik belgilanadi (buyurtmalar bittadan, ketma-ket)
+    expect(s.selectedItems.map((i) => i.productId), ['3']);
   });
 }
