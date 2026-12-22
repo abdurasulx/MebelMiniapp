@@ -653,28 +653,6 @@ class _HeaderState extends State<_Header> {
     return onTap == null ? content : InkWell(onTap: onTap, child: content);
   }
 
-  String _deliveryText(LocaleStore loc) {
-    final d = company.delivery;
-    if (d == null) return loc.t('shop_delivery_negotiable');
-    final hasDays = d.minDays > 0 && d.maxDays > 0;
-    final days = d.minDays == d.maxDays
-        ? '${d.minDays}'
-        : '${d.minDays}–${d.maxDays}';
-    if (d.free) {
-      return hasDays
-          ? '${loc.t('shop_delivery_free')} · $days'
-          : loc.t('shop_delivery_free');
-    }
-    if (d.price <= 0) return loc.t('shop_delivery_negotiable');
-    final price = "${formatSom(d.price.toStringAsFixed(0))} so'm";
-    return hasDays ? '$price · $days' : price;
-  }
-
-  bool get _deliveryHasDetail {
-    final d = company.delivery;
-    return d != null && (d.free || d.price > 0);
-  }
-
   Widget _stat(String? value, String label) {
     return Expanded(
       child: Container(
@@ -872,15 +850,6 @@ class _HeaderState extends State<_Header> {
                   ),
                 if (company.mapLat != null && company.mapLng != null)
                   ShopMap(lat: company.mapLat!, lng: company.mapLng!),
-                _row(
-                  Icons.local_shipping_outlined,
-                  loc.t('shop_delivery_label'),
-                  _deliveryText(loc),
-                  _deliveryHasDetail
-                      ? () => _info(loc.t('shop_delivery_label'),
-                          '${_deliveryText(loc)}\n\n${loc.t('shop_delivery_note')}', loc)
-                      : null,
-                ),
                 if (company.socialLinks.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   _SocialLinksRow(links: company.socialLinks),

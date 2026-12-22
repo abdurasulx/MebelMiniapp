@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import { MapPin, Star, AtSign, Send, Link as LinkIcon, Globe, Truck } from "lucide-react";
+import { MapPin, Star, AtSign, Send, Link as LinkIcon, Globe } from "lucide-react";
 import { api } from "../api";
 import { coordsParams, requestCoords } from "../location";
 import { useAuth } from "../auth";
@@ -8,7 +8,7 @@ import { useLocale } from "../locale";
 import CompanyBadge from "../components/CompanyBadge";
 import VerifiedCheck from "../components/VerifiedCheck";
 import ShopMap from "../components/ShopMap";
-import { InfoDialog, CopyButton, InfoRow, deliveryInfo, ShopProductCard, ServiceAreas } from "../components/ShopParts";
+import { InfoDialog, CopyButton, InfoRow, ShopProductCard, ServiceAreas } from "../components/ShopParts";
 
 const SOCIAL_LINKS = [
   { key: "instagram_url", icon: AtSign, label: "Instagram" },
@@ -111,7 +111,6 @@ export default function Shop() {
       return sort === "price_asc" ? x - y : y - x;
     });
   }
-  const delivery = deliveryInfo(company?.delivery);
 
   if (error && !company)
     return (
@@ -207,19 +206,6 @@ export default function Shop() {
             {company.public_address?.coordinates && (
               <ShopMap lat={company.public_address.coordinates.lat} lng={company.public_address.coordinates.lng} label={`${company.name} joylashuvi`} />
             )}
-            {delivery.detail ? (
-              <InfoRow icon={Truck} label="Yetkazib berish" onClick={() => setDialog("delivery")}>
-                {delivery.text}
-              </InfoRow>
-            ) : (
-              <div className="flex items-center gap-2" style={{ minHeight: 48 }}>
-                <Truck size={20} />
-                <span>
-                  <span className="block text-xs" style={{ color: "#506359" }}>Yetkazib berish</span>
-                  <span className="block text-sm">{delivery.text}</span>
-                </span>
-              </div>
-            )}
           </div>
 
           {SOCIAL_LINKS.some(({ key }) => company[key]) && (
@@ -251,12 +237,6 @@ export default function Shop() {
       {dialog === "address" && company.public_address && (
         <InfoDialog title="Do‘kon manzili" onClose={() => setDialog(null)} actions={<CopyButton text={company.public_address.full} />}>
           {company.public_address.full}
-        </InfoDialog>
-      )}
-      {dialog === "delivery" && (
-        <InfoDialog title="Yetkazib berish" onClose={() => setDialog(null)}>
-          <p>{delivery.text}</p>
-          <p className="mt-2" style={{ color: "#506359" }}>Aniq narx va muddat buyurtma vaqtida manzilingizga qarab tasdiqlanadi.</p>
         </InfoDialog>
       )}
 

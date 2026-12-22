@@ -4,7 +4,7 @@ name: iOS build
 
 on:
   push:
-    branches: [feat/shop-areas-map-mobile]
+    branches: [fix/shop-map-500]
   workflow_dispatch:
 
 jobs:

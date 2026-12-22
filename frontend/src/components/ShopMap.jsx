@@ -13,13 +13,13 @@ const PIN = L.divIcon({
     '<circle cx="15" cy="15" r="6" fill="#D4F06B"/></svg>',
 });
 
-/// Do'kon joylashuvi: ko'rinadigan maydon kamida ~1 × 1 km (zoom 15, balandlik 300 px ≈ 1,1 km).
+/// Do'kon joylashuvi: ko'rinadigan maydon ~500 × 500 m (kvadrat 280 px, zoom 16 ≈ 1,8 m/px).
 /// Koordinata serverda ~110 m ga yaxlitlangan; firma ruxsat bergandagina keladi.
 export default function ShopMap({ lat, lng, label }) {
   const el = useRef(null);
   useEffect(() => {
-    const m = L.map(el.current, { scrollWheelZoom: false, attributionControl: true }).setView([lat, lng], 15);
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 17, minZoom: 14, attribution: "&copy; OpenStreetMap" }).addTo(m);
+    const m = L.map(el.current, { scrollWheelZoom: false, attributionControl: true }).setView([lat, lng], 16);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, minZoom: 15, attribution: "&copy; OpenStreetMap" }).addTo(m);
     L.marker([lat, lng], { icon: PIN, keyboard: false }).addTo(m);
     const t = setTimeout(() => m.invalidateSize(), 150);
     return () => {
@@ -29,7 +29,7 @@ export default function ShopMap({ lat, lng, label }) {
   }, [lat, lng]);
   return (
     <div className="mt-2">
-      <div ref={el} role="img" aria-label={label || "Do‘kon joylashuvi xaritada"} className="w-full overflow-hidden rounded-2xl" style={{ height: 300, border: "1px solid var(--border)" }} />
+      <div ref={el} role="img" aria-label={label || "Do‘kon joylashuvi xaritada"} className="overflow-hidden rounded-2xl" style={{ width: "min(100%, 280px)", height: 280, border: "1px solid var(--border)" }} />
       <a
         href={`https://www.google.com/maps?q=${lat},${lng}`}
         target="_blank"

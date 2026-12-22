@@ -60,25 +60,8 @@ struct CompanyShopView: View {
 
     /// Pastdan ochiladigan izoh oynalari (tasdiq belgisi, manzil, yetkazib berish).
     enum ShopDialog: Identifiable {
-        case verified, address, delivery
+        case verified, address
         var id: Int { hashValue }
-    }
-
-    private func deliveryText(_ company: Company) -> String {
-        guard let d = company.delivery else { return locale.t("shop_delivery_negotiable") }
-        let hasDays = d.minDays > 0 && d.maxDays > 0
-        let days = d.minDays == d.maxDays ? "\(d.minDays)" : "\(d.minDays)–\(d.maxDays)"
-        if d.free {
-            return hasDays ? "\(locale.t("shop_delivery_free")) · \(days)" : locale.t("shop_delivery_free")
-        }
-        if d.price <= 0 { return locale.t("shop_delivery_negotiable") }
-        let price = "\(Int(d.price.rounded())) so'm"
-        return hasDays ? "\(price) · \(days)" : price
-    }
-
-    private func deliveryHasDetail(_ company: Company) -> Bool {
-        guard let d = company.delivery else { return false }
-        return d.free || d.price > 0
     }
 
     private func infoRow(icon: String, label: String, value: String, action: (() -> Void)?) -> some View {
@@ -185,10 +168,6 @@ struct CompanyShopView: View {
                 if let c = company.publicAddress?.coordinates {
                     ShopMapView(lat: c.lat, lng: c.lng)
                 }
-                infoRow(
-                    icon: "shippingbox", label: locale.t("shop_delivery_label"), value: deliveryText(company),
-                    action: deliveryHasDetail(company) ? { dialog = .delivery } : nil
-                )
                 if !company.socialLinks.isEmpty {
                     SocialLinksRow(links: company.socialLinks)
                 }
@@ -216,7 +195,6 @@ struct CompanyShopView: View {
         switch d {
         case .verified: return locale.t("shop_verified_title")
         case .address: return locale.t("shop_address_label")
-        case .delivery: return locale.t("shop_delivery_label")
         }
     }
 
@@ -224,7 +202,6 @@ struct CompanyShopView: View {
         switch d {
         case .verified: return locale.t("shop_verified_text")
         case .address: return address ?? ""
-        case .delivery: return "\(deliveryText(company))\n\n\(locale.t("shop_delivery_note"))"
         }
     }
 

@@ -43,7 +43,7 @@ struct ServiceAreasGrid: View {
     }
 }
 
-/// Do'kon joylashuvi: ko'rinadigan maydon kamida ~1 × 1 km (span 1200 m, balandlik 300).
+/// Do'kon joylashuvi: ko'rinadigan maydon ~500 × 500 m (kvadrat 280).
 /// Koordinata serverda ~110 m ga yaxlitlangan va faqat firma ruxsat bergandagina keladi.
 struct ShopMapView: View {
     let lat: Double
@@ -53,11 +53,11 @@ struct ShopMapView: View {
     var body: some View {
         let center = CLLocationCoordinate2D(latitude: lat, longitude: lng)
         VStack(alignment: .leading, spacing: 4) {
-            Map(initialPosition: .region(MKCoordinateRegion(center: center, latitudinalMeters: 1200, longitudinalMeters: 1200)),
+            Map(initialPosition: .region(MKCoordinateRegion(center: center, latitudinalMeters: 500, longitudinalMeters: 500)),
                 interactionModes: [.pan, .zoom]) {
                 Marker("", coordinate: center).tint(Color.brand)
             }
-            .frame(height: 300)
+            .frame(width: 280, height: 280)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             if let url = URL(string: "https://www.google.com/maps?q=\(lat),\(lng)") {
                 Link(locale.t("shop_view_on_map"), destination: url)
