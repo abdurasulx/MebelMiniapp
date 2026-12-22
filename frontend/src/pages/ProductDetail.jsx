@@ -121,7 +121,7 @@ function DimensionBox({ dims, t }) {
   );
 }
 
-function GalleryCarousel({ items, index, onIndexChange, onOpen, alt, realLabel, openLabel }) {
+function GalleryCarousel({ items, index, onIndexChange, onOpen, alt, realLabel, openLabel, overlay }) {
   const trackRef = useRef(null);
   const programmatic = useRef(false);
 
@@ -153,6 +153,7 @@ function GalleryCarousel({ items, index, onIndexChange, onOpen, alt, realLabel, 
 
   return (
     <div className="relative" style={{ background: "var(--card)", borderRadius: 16, border: "1px solid var(--border)" }}>
+      {overlay && <div className="absolute bottom-3 left-3 z-10">{overlay}</div>}
       <div
         ref={trackRef}
         onScroll={onScroll}
@@ -403,6 +404,16 @@ export default function ProductDetail() {
       </div>
     );
 
+  // Rasm/3D ustida pastki chap burchakda PRO / AI belgisi (server hisoblaydi).
+  const dimensionOverlay = variant?.dimension_badge ? (
+    <DimensionBadge
+      badge={variant.dimension_badge}
+      accuracy={variant.accuracy_percent}
+      modelIsAi={variant.model_is_ai}
+      compact={false}
+    />
+  ) : null;
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 lg:px-8 lg:py-8">
       <h1 className="mb-2 text-2xl font-bold">{p.name_uz}</h1>
@@ -454,6 +465,9 @@ export default function ProductDetail() {
                 onReadyChange={setModelReady}
                 onArSupportedChange={setArSupported}
               />
+              {variant?.dimension_badge && (
+                <div className="absolute bottom-3 left-3 z-10">{dimensionOverlay}</div>
+              )}
             </div>
           )}
           {!(activeModel3d?.glb_url && viewMode === "3d") && (
@@ -466,6 +480,7 @@ export default function ProductDetail() {
                 alt={p.name_uz}
                 realLabel={t("product_real_photo")}
                 openLabel={t("gallery_open")}
+                overlay={variant?.dimension_badge ? dimensionOverlay : null}
               />
             ) : (
               <div
