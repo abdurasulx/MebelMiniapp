@@ -63,12 +63,15 @@ class _ServiceAreasGridState extends State<ServiceAreasGrid> {
       final slice = cells.sublist(i, (i + 3).clamp(0, cells.length));
       rows.add(Padding(
         padding: EdgeInsets.only(top: i == 0 ? 0 : 8),
-        child: Row(children: [
+        // Bir qatordagi kataklar bir xil balandlikda (ikki qatorli nom qo'shnisini cho'zadi).
+        child: IntrinsicHeight(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           for (var j = 0; j < 3; j++) ...[
             if (j > 0) const SizedBox(width: 8),
             Expanded(child: j < slice.length ? slice[j] : const SizedBox.shrink()),
           ],
         ]),
+        ),
       ));
     }
     return Padding(
