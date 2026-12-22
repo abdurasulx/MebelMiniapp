@@ -109,7 +109,7 @@ class ProductCard extends StatelessWidget {
                             ),
                           ),
                               DimensionBadge(
-                                badge: product.dimensionBadge,
+                                badge: product.shownDimensionBadge,
                                 accuracy: product.accuracyPercent,
                               ),
                             ],

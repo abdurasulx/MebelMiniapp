@@ -240,6 +240,9 @@ class Model3D {
   final String? bboxWidth;
   final String? bboxHeight;
   final String? bboxDepth;
+  // Fayl VIDA AI'da generatsiya qilingan (eski backend ham yuboradi) — yangi
+  // `dimension_badge` kelmaguncha AI belgisi shundan olinadi.
+  final bool isAiGenerated;
   Model3D({
     this.glbUrl,
     this.usdzUrl,
@@ -247,6 +250,7 @@ class Model3D {
     this.bboxWidth,
     this.bboxHeight,
     this.bboxDepth,
+    this.isAiGenerated = false,
   });
   factory Model3D.fromJson(Map<String, dynamic> j) => Model3D(
         glbUrl: j['glb_url'],
@@ -255,6 +259,7 @@ class Model3D {
         bboxWidth: j['bbox_width']?.toString(),
         bboxHeight: j['bbox_height']?.toString(),
         bboxDepth: j['bbox_depth']?.toString(),
+        isAiGenerated: j['is_ai_generated'] == true,
       );
 
   double? get bboxWidthValue =>
@@ -533,6 +538,10 @@ class Product {
   /// Karta uchun PRO/AI belgisi (server hisoblaydi): PRO faqat barcha variantlarga umumiy bo'lsa.
   final String? dimensionBadge;
   final double? accuracyPercent;
+
+  /// Server belgisi; kelmasa (eski backend) AI-model belgisi eski `is_ai_generated`dan.
+  String? get shownDimensionBadge =>
+      dimensionBadge ?? (model3d?.isAiGenerated == true ? 'ai_generated' : null);
 
   /// Kartochka/sahifada ko'rsatiladigan narx: backend `pricing` (eng arzon variant),
   /// bo'lmasa birinchi variantniki.

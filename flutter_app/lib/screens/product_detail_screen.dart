@@ -83,6 +83,11 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
     return _product?.model3d;
   }
 
+  /// Rasm ustidagi belgi: serverning `dimension_badge`i; u kelmasa (eski backend) AI model belgisi.
+  String? get _dimBadge =>
+      _selectedVariant?.dimensionBadge ??
+      (_activeModel3d?.isAiGenerated == true ? 'ai_generated' : null);
+
   Future<void> _load() async {
     try {
       final p = await ApiClient.instance.get(
@@ -408,22 +413,13 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
   /// Haqiqiy o'lcham bo'lmasa bo'lim umuman ko'rsatilmaydi.
   Widget _specsSection(Product p, LocaleStore loc) {
     final size = DimensionBox.resolve(_activeModel3d, _selectedVariant);
-    final v = _selectedVariant;
-    // Belgi o'lcham chizmasi yo'q bo'lsa ham ko'rinadi (yoki "tasdiqlanmagan").
-    final badgeRow = Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.sm),
-      child: v?.dimensionBadge != null
-          ? Align(
-              alignment: Alignment.centerLeft,
-              child: DimensionBadge(
-                badge: v!.dimensionBadge,
-                accuracy: v.accuracyPercent,
-                modelIsAi: v.modelIsAi,
-                compact: false,
-              ),
-            )
-          : Text(loc.t('dim_unverified'), style: AppText.caption),
-    );
+    // Belgi rasm ustida turadi; bu yerda faqat belgi bo'lmaganda "tasdiqlanmagan" yoziladi.
+    final badgeRow = _dimBadge != null
+        ? const SizedBox.shrink()
+        : Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.sm),
+            child: Text(loc.t('dim_unverified'), style: AppText.caption),
+          );
     if (size == null) {
       return Padding(
         padding: const EdgeInsets.only(top: AppSpacing.lg),
@@ -598,10 +594,21 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
             ],
           ),
         ),
-        if (urls.length > 1) ...[
+        if (_dimBadge != null)
           Positioned(
             bottom: AppSpacing.md,
             left: AppSpacing.md,
+            child: DimensionBadge(
+              badge: _dimBadge,
+              accuracy: _selectedVariant?.accuracyPercent,
+              modelIsAi: _selectedVariant?.modelIsAi ?? false,
+              compact: false,
+            ),
+          ),
+        if (urls.length > 1) ...[
+          Positioned(
+            bottom: AppSpacing.md,
+            right: AppSpacing.md,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(

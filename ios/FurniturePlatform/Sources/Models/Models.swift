@@ -162,6 +162,9 @@ struct Model3D: Codable {
     let bboxWidth: String?
     let bboxHeight: String?
     let bboxDepth: String?
+    /// Fayl VIDA AI'da generatsiya qilingan (eski backend ham yuboradi) — yangi `dimension_badge`
+    /// kelmaguncha AI belgisi shundan olinadi.
+    let isAiGenerated: Bool?
 
     var bboxWidthValue: Double? { bboxWidth.flatMap(Double.init) }
     var bboxHeightValue: Double? { bboxHeight.flatMap(Double.init) }
@@ -302,6 +305,11 @@ struct Product: Codable, Identifiable {
 
     var liked: Bool { isLiked ?? false }
     var isVerified: Bool { companyIsVerified ?? false }
+
+    /// Server belgisi; kelmasa (eski backend) AI-model belgisi eski `is_ai_generated`dan.
+    var shownDimensionBadge: String? {
+        dimensionBadge ?? (model3d?.isAiGenerated == true ? "ai_generated" : nil)
+    }
 
     /// Kartochka/sahifada ko'rsatiladigan narx: backend `pricing` (eng arzon variant),
     /// bo'lmasa birinchi variantdan.

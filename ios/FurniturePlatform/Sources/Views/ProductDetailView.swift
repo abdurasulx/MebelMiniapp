@@ -81,6 +81,19 @@ private var arScaleFactors: SIMD3<Float> {
                         }
                         .padding(12)
                     }
+                    // PRO / AI belgisi rasm ustida, pastki chap burchakda (server hisoblaydi).
+                    .overlay(alignment: .bottomLeading) {
+                        if let badge = selectedVariant?.dimensionBadge
+                            ?? (activeModel3d?.isAiGenerated == true ? "ai_generated" : nil) {
+                            DimensionBadgeView(
+                                badge: badge,
+                                accuracy: selectedVariant?.accuracyPercent,
+                                modelIsAi: selectedVariant?.modelIsAi ?? false,
+                                compact: false
+                            )
+                            .padding(12)
+                        }
+                    }
                     .padding(.horizontal)
 
                     arGalleryAction
@@ -142,15 +155,9 @@ private var arScaleFactors: SIMD3<Float> {
                                     Text(locale.t("dim_title")).font(.subheadline).fontWeight(.bold)
                                     DimensionBoxView(widthM: dims.w, heightM: dims.h, depthM: dims.d)
                                 }
-                                // Belgi o'lcham chizmasi bo'lmasa ham ko'rinadi (yoki "tasdiqlanmagan").
-                                if let badge = selectedVariant?.dimensionBadge {
-                                    DimensionBadgeView(
-                                        badge: badge,
-                                        accuracy: selectedVariant?.accuracyPercent,
-                                        modelIsAi: selectedVariant?.modelIsAi ?? false,
-                                        compact: false
-                                    )
-                                } else {
+                                // Belgi rasm ustida; belgi bo'lmasa "tasdiqlanmagan" yoziladi.
+                                if (selectedVariant?.dimensionBadge
+                                    ?? (activeModel3d?.isAiGenerated == true ? "ai_generated" : nil)) == nil {
                                     Text(locale.t("dim_unverified")).font(.caption).foregroundStyle(Color.textSecondary)
                                 }
                             }

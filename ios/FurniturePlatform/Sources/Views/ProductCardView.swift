@@ -27,7 +27,7 @@ struct ProductCardView: View {
                 .background(Color.appBackgroundAlt)
                 .clipped()
                 .overlay(alignment: .topLeading) {
-                    DimensionBadgeView(badge: product.dimensionBadge, accuracy: product.accuracyPercent)
+                    DimensionBadgeView(badge: product.shownDimensionBadge, accuracy: product.accuracyPercent)
                         .padding(8)
                 }
 
