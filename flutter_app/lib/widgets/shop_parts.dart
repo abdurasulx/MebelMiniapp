@@ -88,7 +88,7 @@ class _ServiceAreasGridState extends State<ServiceAreasGrid> {
   }
 }
 
-/// Do'kon joylashuvi: ko'rinadigan maydon ~500 × 500 m (kvadrat 280, zoom 16 ≈ 1,8 m/px).
+/// Do'kon joylashuvi: kenglik ekranga moslashadi, balandlik ≤ 500 m (250, zoom 16 ≈ 1,8 m/px; minZoom 16).
 /// Koordinata serverda ~110 m ga yaxlitlangan va faqat firma ruxsat bergandagina keladi.
 class ShopMap extends StatelessWidget {
   final double lat;
@@ -104,13 +104,13 @@ class ShopMap extends StatelessWidget {
         ClipRRect(
           borderRadius: BorderRadius.circular(16),
           child: SizedBox(
-            height: 280,
-            width: 280,
+            height: 250,
+            width: double.infinity,
             child: FlutterMap(
               options: MapOptions(
                 initialCenter: point,
                 initialZoom: 16,
-                minZoom: 15,
+                minZoom: 16,
                 maxZoom: 18,
                 interactionOptions: const InteractionOptions(
                   flags: InteractiveFlag.drag | InteractiveFlag.pinchZoom | InteractiveFlag.doubleTapZoom,

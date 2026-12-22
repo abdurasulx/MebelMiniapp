@@ -3,6 +3,11 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { ExternalLink } from "lucide-react";
 
+// zoom 16 ≈ 1,8 m/px (Andijon kengligida): 250 px balandlik ≈ 450 m. minZoom = ZOOM, ya'ni uzoqlashtirib
+// 500 m dan ortiq ko'rsatib bo'lmaydi; kenglik ekranga qarab moslashadi.
+const ZOOM = 16;
+const HEIGHT = 250;
+
 const PIN = L.divIcon({
   className: "",
   iconSize: [30, 40],
@@ -13,23 +18,27 @@ const PIN = L.divIcon({
     '<circle cx="15" cy="15" r="6" fill="#D4F06B"/></svg>',
 });
 
-/// Do'kon joylashuvi: ko'rinadigan maydon ~500 × 500 m (kvadrat 280 px, zoom 16 ≈ 1,8 m/px).
+/// Do'kon joylashuvi: kenglik 100% (telefon/kompyuterga moslashadi), balandlik ≤ 500 m (250 px, zoom 16).
 /// Koordinata serverda ~110 m ga yaxlitlangan; firma ruxsat bergandagina keladi.
 export default function ShopMap({ lat, lng, label }) {
   const el = useRef(null);
   useEffect(() => {
-    const m = L.map(el.current, { scrollWheelZoom: false, attributionControl: true }).setView([lat, lng], 16);
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, minZoom: 15, attribution: "&copy; OpenStreetMap" }).addTo(m);
+    const m = L.map(el.current, { scrollWheelZoom: false, attributionControl: true }).setView([lat, lng], ZOOM);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, minZoom: ZOOM, attribution: "&copy; OpenStreetMap" }).addTo(m);
     L.marker([lat, lng], { icon: PIN, keyboard: false }).addTo(m);
     const t = setTimeout(() => m.invalidateSize(), 150);
+    // Oyna/qurilma o'lchami o'zgarganda xarita qayta o'lchanadi (responsiv).
+    const ro = new ResizeObserver(() => m.invalidateSize());
+    ro.observe(el.current);
     return () => {
+      ro.disconnect();
       clearTimeout(t);
       m.remove();
     };
   }, [lat, lng]);
   return (
     <div className="mt-2">
-      <div ref={el} role="img" aria-label={label || "Do‘kon joylashuvi xaritada"} className="overflow-hidden rounded-2xl" style={{ width: "min(100%, 280px)", height: 280, border: "1px solid var(--border)" }} />
+      <div ref={el} role="img" aria-label={label || "Do‘kon joylashuvi xaritada"} className="w-full overflow-hidden rounded-2xl" style={{ height: HEIGHT, border: "1px solid var(--border)" }} />
       <a
         href={`https://www.google.com/maps?q=${lat},${lng}`}
         target="_blank"

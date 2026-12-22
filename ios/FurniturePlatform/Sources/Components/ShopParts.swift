@@ -43,21 +43,32 @@ struct ServiceAreasGrid: View {
     }
 }
 
-/// Do'kon joylashuvi: ko'rinadigan maydon ~500 × 500 m (kvadrat 280).
-/// Koordinata serverda ~110 m ga yaxlitlangan va faqat firma ruxsat bergandagina keladi.
+/// Do'kon joylashuvi: kenglik ekranga moslashadi, balandlik ≤ 500 m (250 pt ≈ 450 m).
+/// Koordinata serverda ~110 m ga yaxlitlangan.
 struct ShopMapView: View {
     let lat: Double
     let lng: Double
     @EnvironmentObject private var locale: LocaleStore
+    private let height: CGFloat = 250
+    private let heightMeters: Double = 450
 
     var body: some View {
         let center = CLLocationCoordinate2D(latitude: lat, longitude: lng)
         VStack(alignment: .leading, spacing: 4) {
-            Map(initialPosition: .region(MKCoordinateRegion(center: center, latitudinalMeters: 500, longitudinalMeters: 500)),
-                interactionModes: [.pan, .zoom]) {
-                Marker("", coordinate: center).tint(Color.brand)
+            GeometryReader { geo in
+                // metr/pt bir xil: kenglik ekranga qarab kengayadi, balandlik 450 m da qoladi
+                let mPerPt = heightMeters / Double(height)
+                let region = MKCoordinateRegion(
+                    center: center,
+                    latitudinalMeters: heightMeters,
+                    longitudinalMeters: mPerPt * Double(max(geo.size.width, 1))
+                )
+                Map(initialPosition: .region(region), bounds: MapCameraBounds(minimumDistance: 300, maximumDistance: 700),
+                    interactionModes: [.pan, .zoom]) {
+                    Marker("", coordinate: center).tint(Color.brand)
+                }
             }
-            .frame(width: 280, height: 280)
+            .frame(height: height)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             if let url = URL(string: "https://www.google.com/maps?q=\(lat),\(lng)") {
                 Link(locale.t("shop_view_on_map"), destination: url)

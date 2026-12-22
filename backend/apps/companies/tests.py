@@ -303,8 +303,8 @@ class PublicShopFieldsTests(APITestCase):
         self.assertEqual(d["product_count"], 0)
         self.assertEqual(d["joined_year"], self.company.created_at.year)
         self.assertIn("Andijon", d["public_address"]["full"])
-        self.assertIsNone(d["public_address"]["coordinates"])
-        self.assertNotIn("latitude", d)  # ommaviy javobda koordinata yo'q
+        self.assertEqual(d["public_address"]["coordinates"], {"lat": 40.1, "lng": 72.3})  # yaxlitlangan
+        self.assertNotIn("latitude", d)  # aniq koordinata ommaviy javobda yo'q
 
     def test_long_address_is_shortened(self):
         self.company.address = "A" * 200
@@ -327,18 +327,17 @@ class PublicMapAndAreasTests(APITestCase):
     def get(self):
         return self.client.get(f"/api/v1/companies/{self.company.slug}/").data
 
-    def test_map_hidden_by_default(self):
+    def test_map_shown_by_default_and_rounded(self):
         d = self.get()
-        self.assertIsNone(d["public_address"]["coordinates"])
-        self.assertFalse(d["map_public"])
+        self.assertTrue(d["map_public"])
+        self.assertEqual(d["public_address"]["coordinates"], {"lat": 40.123, "lng": 72.654})  # yaxlitlangan, aniq nuqta emas
 
-    def test_map_rounded_when_owner_allows(self):
+    def test_owner_can_hide_map(self):
         self.client.force_authenticate(self.owner)
-        r = self.client.patch(f"/api/v1/companies/{self.company.slug}/", {"map_public": True}, format="json")
+        r = self.client.patch(f"/api/v1/companies/{self.company.slug}/", {"map_public": False}, format="json")
         self.assertEqual(r.status_code, 200, r.data)
         self.client.force_authenticate(None)
-        c = self.get()["public_address"]["coordinates"]
-        self.assertEqual(c, {"lat": 40.123, "lng": 72.654})  # yaxlitlangan, aniq nuqta emas
+        self.assertIsNone(self.get()["public_address"]["coordinates"])
 
     def test_service_areas_public_names(self):
         areas = self.get()["service_areas"]

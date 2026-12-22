@@ -107,9 +107,9 @@ class Company(BaseModel, StoredFileMixin):
     # Platforma ishonchlilik bali (0-100): buyurtmaga o'z vaqtida javob berish va h.k.
     # Mijoz sharhlaridagi yulduzlardan alohida (qarang apps/companies/scoring.py).
     platform_score = models.PositiveSmallIntegerField(default=100)
-    # Do'kon sahifasida xaritani ko'rsatish: FAQAT firma o'zi ruxsat bersa (standart: yopiq).
+    # Do'kon sahifasida xarita standart ko'rinadi; firma sozlamalarda o'chira oladi.
     # Ochiq javobda koordinata ~100 m aniqlikda yaxlitlanadi.
-    map_public = models.BooleanField(default=False)
+    map_public = models.BooleanField(default=True)
 
     def served_viloyatlar(self):
         """`viloyat` rejimida firma xizmat qiladigan viloyatlar to'plami (bo'sh = cheklanmagan)."""
