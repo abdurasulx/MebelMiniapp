@@ -44,7 +44,7 @@ class OrderViewSet(
 
     def get_queryset(self):
         qs = Order.objects.filter(is_deleted=False).select_related(
-            "company", "customer"
+            "company", "customer", "installment"
         ).prefetch_related("items")
         user = self.request.user
         if user.role == "platform_admin":
@@ -148,6 +148,24 @@ class OrderViewSet(
             and (is_company_side or user.role == "platform_admin")
         ):
             raise ValidationError("Mijoz bu buyurtmani hali tasdiqlamagan")
+        if order.sale_type == Order.SaleType.VIDA_RESALE:
+            from apps.installments import services as installment_services
+
+            company_side = is_company_side or user.role == "platform_admin"
+            if new_status == Order.Status.ACCEPTED and company_side:
+                # Qabul qilish = VIDA'ga ulgurji sotishga rozilik: shartnoma yaratiladi,
+                # mijoz imzolaydi. Mijoz hali provayderda tasdiqlanmagan bo'lsa qabul qilib bo'lmaydi.
+                contract = installment_services.refresh_identity(order.installment)
+                if contract.status != contract.Status.IDENTITY_OK:
+                    raise ValidationError(
+                        f"Mijoz hali {contract.get_provider_display()}da tasdiqlanmagan. "
+                        "Tasdiqlangach qabul qilishingiz mumkin"
+                    )
+                installment_services.create_provider_contract(contract)
+            if new_status == Order.Status.IN_PRODUCTION and not installment_services.sale_released(order):
+                raise ValidationError("Nasiya shartnomasi hali tasdiqlanmagan: ishlab chiqarish boshlanmaydi")
+            if new_status == Order.Status.CANCELLED:
+                installment_services.cancel_for_order(order)
         update_fields = ["status", "updated_at"]
         # Mijozning o'zi bekor qilishi firma javobi hisoblanmaydi.
         if (is_company_side or user.role == "platform_admin") and stamp_company_response(order, order.status):
@@ -173,6 +191,9 @@ class OrderViewSet(
             from apps.deliveries.services import cancel_active_deliveries
 
             cancel_active_deliveries(order, user)
+            from apps.installments.services import on_order_completed
+
+            on_order_completed(order)
         notify_order_status(order)
         return Response(OrderSerializer(order, context={"request": request}).data)
 

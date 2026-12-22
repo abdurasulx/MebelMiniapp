@@ -98,6 +98,17 @@ class Order(BaseModel):
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
     )
     customer_confirmed = models.BooleanField(default=True)
+
+    class SaleType(models.TextChoices):
+        DIRECT = "direct", "Firma sotadi"
+        VIDA_RESALE = "vida_resale", "VIDA nasiyaga sotadi"
+
+    # Nasiya: VIDA firmadan sotib olib, ustama bilan mijozga sotadi. `total_price`
+    # har doim FIRMA narxi (firmaga to'lanadigan), `customer_total` — mijozga
+    # ko'rsatilgan narx (firma narxi + VIDA ustamasi, provayder ustamasisiz).
+    sale_type = models.CharField(max_length=12, choices=SaleType.choices, default=SaleType.DIRECT)
+    vida_markup_percent = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    customer_total = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
     location_flag_reason = models.CharField(max_length=255, blank=True)
 
     class Meta:
@@ -131,6 +142,9 @@ class OrderItem(BaseModel):
     # `unit_m3_price`/`subtotal` bo'sh/0 qoladi, admin keyin `cost_amount`ni
     # qo'lda kiritadi (docs "Buyurtma va ishlab chiqarish tizimi" §4).
     is_custom_size = models.BooleanField(default=False)
+    # Xarid paytidagi PRO / AI Generated belgisi (o'lchamlar yuqorida muhrlangan): keyin sotuvchi
+    # tasdiqni bekor qilsa yoki o'lchamni o'zgartirsa ham bu buyurtmada o'zgarmaydi.
+    dimension_badge = models.CharField(max_length=14, blank=True)
     unit_m3_price = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     # Narx snapshot'i: `unit_m3_price` — buyurtma paytidagi YAKUNIY (chegirmali)
     # narx; quyidagilar asl narx va shu bandga berilgan jami chegirma summasi.

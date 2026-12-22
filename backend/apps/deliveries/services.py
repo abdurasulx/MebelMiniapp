@@ -148,6 +148,9 @@ def courier_action(delivery, action, actor, reason=""):
         order.save(update_fields=["status", "updated_at"])
         delivery.delivered_at = timezone.now()
         notify_order_status(order)
+        from apps.installments.services import on_order_completed
+
+        on_order_completed(order)
 
     delivery.status = new_status
     fields = ["status", "failure_reason", "delivered_at", "picked_up_at", "courier", "updated_at"]

@@ -412,3 +412,32 @@ class OrderServiceAreaTests(APITestCase):
         self.assertEqual(self._post(latitude=41.3111, longitude=69.2797).status_code, 400)
         # Chet eldagi nuqta viloyat rejimida rad etiladi (katalog qoidasi bilan bir xil)
         self.assertEqual(self._post(latitude=51.5, longitude=-0.12).status_code, 400)
+
+
+class OrderItemDimensionBadgeSnapshotTests(APITestCase):
+    """Buyurtmada xarid paytidagi PRO/AI belgisi muhrlanadi."""
+
+    def test_badge_is_frozen_at_order_time(self):
+        from apps.products.dimension_badge import confirm
+
+        User = get_user_model()
+        client = APIClient()
+        owner = User.objects.create_user(email="own@t.uz", password="x", role=User.Role.COMPANY_OWNER)
+        buyer = User.objects.create_user(email="buy@t.uz", password="x", role=User.Role.CUSTOMER, phone_verified=True)
+        company = Company.objects.create(name="F", owner=owner)
+        cat = Category.objects.create(name_uz="C")
+        p = Product.objects.create(company=company, category=cat, name_uz="P", is_published=True)
+        v = Variant.objects.create(product=p, name="V", base_price=1000, width=1, height=1, depth=1)
+        confirm(v, owner)
+        client.force_authenticate(buyer)
+        r = client.post("/api/v1/orders/", {
+            "items": [{"variant": str(v.id), "width": 1, "height": 1, "depth": 1, "quantity": 1}],
+            "latitude": None, "longitude": None,
+        }, format="json")
+        self.assertIn(r.status_code, (200, 201), r.data)
+        item = OrderItem.objects.get(order_id=r.data["id"])
+        self.assertEqual(item.dimension_badge, "pro")
+        v.width = 2
+        v.save()  # tasdiq eskirdi
+        item.refresh_from_db()
+        self.assertEqual(item.dimension_badge, "pro")  # buyurtmada o'zgarmaydi
