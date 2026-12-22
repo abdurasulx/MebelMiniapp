@@ -45,6 +45,7 @@ from apps.inventory.views import (
 from apps.cart.views import CartItemViewSet
 from apps.deliveries.views import DeliveryViewSet
 from apps.verification import views as verification_views
+from apps.market_billing import views as billing_views
 from apps.installments.views import (
     EligibilityView,
     RatesView,
@@ -317,6 +318,10 @@ urlpatterns = [
     path("orders/<uuid:order_id>/installment/", OrderInstallmentView.as_view(), name="order-installment"),
     path("orders/<uuid:order_id>/installment/refresh/", OrderInstallmentRefreshView.as_view(), name="order-installment-refresh"),
     path("orders/<uuid:order_id>/installment/resign/", OrderInstallmentResignView.as_view(), name="order-installment-resign"),
+    path("market/billing/current/", billing_views.CurrentBillingView.as_view(), name="market-billing-current"),
+    path("market/billing/invoices/", billing_views.InvoiceListView.as_view(), name="market-billing-invoices"),
+    path("market/billing/invoices/<uuid:pk>/", billing_views.InvoiceDetailView.as_view(), name="market-billing-invoice"),
+    path("admin/market/tariff-versions/", billing_views.TariffVersionsView.as_view(), name="market-tariff-versions"),
     path("seller/catalog/", SellerCatalogView.as_view(), name="seller-catalog"),
     path("seller/orders/", SellerOrdersView.as_view(), name="seller-orders"),
     path("custom-orders/create/", CustomOrderCreateView.as_view(), name="custom-order-create"),

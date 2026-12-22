@@ -82,6 +82,8 @@ class Order(BaseModel):
     # (NEW dan chiqqan: qabul yoki rad). Mijozning o'zi bekor qilsa to'ldirilmaydi
     # va firma jazolanmaydi. Qarang apps/companies/scoring.py.
     responded_at = models.DateTimeField(null=True, blank=True)
+    # Buyurtma YAKUNLANGAN vaqt — Market oylik tarifi shu sanaga qarab oyga bog'lanadi.
+    completed_at = models.DateTimeField(null=True, blank=True)
     # Mijoz buyurtmani o'zi olib ketadi (yetkazish yo'q) — firma xizmat
     # radiusi/viloyat cheklovi bunday buyurtmaga qo'llanmaydi.
     is_pickup = models.BooleanField(default=False)
@@ -113,6 +115,17 @@ class Order(BaseModel):
 
     class Meta:
         ordering = ("-created_at",)
+
+    def save(self, *args, **kwargs):
+        # Yakunlangan vaqtni BIR marta muhrlaymiz (barcha yakunlash yo'llari uchun).
+        if self.status == self.Status.COMPLETED and self.completed_at is None:
+            from django.utils import timezone
+
+            self.completed_at = timezone.now()
+            uf = kwargs.get("update_fields")
+            if uf is not None:
+                kwargs["update_fields"] = {*uf, "completed_at"}
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"Order {str(self.id)[:8]} — {self.company.name}"

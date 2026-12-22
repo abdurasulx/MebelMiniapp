@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "apps.orders",
     "apps.deliveries",
     "apps.verification",
+    "apps.market_billing",
     "apps.installments",
     "apps.assets",
     "apps.ai3d",

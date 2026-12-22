@@ -1,0 +1,192 @@
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+from io import StringIO
+
+from django.core.management import call_command
+from django.utils import timezone
+from rest_framework.test import APITestCase
+
+from apps.companies.models import Company
+from apps.orders.models import Order, OrderItem
+from apps.products.models import Category, Product, Variant
+from apps.users.models import User
+
+from . import services
+from .models import MarketInvoice, TariffVersion
+
+PERIOD = date(2026, 3, 1)
+
+
+def at(day, hour=12, minute=0, second=0, month=3):
+    return timezone.make_aware(datetime(2026, month, day, hour, minute, second))
+
+
+class BillingBase(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(email="b@t.uz", password="x", role=User.Role.COMPANY_OWNER)
+        self.buyer = User.objects.create_user(email="c@t.uz", password="x", role=User.Role.CUSTOMER)
+        self.company = Company.objects.create(name="F", owner=self.owner)
+        cat = Category.objects.create(name_uz="C")
+        self.product = Product.objects.create(company=self.company, category=cat, name_uz="P", is_published=True)
+        Product.objects.filter(pk=self.product.pk).update(created_at=at(1, month=1))  # sinov tugagan
+        self.variant = Variant.objects.create(product=self.product, name="V", base_price=1, width=1, height=1, depth=1)
+        self.seq = 0
+
+    def sale(self, amount, when, **kw):
+        order = Order.objects.create(company=self.company, customer=self.buyer, status=Order.Status.COMPLETED, **kw)
+        Order.objects.filter(pk=order.pk).update(completed_at=when)
+        OrderItem.objects.create(order=order, product=self.product, variant=self.variant, product_name="P",
+                                 width=1, height=1, depth=1, quantity=1, subtotal=Decimal(amount))
+        order.refresh_from_db()
+        return order
+
+    def total_for(self, amount, period=PERIOD):
+        MarketInvoice.objects.all().delete()
+        Order.objects.all().delete()
+        if amount:
+            self.sale(amount, at(10))
+        return services.compute(self.company, period)
+
+
+class TierBoundaryTests(BillingBase):
+    def test_boundaries(self):
+        cases = [(0, 50_000), (1_000_000, 50_000), (1_000_001, 80_000), (2_000_000, 80_000), (2_000_001, 110_000),
+                 (3_000_000, 110_000), (3_000_001, 150_000), (5_000_000, 150_000), (5_000_001, 250_000),
+                 (10_000_000, 250_000), (10_000_001, 400_000), (20_000_000, 400_000), (20_000_001, 550_000),
+                 (30_000_000, 550_000), (30_000_001, 750_000), (50_000_000, 750_000), (50_000_001, 1_200_000),
+                 (100_000_000, 1_200_000), (100_000_001, 2_000_000), (200_000_000, 2_000_000),
+                 (200_000_001, 4_000_000), (500_000_000, 4_000_000), (500_000_001, 6_000_000), (1_000_000_000, 6_000_000)]
+        for amount, fee in cases:
+            r = self.total_for(amount)
+            self.assertEqual(r["total"], fee, f"{amount}")
+            self.assertEqual(r["min_part"], 50_000)
+
+    def test_over_one_billion_needs_tariff(self):
+        r = self.total_for(1_000_000_001)
+        self.assertEqual(r["status"], MarketInvoice.Status.NEEDS_TARIFF)
+        self.assertEqual(r["total"], 0)
+
+
+class RulesTests(BillingBase):
+    def test_full_month_without_sales_is_min_fee_when_listed(self):
+        self.assertEqual(self.total_for(0)["total"], 50_000)
+
+    def test_no_listing_no_sales_is_zero(self):
+        Product.objects.update(is_published=False)
+        r = self.total_for(0)
+        self.assertEqual(r["total"], 0)
+        self.assertEqual(r["status"], MarketInvoice.Status.ZERO)
+
+    def test_trial_month_is_free(self):
+        # e'lon 10-martda, sinov 30 kun: mart oxirigacha davom etadi
+        Product.objects.filter(pk=self.product.pk).update(created_at=at(10))
+        self.sale(10_000_000, at(15))
+        r = services.compute(self.company, PERIOD)
+        self.assertEqual(r["status"], MarketInvoice.Status.TRIAL)
+        self.assertEqual(r["total"], 0)
+        self.assertEqual(r["turnover"], 10_000_000)  # hisobotda ko'rinadi
+
+    def test_partial_month_proportional_min_and_full_extra(self):
+        # sinov 20-martda tugaydi: 20..31 = 12 kun, mart 31 kun; sotuv 1.6 mln (20-mart keyin)
+        Product.objects.filter(pk=self.product.pk).update(created_at=at(18, month=2))
+        v = TariffVersion.objects.first()
+        trial_end = at(18, month=2) + timedelta(days=v.trial_days)
+        day = timezone.localtime(trial_end).date()
+        self.sale(1_600_000, trial_end + timedelta(hours=1))
+        self.sale(5_000_000, trial_end - timedelta(days=3))  # sinov davri: o'tmaydi
+        r = services.compute(self.company, date(2026, 3, 1))
+        days = (date(2026, 3, 31) - day).days + 1
+        expected_min = int((Decimal(50_000) * days / 31).quantize(Decimal("1"), rounding="ROUND_HALF_UP"))
+        self.assertTrue(r["is_partial"])
+        self.assertEqual(r["turnover"], 1_600_000)
+        self.assertEqual(r["min_part"], expected_min)
+        self.assertEqual(r["extra_part"], 30_000)
+
+    def test_month_edges_tashkent_time(self):
+        self.sale(500_000, at(31, 23, 59, 59))
+        self.sale(700_000, at(1, 0, 0, 0, month=4))  # aprelga
+        r = services.compute(self.company, PERIOD)
+        self.assertEqual(r["turnover"], 500_000)
+        self.assertEqual(services.compute(self.company, date(2026, 4, 1))["turnover"], 700_000)
+
+    def test_installment_counts_agreed_price_once_not_markup(self):
+        o = self.sale(7_000_000, at(8), sale_type="vida_resale", customer_total=Decimal("8_400_000".replace("_", "")))
+        self.sale(3_000_000, at(9))
+        r = services.compute(self.company, PERIOD)
+        self.assertEqual(r["turnover"], 10_000_000)
+        self.assertEqual(r["total"], 250_000)
+        self.assertIsNotNone(o)
+
+    def test_unfinished_orders_do_not_count(self):
+        order = self.sale(9_000_000, at(7))
+        Order.objects.filter(pk=order.pk).update(status=Order.Status.DELIVERING)
+        self.assertEqual(services.compute(self.company, PERIOD)["turnover"], 0)
+
+
+class CloseAndReturnTests(BillingBase):
+    def test_close_is_idempotent(self):
+        self.sale(3_000_000, at(5))
+        inv, created = services.close_period(self.company, PERIOD)
+        self.assertTrue(created)
+        self.assertEqual(inv.total, 110_000)
+        inv2, created2 = services.close_period(self.company, PERIOD)
+        self.assertFalse(created2)
+        self.assertEqual(MarketInvoice.objects.filter(company=self.company, period=PERIOD).count(), 1)
+
+    def test_command_creates_invoice_for_month(self):
+        self.sale(2_500_000, at(5))
+        out = StringIO()
+        call_command("close_market_billing", month="2026-03", stdout=out)
+        call_command("close_market_billing", month="2026-03", stdout=out)
+        self.assertEqual(MarketInvoice.objects.filter(company=self.company, period=PERIOD).count(), 1)
+
+    def test_return_after_close_creates_credit_and_keeps_old_invoice(self):
+        order = self.sale(11_000_000, at(5))
+        inv, _ = services.close_period(self.company, PERIOD)
+        self.assertEqual(inv.total, 400_000)
+        services.add_return(self.company, order, 2_000_000, "qaytdi")
+        inv.refresh_from_db()
+        self.assertEqual(inv.total, 400_000)  # eski hisob o'zgarmaydi
+        self.assertEqual(services.balance(self.company), 150_000)  # 400k -> 250k
+
+    def test_return_cannot_exceed_sale_or_repeat(self):
+        order = self.sale(1_000_000, at(5))
+        with self.assertRaises(ValueError):
+            services.add_return(self.company, order, 1_000_001, "x")
+        services.add_return(self.company, order, 600_000, "x", external_id="r1")
+        with self.assertRaises(ValueError):
+            services.add_return(self.company, order, 100_000, "x", external_id="r1")
+        with self.assertRaises(ValueError):
+            services.add_return(self.company, order, 500_000, "x")  # jami qolgandan oshadi
+
+
+class ApiTests(BillingBase):
+    def test_owner_sees_own_estimate_and_others_denied(self):
+        self.sale(8_400_000, timezone.now())
+        self.client.force_authenticate(self.owner)
+        r = self.client.get("/api/v1/market/billing/current/")
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(r.data["turnover"], 8_400_000)
+        self.assertEqual(r.data["total"], 250_000)
+        self.assertEqual(r.data["next"]["difference"], 150_000)
+        self.client.force_authenticate(self.buyer)
+        self.assertEqual(self.client.get("/api/v1/market/billing/current/").status_code, 403)
+
+    def test_invoice_of_other_company_hidden(self):
+        inv, _ = services.close_period(self.company, PERIOD)
+        other_owner = User.objects.create_user(email="o@t.uz", password="x", role=User.Role.COMPANY_OWNER)
+        Company.objects.create(name="O", owner=other_owner)
+        self.client.force_authenticate(other_owner)
+        self.assertEqual(self.client.get(f"/api/v1/market/billing/invoices/{inv.id}/").status_code, 403)
+
+    def test_tariff_version_validation_admin_only(self):
+        admin = User.objects.create_user(email="a@t.uz", password="x", role=User.Role.PLATFORM_ADMIN)
+        self.client.force_authenticate(self.owner)
+        self.assertEqual(self.client.get("/api/v1/admin/market/tariff-versions/").status_code, 403)
+        self.client.force_authenticate(admin)
+        bad = {"effective_from": "2035-01-01", "tiers": [{"upper_limit": 100, "total_fee": 60000}, {"upper_limit": 50, "total_fee": 70000}]}
+        self.assertEqual(self.client.post("/api/v1/admin/market/tariff-versions/", bad, format="json").status_code, 400)
+        past = {"effective_from": "2020-01-01", "tiers": [{"upper_limit": 100, "total_fee": 60000}]}
+        self.assertEqual(self.client.post("/api/v1/admin/market/tariff-versions/", past, format="json").status_code, 400)
+        ok = {"effective_from": "2035-01-01", "tiers": [{"upper_limit": 100, "total_fee": 60000}, {"upper_limit": 200, "total_fee": 70000}]}
+        self.assertEqual(self.client.post("/api/v1/admin/market/tariff-versions/", ok, format="json").status_code, 201)
