@@ -13,7 +13,7 @@ export default function FirmaSettings() {
   const [form, setForm] = useState({
     name: "", phone: "", address: "", description: "", employment_contract_template: "",
     latitude: "", longitude: "", service_radius_km: "", viloyat: "", service_mode: "radius", service_viloyatlar: [],
-    instagram_url: "", telegram_url: "", facebook_url: "", website_url: "",
+    instagram_url: "", telegram_url: "", facebook_url: "", website_url: "", map_public: false,
   });
   const [logo, setLogo] = useState(null);
   const [regionModal, setRegionModal] = useState(null); // "home" | "served" | null
@@ -39,6 +39,7 @@ export default function FirmaSettings() {
             service_radius_km: c.service_radius_km ?? "",
             viloyat: c.viloyat || "",
             service_mode: c.service_mode || "radius",
+            map_public: !!c.map_public,
             service_viloyatlar: c.service_viloyatlar?.length ? c.service_viloyatlar : c.viloyat ? [c.viloyat] : [],
             instagram_url: c.instagram_url || "",
             telegram_url: c.telegram_url || "",
@@ -186,6 +187,19 @@ export default function FirmaSettings() {
             )}
           </fieldset>
         </div>
+
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox" className="mt-1" checked={!!form.map_public} disabled={!isOwner}
+            onChange={(e) => setForm({ ...form, map_public: e.target.checked })}
+          />
+          <span>
+            Do'kon joylashuvini sahifamda xaritada ko'rsatish
+            <span className="block text-xs" style={{ color: "var(--muted)" }}>
+              Yoqilsa xaridorlar do'konning taxminiy joyini (~100 m aniqlikda) ko'radi. Aniq manzil matni alohida ko'rsatiladi.
+            </span>
+          </span>
+        </label>
 
         <div>
           <label className="label">Tavsif</label>

@@ -76,6 +76,7 @@ class CompanySerializer(StorageStampMixin, serializers.ModelSerializer):
     joined_year = serializers.SerializerMethodField()
     is_new_seller = serializers.SerializerMethodField()
     public_address = serializers.SerializerMethodField()
+    service_areas = serializers.SerializerMethodField()
     owner_display_name = serializers.CharField(source="owner.display_name", read_only=True)
     owner_email_display = serializers.EmailField(source="owner.email", read_only=True)
     # Faqat platforma admini yangi kompaniya yaratishda, uning egasini ham
@@ -117,13 +118,27 @@ class CompanySerializer(StorageStampMixin, serializers.ModelSerializer):
 
     def get_public_address(self, obj):
         raw = " ".join((obj.address or "").split())
-        if not raw:
+        coords = None
+        if obj.map_public and obj.latitude is not None and obj.longitude is not None:
+            # ~110 m aniqlik: do'kon joyi ko'rinadi, aniq nuqta emas
+            coords = {"lat": round(float(obj.latitude), 3), "lng": round(float(obj.longitude), 3)}
+        if not raw and not coords:
             return None
         region = obj.get_viloyat_display() if obj.viloyat else ""
         full = raw if (not region or region.lower() in raw.lower()) else f"{raw}, {region}"
         short = raw if len(raw) <= 90 else raw[:89].rstrip(", ") + "\u2026"
-        # Koordinatalar ommaviy javobga chiqmaydi (firma ochiq ko'rsatishga ruxsat bergan maydon yo'q).
-        return {"short": short, "full": full, "coordinates": None}
+        return {"short": short, "full": full, "coordinates": coords}
+
+    def get_service_areas(self, obj):
+        """Xizmat hududi (ommaviy): viloyat rejimida barcha xizmat viloyatlari, radius rejimida firma viloyati."""
+        from .models import Viloyat
+
+        labels = dict(Viloyat.choices)
+        if obj.service_mode == obj.ServiceMode.VILOYAT:
+            keys = sorted(obj.served_viloyatlar(), key=lambda k: labels.get(k, k))
+        else:
+            keys = [obj.viloyat] if obj.viloyat else []
+        return [labels.get(k, k) for k in keys]
 
     def get_can_review(self, obj):
         # Do'kon sahifasida "Baho qoldirish" formasi FAQAT shu kompaniyadan
@@ -183,6 +198,8 @@ class CompanySerializer(StorageStampMixin, serializers.ModelSerializer):
             "joined_year",
             "is_new_seller",
             "public_address",
+            "service_areas",
+            "map_public",
             "employment_contract_template",
             "created_at",
         )

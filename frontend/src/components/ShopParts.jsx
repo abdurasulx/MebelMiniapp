@@ -112,3 +112,42 @@ export function ShopProductCard({ p }) {
   );
 }
 
+
+/// Xizmat hududi: bir tekis 3 ustunli katak. 3 tagacha — hammasi; ko'p bo'lsa dastlabki 2 ta + "+N" (bir qatorda 3 katak);
+/// "+N" bosilsa hammasi 3 ustunli setkada (masalan 12 ta — 3 × 4) ochiladi.
+export function ServiceAreas({ areas }) {
+  const [open, setOpen] = useState(false);
+  if (!areas?.length) return null;
+  const collapsible = areas.length > 3;
+  const shown = !collapsible || open ? areas : areas.slice(0, 2);
+  const hidden = areas.length - 2;
+  return (
+    <div className="mt-3">
+      <div className="mb-1 text-xs font-medium" style={{ color: "#506359" }}>Xizmat hududi</div>
+      <div className="grid grid-cols-3 gap-2" role="list">
+        {shown.map((a) => (
+          <div key={a} role="listitem" className="flex min-h-[44px] items-center justify-center rounded-2xl px-2 py-2 text-center text-sm font-semibold" style={{ background: "#EEF3F0", color: "#0D4B33", overflowWrap: "anywhere" }}>
+            {a}
+          </div>
+        ))}
+        {collapsible && !open && (
+          <button
+            type="button"
+            aria-expanded="false"
+            aria-label={`Yana ${hidden} ta hududni ko‘rsatish`}
+            onClick={() => setOpen(true)}
+            className="flex min-h-[44px] items-center justify-center rounded-2xl px-2 py-2 text-sm font-bold text-white"
+            style={{ background: "#0D4B33" }}
+          >
+            +{hidden}
+          </button>
+        )}
+      </div>
+      {collapsible && open && (
+        <button type="button" aria-expanded="true" onClick={() => setOpen(false)} className="mt-2 text-xs font-semibold underline" style={{ color: "#506359" }}>
+          Yig‘ish
+        </button>
+      )}
+    </div>
+  );
+}

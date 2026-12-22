@@ -7,7 +7,8 @@ import { useAuth } from "../auth";
 import { useLocale } from "../locale";
 import CompanyBadge from "../components/CompanyBadge";
 import VerifiedCheck from "../components/VerifiedCheck";
-import { InfoDialog, CopyButton, InfoRow, deliveryInfo, ShopProductCard } from "../components/ShopParts";
+import ShopMap from "../components/ShopMap";
+import { InfoDialog, CopyButton, InfoRow, deliveryInfo, ShopProductCard, ServiceAreas } from "../components/ShopParts";
 
 const SOCIAL_LINKS = [
   { key: "instagram_url", icon: AtSign, label: "Instagram" },
@@ -181,11 +182,10 @@ export default function Shop() {
             </div>
           )}
 
-          <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+          <div className="mt-4 grid grid-cols-2 gap-2 text-center">
             {[
               [company.product_count, "Mahsulot"],
               [company.joined_year, "Vida’ga qo‘shilgan yil"],
-              [company.viloyat_display, "Xizmat hududi"],
             ]
               .filter(([v]) => v !== null && v !== undefined && v !== "")
               .map(([v, l]) => (
@@ -196,11 +196,16 @@ export default function Shop() {
               ))}
           </div>
 
+          <ServiceAreas areas={company.service_areas?.length ? company.service_areas : company.viloyat_display ? [company.viloyat_display] : []} />
+
           <div className="mt-3 divide-y" style={{ borderColor: "var(--border)" }}>
             {company.public_address && (
               <InfoRow icon={MapPin} label="Do‘kon manzili" onClick={() => setDialog("address")}>
                 {company.public_address.short}
               </InfoRow>
+            )}
+            {company.public_address?.coordinates && (
+              <ShopMap lat={company.public_address.coordinates.lat} lng={company.public_address.coordinates.lng} label={`${company.name} joylashuvi`} />
             )}
             {delivery.detail ? (
               <InfoRow icon={Truck} label="Yetkazib berish" onClick={() => setDialog("delivery")}>

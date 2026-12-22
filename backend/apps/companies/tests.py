@@ -312,3 +312,38 @@ class PublicShopFieldsTests(APITestCase):
         d = self.client.get(f"/api/v1/companies/{self.company.slug}/").data
         self.assertLessEqual(len(d["public_address"]["short"]), 90)
         self.assertEqual(len(d["public_address"]["full"].split(",")[0]), 200)
+
+
+class PublicMapAndAreasTests(APITestCase):
+    def setUp(self):
+        from apps.users.models import User
+
+        self.owner = User.objects.create_user(email="m@t.uz", password="x", role=User.Role.COMPANY_OWNER)
+        self.company = Company.objects.create(
+            name="Map", owner=self.owner, address="Ko'cha 1", viloyat="andijon", latitude="40.123456", longitude="72.654321",
+            service_mode="viloyat", service_viloyatlar=["fargona", "namangan"],
+        )
+
+    def get(self):
+        return self.client.get(f"/api/v1/companies/{self.company.slug}/").data
+
+    def test_map_hidden_by_default(self):
+        d = self.get()
+        self.assertIsNone(d["public_address"]["coordinates"])
+        self.assertFalse(d["map_public"])
+
+    def test_map_rounded_when_owner_allows(self):
+        self.client.force_authenticate(self.owner)
+        r = self.client.patch(f"/api/v1/companies/{self.company.slug}/", {"map_public": True}, format="json")
+        self.assertEqual(r.status_code, 200, r.data)
+        self.client.force_authenticate(None)
+        c = self.get()["public_address"]["coordinates"]
+        self.assertEqual(c, {"lat": 40.123, "lng": 72.654})  # yaxlitlangan, aniq nuqta emas
+
+    def test_service_areas_public_names(self):
+        areas = self.get()["service_areas"]
+        self.assertEqual(len(areas), 3)
+        self.assertIn("Andijon", " ".join(areas))
+        self.company.service_mode = "radius"
+        self.company.save()
+        self.assertEqual(len(self.get()["service_areas"]), 1)
