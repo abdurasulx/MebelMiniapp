@@ -1,13 +1,12 @@
 import InstallmentPreview from "../components/InstallmentPreview";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Heart, Factory, Sofa, Image, Box, Sparkles, ShoppingBag, ArrowRight, PackageCheck } from "lucide-react";
+import { Heart, Sofa, Image, Box, Sparkles, ShoppingBag, PackageCheck } from "lucide-react";
 import { api } from "../api";
 import { addToCart } from "../cart";
-import VerifiedCheck from "../components/VerifiedCheck";
 import ImageLightbox from "../components/ImageLightbox";
 import ModelViewer from "../components/ModelViewer";
-import CompanyBadge from "../components/CompanyBadge";
+import SellerCard from "../components/SellerCard";
 import { useAuth } from "../auth";
 import { useLocale } from "../locale";
 
@@ -257,7 +256,7 @@ export default function ProductDetail() {
   const [likeBusy, setLikeBusy] = useState(false);
   const [likeError, setLikeError] = useState("");
   const [fullText, setFullText] = useState(false);
-  const [companyTier, setCompanyTier] = useState(null);
+  const [company, setCompany] = useState(null);
 
   useEffect(() => {
     api(`/products/${id}/`)
@@ -273,7 +272,7 @@ export default function ProductDetail() {
         }
         if (d.company_slug) {
           api(`/companies/${d.company_slug}/`)
-            .then((c) => setCompanyTier(c.tier))
+            .then((c) => setCompany(c))
             .catch(() => {});
         }
       })
@@ -407,29 +406,10 @@ export default function ProductDetail() {
     <div className="mx-auto max-w-7xl px-4 py-6 lg:px-8 lg:py-8">
       <h1 className="mb-2 text-2xl font-bold">{p.name_uz}</h1>
       {likeError && <div className="error mb-4">{likeError}</div>}
-      <Link
-        to={`/shop/${p.company_slug}`}
-        className="card mb-6 flex items-center gap-3 !p-3 transition hover:shadow-md"
-      >
-        <div
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"
-          style={{ background: "color-mix(in srgb, var(--primary) 25%, transparent)" }}
-        >
-          <Factory size={18} />
-        </div>
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1 text-sm font-semibold">
-              {p.company_name}
-              <VerifiedCheck verified={p.company_is_verified} />
-            </span>
-            <CompanyBadge tier={companyTier} size="sm" />
-          </div>
-          <span className="inline-flex items-center gap-0.5 text-xs" style={{ color: "var(--secondary)" }}>
-            {t("product_view_shop")} <ArrowRight size={12} />
-          </span>
-        </div>
-      </Link>
+      <SellerCard
+        company={company}
+        fallback={{ name: p.company_name, slug: p.company_slug, verified: p.company_is_verified }}
+      />
 
       <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-2 lg:gap-8">
         {/* Rasm / 3D */}

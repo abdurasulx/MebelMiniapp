@@ -7,6 +7,7 @@ import { useAuth } from "../auth";
 import { useLocale } from "../locale";
 import CompanyBadge from "../components/CompanyBadge";
 import VerifiedCheck from "../components/VerifiedCheck";
+import { SellerFacts } from "../components/SellerCard";
 
 const SOCIAL_LINKS = [
   { key: "instagram_url", icon: AtSign, label: "Instagram" },
@@ -116,6 +117,9 @@ export default function Shop() {
             <CompanyBadge tier={company.tier} />
           </div>
           {company.description && <p className="max-w-xl text-sm opacity-80">{company.description}</p>}
+          <div className="mt-3">
+            <SellerFacts company={company} productCount={products.length} onDark />
+          </div>
           {(company.address || (company.latitude && company.longitude)) && (
             <p className="mt-1 flex items-center gap-1 text-xs opacity-70">
               <MapPin size={12} /> {company.address}
