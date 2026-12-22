@@ -38,6 +38,7 @@ import FirmaProduction from "./pages/firma/FirmaProduction";
 import FirmaProductDetail from "./pages/firma/FirmaProductDetail";
 import FirmaProducts from "./pages/firma/FirmaProducts";
 import FirmaSettings from "./pages/firma/FirmaSettings";
+import FirmaBilling from "./pages/firma/FirmaBilling";
 import FirmaSuppliers from "./pages/firma/FirmaSuppliers";
 import FirmaWarehouses from "./pages/firma/FirmaWarehouses";
 import FirmaWarehouseDetail from "./pages/firma/FirmaWarehouseDetail";
@@ -80,6 +81,7 @@ import {
   UserX,
   Store,
   BadgeCheck,
+  Receipt,
 } from "lucide-react";
 
 const ADMIN_MENU = [
@@ -107,6 +109,7 @@ const FIRMA_MENU = [
   { to: "/employees", icon: HardHat, label: "Xodimlar", group: "Xodimlar" },
   { to: "/payroll", icon: Wallet, label: "Ish haqi", group: "Xodimlar" },
   { to: "/finance", icon: TrendingUp, label: "Moliya", group: "Savdo" },
+  { to: "/billing", icon: Receipt, label: "Tarif va to'lovlar", group: "Savdo" },
   { to: "/settings", icon: Settings, label: "Sozlamalar", group: "Tizim" },
 ];
 
@@ -425,6 +428,7 @@ export default function App() {
           <Route path="/suppliers" element={<OwnerOnly><FirmaSuppliers /></OwnerOnly>} />
           <Route path="/payroll" element={<OwnerOnly><FirmaPayroll /></OwnerOnly>} />
           <Route path="/finance" element={<OwnerOnly><AdminFinance /></OwnerOnly>} />
+          <Route path="/billing" element={<OwnerOnly><FirmaBilling /></OwnerOnly>} />
           <Route path="/settings" element={<OwnerOnly><FirmaSettings /></OwnerOnly>} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
