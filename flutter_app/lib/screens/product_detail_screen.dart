@@ -6,7 +6,13 @@ import 'package:model_viewer_plus/model_viewer_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../api_client.dart';
+import '../auth_store.dart';
 import '../cart_store.dart';
+import '../installment_rates.dart';
+import '../location_store.dart';
+import '../widgets/payment_type_card.dart';
+import '../widgets/phone_verify_dialog.dart';
+import 'auth_screen.dart';
 import '../locale_store.dart';
 import '../model_cache.dart';
 import '../models.dart';
@@ -43,6 +49,11 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
   late final Animation<double> _cartBtnScale;
   bool _justAddedToCart = false;
   int _qty = 1;
+  // To'lov turi: naqd yoki nasiya (taxminiy hisob; buyurtma alohida tugma bilan).
+  InstallmentRates _rates = InstallmentRates.empty;
+  bool _installment = false;
+  int _months = 3;
+  bool _ordering = false;
   bool _descExpanded = false;
   Timer? _addedResetTimer;
   List<Product> _recommended = [];
@@ -62,6 +73,21 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
       ),
     );
     _load();
+    _loadRates();
+  }
+
+  Future<void> _loadRates() async {
+    try {
+      final r = await InstallmentRates.load();
+      if (!mounted) return;
+      setState(() {
+        _rates = r;
+        final all = r.allMonths;
+        if (all.isNotEmpty && !all.contains(_months)) _months = all.first;
+      });
+    } catch (_) {
+      // server yangilanmagan: nasiya bloki chiqmaydi
+    }
   }
 
   @override
@@ -222,6 +248,17 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
                   if (v != null) ...[
                     const SizedBox(height: AppSpacing.md),
                     _priceSection(v, loc),
+                    if (_rates.providers.isNotEmpty && v.effectivePriceValue > 0) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      PaymentTypeCard(
+                        total: v.effectivePriceValue * _qty,
+                        rates: _rates,
+                        installment: _installment,
+                        months: _months,
+                        onMode: (x) => setState(() => _installment = x),
+                        onMonths: (m) => setState(() => _months = m),
+                      ),
+                    ],
                   ],
                   if (p.variants.length > 1) ...[
                     const SizedBox(height: AppSpacing.lg),
@@ -1116,12 +1153,100 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
             children: [
               _qtyStepper(),
               const SizedBox(width: AppSpacing.md),
-              Expanded(child: _addToCartButton(p, loc, total)),
+              Expanded(
+                child: _installment && _rates.providers.isNotEmpty
+                    ? _installmentOrderButton(p, v, loc)
+                    : _addToCartButton(p, loc, total),
+              ),
             ],
           ),
         ),
       ),
     );
+  }
+
+  /// Bo'lib to'lash: buyurtma darhol sotuvchiga yuboriladi (savatsiz). Server nasiyani yoqmaguncha
+  /// tugma o'chiq turadi — aks holda so'rov oddiy (naqd) buyurtma bo'lib ketardi.
+  Widget _installmentOrderButton(Product p, Variant v, LocaleStore loc) {
+    final ready = _rates.uzumAvailable && (_rates.uzum?.terms.containsKey(_months) ?? false);
+    return SizedBox(
+      height: 52,
+      child: ElevatedButton(
+        onPressed: (ready && !_ordering) ? () => _placeInstallmentOrder(v, loc) : null,
+        child: _ordering
+            ? const SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white))
+            : Text(
+                ready ? loc.t('inst_order') : loc.t('inst_unavailable'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5),
+              ),
+      ),
+    );
+  }
+
+  Future<void> _placeInstallmentOrder(Variant v, LocaleStore loc) async {
+    final auth = context.read<AuthStore>();
+    if (!auth.isAuthenticated) {
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AuthScreen()));
+      return;
+    }
+    setState(() => _ordering = true);
+    try {
+      final location = context.read<LocationStore>();
+      if (location.lat == null) await location.detectFromGps();
+      Future<void> send() => ApiClient.instance.post('/orders/', (j) => j, body: {
+            'latitude': location.lat,
+            'longitude': location.lng,
+            'payment_method': 'installment',
+            'installment_provider': 'uzum',
+            'installment_months': _months,
+            'items': [
+              {
+                'variant': v.id,
+                'width': v.widthValue,
+                'height': v.heightValue,
+                'depth': v.depthValue,
+                'quantity': _qty,
+              }
+            ],
+          });
+      try {
+        await send();
+      } on ApiException catch (e) {
+        if (e.statusCode == 403 && e.message.contains('tasdiqlang')) {
+          final ok = await showPhoneVerifyDialog(context, initialPhone: auth.user?.phone ?? '');
+          if (ok == true && mounted) {
+            await auth.refreshUser();
+            await send();
+          } else {
+            return;
+          }
+        } else {
+          rethrow;
+        }
+      }
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(loc.t('cart_order_placed'), textAlign: TextAlign.center),
+          content: Text(loc.t('inst_order_hint'), textAlign: TextAlign.center),
+          actions: [
+            FilledButton(onPressed: () => Navigator.pop(ctx), child: Text(loc.t('cart_order_placed_action'))),
+          ],
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
+      }
+    } finally {
+      if (mounted) setState(() => _ordering = false);
+    }
   }
 
   Widget _qtyStepper() {

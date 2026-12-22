@@ -4,7 +4,7 @@ name: iOS build
 
 on:
   push:
-    branches: [feat/cart-web-ios]
+    branches: [feat/mobile-installment-block]
   workflow_dispatch:
 
 jobs:

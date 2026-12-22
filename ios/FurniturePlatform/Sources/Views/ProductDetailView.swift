@@ -6,6 +6,7 @@ struct ProductDetailView: View {
 
     @EnvironmentObject private var auth: AuthStore
     @EnvironmentObject private var cart: CartStore
+    @EnvironmentObject private var location: LocationStore
     @EnvironmentObject private var locale: LocaleStore
     @State private var product: Product?
     @State private var addedToCart = false
@@ -21,6 +22,13 @@ struct ProductDetailView: View {
     @State private var galleryIndex = 0
     @State private var showGallery = false
     @State private var showOrderSheet = false
+    // To'lov turi: naqd yoki nasiya (taxminiy hisob; buyurtma alohida tugma bilan).
+    @State private var rates = InstallmentRates.empty
+    @State private var installment = false
+    @State private var installmentMonths = 3
+    @State private var installmentBusy = false
+    @State private var installmentDone = false
+    @State private var showPhoneVerify = false
 
     private var price: Double? {
         guard let variant = selectedVariant,
@@ -181,6 +189,13 @@ private var arScaleFactors: SIMD3<Float> {
                                 .clipShape(RoundedRectangle(cornerRadius: 12))
                             }
 
+                            if !rates.providers.isEmpty, let price, price > 0 {
+                                PaymentTypeCardView(
+                                    total: price, rates: rates,
+                                    installment: $installment, months: $installmentMonths
+                                )
+                            }
+
                             if let variant = selectedVariant {
                                 let qty = variant.availableQuantity ?? 0
                                 if qty > 0 {
@@ -199,6 +214,9 @@ private var arScaleFactors: SIMD3<Float> {
                                 }
                             }
 
+                            if installment && !rates.providers.isEmpty {
+                                installmentOrderButton
+                            } else {
                             Button {
                                 if auth.isAuthenticated { showOrderSheet = true }
                                 else { errorMessage = locale.t("checkout_login_required") }
@@ -223,6 +241,7 @@ private var arScaleFactors: SIMD3<Float> {
                                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.brandDeep, lineWidth: 1.5))
                                     .foregroundStyle(Color.brandDeep)
                             }
+                            }
                         }
                         .padding(.horizontal)
                     }
@@ -235,9 +254,18 @@ private var arScaleFactors: SIMD3<Float> {
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
+        .task { if let r = await InstallmentRates.load() { rates = r; if let f = r.allMonths.first, !r.allMonths.contains(installmentMonths) { installmentMonths = f } } }
         .errorAlert(message: $errorMessage)
         .alert(locale.t("product_added_alert_title"), isPresented: $addedToCart) {
             Button("OK") {}
+        }
+        .alert(locale.t("cart_order_success_title"), isPresented: $installmentDone) {
+            Button("OK") {}
+        } message: {
+            Text(locale.t("inst_order_hint"))
+        }
+        .sheet(isPresented: $showPhoneVerify) {
+            PhoneVerifySheet(initialPhone: auth.user?.phone ?? "", onVerified: placeInstallmentOrder)
         }
         .onChange(of: selectedVariant?.id) { _, _ in
             guard let v = selectedVariant else { return }
@@ -267,6 +295,62 @@ private var arScaleFactors: SIMD3<Float> {
                     total: price ?? 0
                 )
             }
+        }
+    }
+
+    /// Bo'lib to'lash: buyurtma darhol sotuvchiga yuboriladi (savatsiz). Server nasiyani yoqmaguncha tugma
+    /// o'chiq turadi — aks holda so'rov oddiy (naqd) buyurtma bo'lib ketardi.
+    private var installmentOrderButton: some View {
+        let ready = rates.uzumAvailable && (rates.uzum?.terms[installmentMonths] != nil) && price != nil
+        return Button(action: placeInstallmentOrder) {
+            Group {
+                if installmentBusy { ProgressView().tint(Color.white) }
+                else { Text(ready ? locale.t("inst_order") : locale.t("inst_unavailable")).bold() }
+            }
+            .frame(maxWidth: .infinity)
+            .padding()
+            .background(ready ? Color.brand : Color.disabledBackground)
+            .foregroundStyle(ready ? Color.white : Color.textDisabled)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+        }
+        .disabled(!ready || installmentBusy)
+    }
+
+    private func placeInstallmentOrder() {
+        guard auth.isAuthenticated else { errorMessage = locale.t("checkout_login_required"); return }
+        guard let variant = selectedVariant,
+              let w = Double(width), let h = Double(height), let d = Double(depth) else { return }
+        if location.lat == nil { location.detectFromGps() }
+        installmentBusy = true
+        struct Item: Encodable {
+            let variant: String; let width: Double; let height: Double; let depth: Double; let quantity: Int
+        }
+        struct Body: Encodable {
+            let latitude: Double?; let longitude: Double?; let items: [Item]
+            let paymentMethod: String; let installmentProvider: String; let installmentMonths: Int
+        }
+        struct AnyOrder: Decodable { let id: String }
+        let months = installmentMonths
+        let qty = quantity
+        Task {
+            do {
+                let body = Body(
+                    latitude: location.lat, longitude: location.lng,
+                    items: [Item(variant: variant.id, width: w, height: h, depth: d, quantity: qty)],
+                    paymentMethod: "installment", installmentProvider: "uzum", installmentMonths: months
+                )
+                let _: AnyOrder = try await APIClient.shared.post("/orders/", body: body, auth: true)
+                installmentDone = true
+            } catch let error as APIError {
+                if case .server(let msg, let statusCode) = error, statusCode == 403, msg.contains("tasdiqlang") {
+                    showPhoneVerify = true
+                } else {
+                    errorMessage = error.userMessage
+                }
+            } catch {
+                errorMessage = error.userMessage
+            }
+            installmentBusy = false
         }
     }
 
