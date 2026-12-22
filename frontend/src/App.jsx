@@ -109,7 +109,7 @@ const FIRMA_MENU = [
   { to: "/employees", icon: HardHat, label: "Xodimlar", group: "Xodimlar" },
   { to: "/payroll", icon: Wallet, label: "Ish haqi", group: "Xodimlar" },
   { to: "/finance", icon: TrendingUp, label: "Moliya", group: "Savdo" },
-  { to: "/billing", icon: Receipt, label: "Tarif va to'lovlar", group: "Savdo" },
+  { to: "/billing", icon: Receipt, label: "Market tarifi", group: "Savdo" },
   { to: "/settings", icon: Settings, label: "Sozlamalar", group: "Tizim" },
 ];
 

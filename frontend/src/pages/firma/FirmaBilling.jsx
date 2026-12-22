@@ -73,10 +73,10 @@ export default function FirmaBilling() {
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
       <div className="card flex flex-col gap-1 p-6">
         <h2 className="inline-flex items-center gap-2 text-base font-semibold">
-          <Receipt size={17} /> Tarif va to‘lovlar · {monthName(cur.period)}
+          <Receipt size={17} /> Market tarifi · {monthName(cur.period)}
         </h2>
         <p className="mb-2 text-sm" style={{ color: "var(--muted)" }}>
-          Oylik to‘lov Vida orqali yakunlangan sof sotuvga qarab pog‘onadan aniqlanadi (kamida 50 000 so‘m). Hisob
+          Vida Marketda joylashtirganingiz uchun oylik to‘lov shu oy yakunlangan sof sotuvga qarab pog‘onadan aniqlanadi (kamida 50 000 so‘m). ERP obunasi (xodimlar va 3D mahsulotlar) alohida, Sozlamalarda. Hisob
           hozircha sinov rejimida: pul yechilmaydi va e’lonlar yashirilmaydi.
         </p>
         {STATUS_NOTE[cur.status] && <p className="mb-2 rounded-xl p-3 text-sm" style={{ background: "#F4F5F2" }}>{STATUS_NOTE[cur.status]}</p>}

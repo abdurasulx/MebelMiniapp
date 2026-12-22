@@ -293,12 +293,15 @@ function TariffCard({ company, onChanged }) {
   return (
     <div className="card flex flex-col gap-4 p-6">
       <h2 className="inline-flex items-center gap-2 text-base font-semibold">
-        <Building2 size={17} /> Tarif
+        <Building2 size={17} /> ERP obunasi (xodimlar va 3D mahsulotlar)
       </h2>
       <p className="text-sm" style={{ color: "var(--muted)" }}>
         Oylik to'lov ikki qismdan iborat: faol xodimlar soni va 3D modeli bor mahsulotlar soni (variantlar
         hisobga olinmaydi — bitta mahsulotning bir nechta varianti bo'lsa ham bitta narx to'lanadi).
         Hozircha to'lov qo'lda amalga oshiriladi, keyinroq to'lov tizimi ulanadi.
+      </p>
+      <p className="rounded-xl p-3 text-sm" style={{ background: "#F4F5F2" }}>
+        Bu — ERP obunasi. Vida Marketdagi savdoga qarab hisoblanadigan <b>Market tarifi</b> alohida: chap menyuda «Market tarifi» bo'limiga qarang.
       </p>
       {error && <div className="error">{error}</div>}
       {summary && (
