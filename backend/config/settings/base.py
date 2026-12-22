@@ -44,6 +44,7 @@ INSTALLED_APPS = [
     "apps.products",
     "apps.orders",
     "apps.deliveries",
+    "apps.installments",
     "apps.assets",
     "apps.ai3d",
     "apps.filestore",
@@ -345,3 +346,15 @@ TOP_COMPANY_MIN_RATING = 4.5
 TOP_COMPANY_MIN_REVIEWS = 5
 LATE_RESPONSE_PENALTY = env.int("LATE_RESPONSE_PENALTY", default=5)
 ON_TIME_BONUS = env.int("ON_TIME_BONUS", default=1)
+
+# Nasiya (docs/NASIYA_UZUM_API.md). off — o'chiq (standart, productionda xavfsiz),
+# fake — sinov provayderi (HECH QACHON productionda), live — haqiqiy Uzum.
+INSTALLMENT_MODE = env("INSTALLMENT_MODE", default="off")
+INSTALLMENT_VIDA_MARKUP_PERCENT = env("INSTALLMENT_VIDA_MARKUP_PERCENT", default="4")
+INSTALLMENT_SIGN_TIMEOUT_MIN = env.int("INSTALLMENT_SIGN_TIMEOUT_MIN", default=30)
+INSTALLMENT_ORDER_PREFIX = env("INSTALLMENT_ORDER_PREFIX", default="vida")
+INSTALLMENT_RETURN_URL = env("INSTALLMENT_RETURN_URL", default="https://vidamarket.uz/orders")
+UZUM_NASIYA_BASE_URL = env("UZUM_NASIYA_BASE_URL", default="https://merchants-api.uzumnasiya.uz")
+UZUM_NASIYA_TOKEN = env("UZUM_NASIYA_TOKEN", default="")
+UZUM_NASIYA_CATEGORY_ID = env.int("UZUM_NASIYA_CATEGORY_ID", default=0)
+UZUM_NASIYA_UNIT_ID = env.int("UZUM_NASIYA_UNIT_ID", default=0)

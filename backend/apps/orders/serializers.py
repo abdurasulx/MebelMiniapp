@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from django.db import transaction
 from rest_framework import serializers
 
 from common.fields import CoordinateField
@@ -46,6 +47,13 @@ class OrderSerializer(serializers.ModelSerializer):
     production_cost = serializers.SerializerMethodField()
     progress_percent = serializers.SerializerMethodField()
     sold_by_name = serializers.CharField(source="sold_by.user.first_name", read_only=True, default=None)
+    installment = serializers.SerializerMethodField()
+
+    def get_installment(self, obj):
+        from apps.installments.services import summary
+
+        request = self.context.get("request")
+        return summary(obj, getattr(request, "user", None))
 
     def get_items(self, obj):
         # `obj.items` — filtrlanmagan teskari FK manager, is_deleted=False
@@ -62,6 +70,7 @@ class OrderSerializer(serializers.ModelSerializer):
             "status", "status_display", "phone", "address", "latitude", "longitude", "note",
             "total_price", "items", "workflow_steps", "production_cost", "progress_percent",
             "sold_by", "sold_by_name", "is_pickup", "source", "customer_confirmed",
+            "sale_type", "customer_total", "installment",
             "created_at", "updated_at",
         )
         read_only_fields = fields
@@ -139,6 +148,23 @@ class OrderCreateSerializer(serializers.Serializer):
     items = OrderItemInputSerializer(many=True, allow_empty=False)
     # Mijoz buyurtmani o'zi olib ketadi — xizmat hududi cheklovi qo'llanmaydi.
     pickup = serializers.BooleanField(required=False, default=False)
+    # Nasiya: mijoz nasiyani tanlasa buyurtma darhol yuboriladi (docs/NASIYA_UZUM_API.md).
+    payment_method = serializers.ChoiceField(choices=("cash", "installment"), required=False, default="cash")
+    installment_provider = serializers.ChoiceField(choices=("uzum", "anor"), required=False)
+    installment_months = serializers.IntegerField(required=False)
+
+    def _validate_installment(self, data):
+        from apps.installments import services as installment_services
+
+        if self.context.get("source") == "seller":
+            raise serializers.ValidationError({"detail": "Sotuvchi nomidan nasiya buyurtma kiritib bo'lmaydi"})
+        provider, months = data.get("installment_provider"), data.get("installment_months")
+        if not provider or months not in installment_services.ALLOWED_MONTHS:
+            raise serializers.ValidationError({"detail": "Nasiya uchun xizmat (Uzum/Anor) va muddat (3, 6 yoki 12 oy) tanlang"})
+        if any(i.get("is_custom_size") for i in data["items"]):
+            raise serializers.ValidationError({"detail": "Maxsus o'lchamli tovar nasiyaga sotilmaydi (narx aniq emas)"})
+        user = self.context["request"].user
+        data["_buyer"] = installment_services.check_buyer_or_raise(provider, user)
 
     def validate(self, data):
         variant_ids = [i["variant"] for i in data["items"]]
@@ -162,6 +188,8 @@ class OrderCreateSerializer(serializers.Serializer):
 
         company_id = companies.pop()
         self._check_service_area(company_id, data)
+        if data.get("payment_method") == "installment":
+            self._validate_installment(data)
         data["_variants"] = variants
         data["_company_id"] = company_id
         return data
@@ -195,6 +223,7 @@ class OrderCreateSerializer(serializers.Serializer):
         if not company.serves_point(float(lat), float(lng)):
             raise serializers.ValidationError({"detail": "Bu firma sizning hududingizga yetkazib bermaydi"})
 
+    @transaction.atomic
     def create(self, validated_data):
         variants = validated_data["_variants"]
         # Sotuvchi nomidan yaratilganda mijoz kontekstdan keladi.
@@ -251,6 +280,14 @@ class OrderCreateSerializer(serializers.Serializer):
         first_item = validated_data["items"][0]
         first_product = variants[str(first_item["variant"])].product
         create_workflow_instances(order, first_product)
+
+        if validated_data.get("payment_method") == "installment":
+            from apps.installments.services import attach_to_order
+
+            attach_to_order(
+                order, validated_data["installment_provider"], validated_data["installment_months"], validated_data["_buyer"]
+            )
+            order.refresh_from_db()
 
         return order
 

@@ -98,6 +98,17 @@ class Order(BaseModel):
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
     )
     customer_confirmed = models.BooleanField(default=True)
+
+    class SaleType(models.TextChoices):
+        DIRECT = "direct", "Firma sotadi"
+        VIDA_RESALE = "vida_resale", "VIDA nasiyaga sotadi"
+
+    # Nasiya: VIDA firmadan sotib olib, ustama bilan mijozga sotadi. `total_price`
+    # har doim FIRMA narxi (firmaga to'lanadigan), `customer_total` — mijozga
+    # ko'rsatilgan narx (firma narxi + VIDA ustamasi, provayder ustamasisiz).
+    sale_type = models.CharField(max_length=12, choices=SaleType.choices, default=SaleType.DIRECT)
+    vida_markup_percent = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    customer_total = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
     location_flag_reason = models.CharField(max_length=255, blank=True)
 
     class Meta:

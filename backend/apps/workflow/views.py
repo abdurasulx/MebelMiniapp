@@ -57,6 +57,10 @@ def _check_order_active(instance):
     # Firma buyurtmani qabul qilmaguncha ishlab chiqarish boshlanmaydi.
     if order.status == "new":
         raise ValidationError("Buyurtma hali firma tomonidan qabul qilinmagan — avval uni qabul qiling")
+    from apps.installments.services import sale_released
+
+    if not sale_released(order):
+        raise ValidationError("Nasiya shartnomasi hali tasdiqlanmagan — ishlab chiqarish boshlanmaydi")
     # Individual loyiha: tasdiqlangan dizaynsiz hech bir bosqich boshlanmaydi.
     from .services import order_design_ready
 

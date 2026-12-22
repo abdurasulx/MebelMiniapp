@@ -44,6 +44,13 @@ from apps.inventory.views import (
 )
 from apps.cart.views import CartItemViewSet
 from apps.deliveries.views import DeliveryViewSet
+from apps.installments.views import (
+    EligibilityView,
+    FirmPayableViewSet,
+    OrderInstallmentRefreshView,
+    OrderInstallmentResignView,
+    OrderInstallmentView,
+)
 from apps.likes.views import LikeViewSet
 from apps.notifications.views import NotificationViewSet
 from apps.orders.seller import SellerCatalogView, SellerOrdersView
@@ -117,6 +124,7 @@ router.register("employee-invitations", EmployeeInvitationViewSet, basename="emp
 router.register("tariff-plans", TariffPlanViewSet, basename="tariff-plan")
 router.register("orders", OrderViewSet, basename="order")
 router.register("deliveries", DeliveryViewSet, basename="delivery")
+router.register("firm-payables", FirmPayableViewSet, basename="firm-payable")
 router.register("categories", CategoryViewSet, basename="category")
 router.register("products", ProductViewSet, basename="product")
 router.register("models3d", Model3DViewSet, basename="model3d")
@@ -293,6 +301,10 @@ urlpatterns = [
         name="ar-collection-item-detail",
     ),
     path("app/version/", AppVersionCheckView.as_view(), name="app-version-check"),
+    path("installments/eligibility/", EligibilityView.as_view(), name="installment-eligibility"),
+    path("orders/<uuid:order_id>/installment/", OrderInstallmentView.as_view(), name="order-installment"),
+    path("orders/<uuid:order_id>/installment/refresh/", OrderInstallmentRefreshView.as_view(), name="order-installment-refresh"),
+    path("orders/<uuid:order_id>/installment/resign/", OrderInstallmentResignView.as_view(), name="order-installment-resign"),
     path("seller/catalog/", SellerCatalogView.as_view(), name="seller-catalog"),
     path("seller/orders/", SellerOrdersView.as_view(), name="seller-orders"),
     path("custom-orders/create/", CustomOrderCreateView.as_view(), name="custom-order-create"),

@@ -26,6 +26,10 @@ def sync_order_status_on_step_start(order):
         return
     if not order_design_ready(order):
         return
+    from apps.installments.services import sale_released
+
+    if not sale_released(order):  # nasiya shartnomasi tasdiqlanmaguncha ishlab chiqarish yo'q
+        return
     order.status = Order.Status.IN_PRODUCTION
     order.save(update_fields=["status", "updated_at"])
     notify_order_status(order)

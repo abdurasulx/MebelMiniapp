@@ -44,6 +44,10 @@ def sell_order_from_stock(order, user):
             f"'{order.get_status_display()}' holatidagi buyurtmani ombordan sotilgan deb bo'lmaydi"
         )
 
+    from apps.installments.services import sale_released
+
+    if not sale_released(order):
+        raise ValidationError("Nasiya shartnomasi hali tasdiqlanmagan: ombordan sotib bo'lmaydi")
     previous = order.status
     fulfill_order_from_stock(order, user)
     update_fields = ["status", "updated_at"]

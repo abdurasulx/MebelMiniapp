@@ -317,3 +317,16 @@ def notify_order_needs_confirmation(order):
     )
     send_push(order.customer, title, body, data={"type": "order_needs_confirmation", "order_id": str(order.id)})
     push_unread_count(order.customer_id)
+
+
+def notify_order_message(order, title, body, recipient=None):
+    """Buyurtmaga bog'liq oddiy xabar (mijozga yoki `recipient`ga): ilovada
+    buyurtma sahifasini ochadi (`order_status` turi)."""
+    user = recipient or order.customer
+    if user is None:
+        return
+    Notification.objects.create(
+        recipient=user, notif_type=NotificationType.ORDER_STATUS, title=title, body=body, order=order
+    )
+    send_push(user, title, body, data={"type": "order_status", "order_id": str(order.id)})
+    push_unread_count(user.id)
