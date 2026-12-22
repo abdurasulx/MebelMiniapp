@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Globe } from "lucide-react";
+import { Check } from "lucide-react";
 import { useLocale } from "../locale";
 import { SUPPORTED_LOCALES } from "../l10n/strings";
+import Flag from "./Flag";
 
 /// Header'dagi til tanlagichi: globus + joriy til kodi; bosilsa ro'yxat ochiladi (Escape/tashqariga bosish yopadi).
 export default function LanguageMenu() {
@@ -29,7 +30,7 @@ export default function LanguageMenu() {
         onClick={() => setOpen(!open)}
         className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-sm font-semibold uppercase transition hover:bg-[var(--surface-muted)]"
       >
-        <Globe size={17} aria-hidden="true" /> {code}
+        <Flag code={code} size={20} /> {code}
       </button>
       {open && (
         <ul
@@ -49,7 +50,7 @@ export default function LanguageMenu() {
                 className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition hover:bg-[var(--surface-muted)]"
                 style={code === l.code ? { fontWeight: 700 } : undefined}
               >
-                <span>{l.flag}</span>
+                <Flag code={l.code} size={20} />
                 <span className="flex-1">{l.nativeName}</span>
                 {code === l.code && <Check size={15} aria-hidden="true" />}
               </button>
