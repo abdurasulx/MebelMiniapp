@@ -162,7 +162,7 @@ export default function Shop() {
             {company.tier?.key !== "new" && <CompanyBadge tier={company.tier} />}
           </div>
           <p className="mt-1 text-sm" style={{ color: "#53655C" }}>
-            {company.is_new_seller ? (
+            {(company.is_new_seller ?? !company.tier?.review_count) ? (
               "Yangi sotuvchi"
             ) : (
               <span className="inline-flex items-center gap-1">
@@ -185,7 +185,7 @@ export default function Shop() {
             {[
               [company.product_count, "Mahsulot"],
               [company.joined_year, "Vida’ga qo‘shilgan yil"],
-              [company.viloyat_display, "Hudud"],
+              [company.viloyat_display, "Xizmat hududi"],
             ]
               .filter(([v]) => v !== null && v !== undefined && v !== "")
               .map(([v, l]) => (
@@ -198,17 +198,21 @@ export default function Shop() {
 
           <div className="mt-3 divide-y" style={{ borderColor: "var(--border)" }}>
             {company.public_address && (
-              <InfoRow icon={MapPin} onClick={() => setDialog("address")}>
+              <InfoRow icon={MapPin} label="Do‘kon manzili" onClick={() => setDialog("address")}>
                 {company.public_address.short}
               </InfoRow>
             )}
             {delivery.detail ? (
-              <InfoRow icon={Truck} onClick={() => setDialog("delivery")}>
+              <InfoRow icon={Truck} label="Yetkazib berish" onClick={() => setDialog("delivery")}>
                 {delivery.text}
               </InfoRow>
             ) : (
-              <div className="flex items-center gap-2 text-sm" style={{ minHeight: 48 }}>
-                <Truck size={20} /> {delivery.text}
+              <div className="flex items-center gap-2" style={{ minHeight: 48 }}>
+                <Truck size={20} />
+                <span>
+                  <span className="block text-xs" style={{ color: "#53655C" }}>Yetkazib berish</span>
+                  <span className="block text-sm">{delivery.text}</span>
+                </span>
               </div>
             )}
           </div>

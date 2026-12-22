@@ -60,7 +60,7 @@ export function CopyButton({ text }) {
 }
 
 /** Butun qator bosiladi; uzun matn mavjud kenglikka moslashadi (ikki qator, overflow yo'q). */
-export function InfoRow({ icon: Icon, children, onClick }) {
+export function InfoRow({ icon: Icon, label, children, onClick }) {
   return (
     <button
       type="button"
@@ -69,17 +69,20 @@ export function InfoRow({ icon: Icon, children, onClick }) {
       style={{ gridTemplateColumns: "auto minmax(0,1fr) auto", minHeight: 48 }}
     >
       <Icon size={20} />
-      <span
-        className="text-sm"
-        style={{
-          overflowWrap: "anywhere",
-          display: "-webkit-box",
-          WebkitBoxOrient: "vertical",
-          WebkitLineClamp: 2,
-          overflow: "hidden",
-        }}
-      >
-        {children}
+      <span className="min-w-0">
+        {label && <span className="block text-xs" style={{ color: "#53655C" }}>{label}</span>}
+        <span
+          className="block text-sm"
+          style={{
+            overflowWrap: "anywhere",
+            display: "-webkit-box",
+            WebkitBoxOrient: "vertical",
+            WebkitLineClamp: 2,
+            overflow: "hidden",
+          }}
+        >
+          {children}
+        </span>
       </span>
       <ChevronRight size={18} />
     </button>
