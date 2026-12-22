@@ -300,7 +300,7 @@ private var arScaleFactors: SIMD3<Float> {
                 }
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .foregroundStyle(Color.onBrand)
+                .foregroundStyle(Color.white)
                 .background(Color.brand.gradient, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 18, style: .continuous)

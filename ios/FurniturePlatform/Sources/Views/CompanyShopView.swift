@@ -438,7 +438,7 @@ struct CompanyShopView: View {
             .frame(maxWidth: .infinity)
             .padding()
             .background(Color.brandDeep)
-            .foregroundStyle(Color.brandPrimary)
+            .foregroundStyle(Color.white)
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .disabled(submitBusy)
             Text(locale.t("shop_review_locked"))

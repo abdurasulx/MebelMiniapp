@@ -135,7 +135,7 @@ struct PhoneVerifySheet: View {
                         .disabled(busy || !phoneValid || !country.smsSupported)
                         .frame(maxWidth: .infinity)
                         .listRowBackground(Color.brandDeep)
-                        .foregroundStyle(Color.brandPrimary)
+                        .foregroundStyle(Color.white)
                     }
                 }
             }

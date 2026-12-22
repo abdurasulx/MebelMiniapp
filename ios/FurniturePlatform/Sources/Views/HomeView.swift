@@ -546,7 +546,7 @@ struct ARBadge: View {
             .font(.caption2).bold()
             .padding(.horizontal, 8).padding(.vertical, 3)
             .background(Color.brandDeep)
-            .foregroundStyle(Color.brandPrimary)
+            .foregroundStyle(Color.white)
             .clipShape(Capsule())
     }
 }

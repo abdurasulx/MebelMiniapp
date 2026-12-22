@@ -157,7 +157,7 @@ ThemeData buildAppTheme() {
     elevatedButtonTheme: ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
         backgroundColor: AppColors.brand,
-        foregroundColor: AppColors.onBrand,
+        foregroundColor: Colors.white,
         disabledBackgroundColor: AppColors.disabledBackground,
         disabledForegroundColor: AppColors.textDisabled,
         elevation: 0,
@@ -174,7 +174,7 @@ ThemeData buildAppTheme() {
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: AppColors.brand,
-        foregroundColor: AppColors.onBrand,
+        foregroundColor: Colors.white,
         disabledBackgroundColor: AppColors.disabledBackground,
         disabledForegroundColor: AppColors.textDisabled,
         minimumSize: const Size(48, 48),
@@ -240,7 +240,7 @@ ThemeData buildAppTheme() {
     ),
     snackBarTheme: SnackBarThemeData(
       backgroundColor: AppColors.brand,
-      contentTextStyle: const TextStyle(color: AppColors.onBrand),
+      contentTextStyle: const TextStyle(color: Colors.white),
       behavior: SnackBarBehavior.floating,
       shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.md)),

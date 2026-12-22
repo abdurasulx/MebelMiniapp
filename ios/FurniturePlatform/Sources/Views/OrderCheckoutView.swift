@@ -47,7 +47,7 @@ struct OrderCheckoutView: View {
                     .disabled(phone.isEmpty || address.isEmpty || busy)
                     .frame(maxWidth: .infinity)
                     .listRowBackground(Color.brandDeep)
-                    .foregroundStyle(Color.brandPrimary)
+                    .foregroundStyle(Color.white)
                 }
             }
             .navigationTitle(locale.t("Buyurtma berish"))

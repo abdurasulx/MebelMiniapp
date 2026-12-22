@@ -84,7 +84,7 @@ struct CartView: View {
                 .disabled(busy)
                 .frame(maxWidth: .infinity)
                 .listRowBackground(Color.brand)
-                .foregroundStyle(Color.onBrand)
+                .foregroundStyle(Color.white)
             }
         }
         .errorAlert(message: $errorMessage)

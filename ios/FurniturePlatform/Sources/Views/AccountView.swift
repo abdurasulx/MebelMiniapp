@@ -437,7 +437,7 @@ private struct AuthFormView: View {
             .disabled(!phoneValid || !country.smsSupported || busy)
             .frame(maxWidth: .infinity)
             .listRowBackground(Color.brand)
-            .foregroundStyle(Color.onBrand)
+            .foregroundStyle(Color.white)
         }
         Section {
             Button(action: loginWithGoogle) {
@@ -517,7 +517,7 @@ private struct AuthFormView: View {
             .disabled(firstName.trimmingCharacters(in: .whitespaces).isEmpty || busy)
             .frame(maxWidth: .infinity)
             .listRowBackground(Color.brandDeep)
-            .foregroundStyle(Color.brandPrimary)
+            .foregroundStyle(Color.white)
         }
     }
 
