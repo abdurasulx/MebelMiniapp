@@ -30,7 +30,7 @@ function Skeleton() {
   );
 }
 
-function Drawer({ title, onClose, children }) {
+function Drawer({ title, subtitle, onClose, children }) {
   const ref = useRef(null);
   useEffect(() => {
     const prev = document.activeElement;
@@ -50,14 +50,27 @@ function Drawer({ title, onClose, children }) {
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="h-full w-full overflow-auto bg-white p-6 outline-none sm:max-w-md"
+        className="flex h-full w-full flex-col overflow-hidden outline-none sm:max-w-lg"
+        style={{ background: C.page }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-xl font-bold" style={{ color: C.ink }}>{title}</h3>
-          <button type="button" aria-label="Yopish" onClick={onClose} className="p-2"><X size={20} /></button>
+        <div className="relative overflow-hidden p-6 text-white" style={{ background: `linear-gradient(135deg,${C.g1},${C.g2})` }}>
+          <svg aria-hidden="true" className="pointer-events-none absolute right-0 top-0 h-full w-1/2" viewBox="0 0 300 300" fill="none" preserveAspectRatio="xMaxYMid slice">
+            {[40, 80, 120, 160, 200].map((r) => (
+              <circle key={r} cx="300" cy="40" r={r} stroke="white" strokeOpacity="0.07" />
+            ))}
+          </svg>
+          <div className="relative flex items-start justify-between gap-3">
+            <div>
+              <h3 className="text-2xl font-bold">{title}</h3>
+              {subtitle && <p className="mt-1 text-sm opacity-80">{subtitle}</p>}
+            </div>
+            <button type="button" aria-label="Yopish" onClick={onClose} className="rounded-full p-2 hover:bg-white/10">
+              <X size={20} />
+            </button>
+          </div>
         </div>
-        {children}
+        <div className="flex-1 overflow-auto p-5">{children}</div>
       </aside>
     </div>
   );
@@ -65,36 +78,51 @@ function Drawer({ title, onClose, children }) {
 
 function TariffTable({ tiers, minFee, currentMax }) {
   let prev = 0;
+  const rows = tiers.map((t) => {
+    const from = prev === 0 ? 0 : prev + 1;
+    prev = t.upper_limit;
+    return { ...t, from };
+  });
   return (
-    <table className="w-full text-sm" style={num}>
-      <thead>
-        <tr style={{ color: C.muted }}>
-          <th className="py-2 text-left font-medium">Oylik sof sotuv</th>
-          <th className="py-2 text-right font-medium">Jami to‘lov</th>
-        </tr>
-      </thead>
-      <tbody>
-        {tiers.map((t) => {
-          const from = prev === 0 ? 0 : prev + 1;
-          prev = t.upper_limit;
-          const current = currentMax === t.upper_limit;
-          return (
-            <tr key={t.upper_limit} style={{ background: current ? "#EDF8DF" : undefined, borderTop: `1px solid ${C.line}` }}>
-              <td className="py-2 pr-2">
-                {nf.format(from)} – {nf.format(t.upper_limit)}
-                {current && <b className="ml-2 text-xs" style={{ color: "#205E13" }}>Joriy</b>}
-              </td>
-              <td className="py-2 text-right font-semibold">{fmt(t.total_fee)}</td>
-            </tr>
-          );
-        })}
-      </tbody>
-      <tfoot>
-        <tr><td colSpan={2} className="pt-3 text-xs" style={{ color: C.muted }}>
-          {fmt(minFee)} minimal to‘lov jami summaga kiritilgan. 1 mlrd so‘mdan yuqori aylanma uchun tarif alohida aniqlanadi.
-        </td></tr>
-      </tfoot>
-    </table>
+    <div className="flex flex-col gap-2" style={num}>
+      <div className="grid px-4 text-xs font-semibold uppercase tracking-wide" style={{ color: C.muted, gridTemplateColumns: "minmax(0,1.5fr) minmax(0,1fr)" }}>
+        <span>Oylik sof sotuv</span>
+        <span className="text-right">Jami oylik to‘lov</span>
+      </div>
+      {rows.map((t) => {
+        const current = currentMax === t.upper_limit;
+        const extra = t.total_fee - minFee;
+        return (
+          <div
+            key={t.upper_limit}
+            className="grid items-center gap-3 rounded-2xl px-4 py-3"
+            style={{
+              gridTemplateColumns: "minmax(0,1.5fr) minmax(0,1fr)",
+              background: current ? "#EDF8DF" : "#fff",
+              border: `1px solid ${current ? "#B6DC8A" : C.line}`,
+              boxShadow: current ? "0 0 0 2px rgba(32,94,19,.12)" : "none",
+            }}
+            aria-current={current ? "true" : undefined}
+          >
+            <div className="min-w-0">
+              <div className="text-sm font-semibold" style={{ color: C.ink }}>
+                {nf.format(t.from)} – {nf.format(t.upper_limit)}
+                {current && (
+                  <span className="ml-2 rounded-full px-2 py-0.5 align-middle text-xs font-bold text-white" style={{ background: "#205E13" }}>Joriy</span>
+                )}
+              </div>
+              <div className="mt-0.5 text-xs" style={{ color: C.muted }}>
+                minimal {nf.format(minFee)}{extra > 0 ? ` + qo‘shimcha ${nf.format(extra)}` : ""}
+              </div>
+            </div>
+            <div className="text-right text-lg font-bold" style={{ color: current ? "#205E13" : C.ink }}>{fmt(t.total_fee)}</div>
+          </div>
+        );
+      })}
+      <p className="mt-2 rounded-xl p-3 text-xs" style={{ background: "#EEF3F0", color: C.muted }}>
+        {fmt(minFee)} minimal to‘lov jami summaga kiritilgan. Hisob bazasi: Vida Market orqali yakunlangan mahsulot savdosi (chegirma va qaytarishlardan keyin). 1 mlrd so‘mdan yuqori aylanma uchun tarif alohida aniqlanadi.
+      </p>
+    </div>
   );
 }
 
@@ -354,7 +382,7 @@ export default function FirmaBilling() {
       </section>
 
       {drawer === "tiers" && sum && (
-        <Drawer title="Barcha tariflar" onClose={() => setDrawer(null)}>
+        <Drawer title="Barcha tariflar" subtitle={`Tarif versiyasi: ${sum.tariff_version || "—"} · har oy uchun bitta qator qo‘llanadi`} onClose={() => setDrawer(null)}>
           <TariffTable tiers={sum.tiers} minFee={sum.min_fee_uzs} currentMax={sum.current_tier_max_uzs} />
         </Drawer>
       )}
