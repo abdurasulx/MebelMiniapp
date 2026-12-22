@@ -166,9 +166,9 @@ class ApiTests(BillingBase):
         self.client.force_authenticate(self.owner)
         r = self.client.get("/api/v1/market/billing/current/")
         self.assertEqual(r.status_code, 200, r.data)
-        self.assertEqual(r.data["turnover"], 8_400_000)
-        self.assertEqual(r.data["total"], 250_000)
-        self.assertEqual(r.data["next"]["difference"], 150_000)
+        self.assertEqual(r.data["net_sales_uzs"], 8_400_000)
+        self.assertEqual(r.data["estimated_fee_uzs"], 250_000)
+        self.assertEqual(r.data["next_difference_uzs"], 150_000)
         self.client.force_authenticate(self.buyer)
         self.assertEqual(self.client.get("/api/v1/market/billing/current/").status_code, 403)
 
@@ -305,3 +305,47 @@ class ClickPaymentTests(BillingBase):
             self.assertEqual(self.post(_prep(self.invoice, "110000.00"))["error"], -8)
             self.client.force_authenticate(self.owner)
             self.assertEqual(self.client.post(f"/api/v1/market/billing/invoices/{self.invoice.id}/payments/").status_code, 503)
+
+
+class SummaryApiTests(BillingBase):
+    def get(self, period=None):
+        self.client.force_authenticate(self.owner)
+        url = "/api/v1/market/billing/current/" + (f"?period={period}" if period else "")
+        return self.client.get(url)
+
+    def test_current_summary_fields_8_4m(self):
+        self.sale(8_400_000, timezone.now())
+        d = self.get().data
+        self.assertEqual(d["net_sales_uzs"], 8_400_000)
+        self.assertEqual(d["estimated_fee_uzs"], 250_000)
+        self.assertEqual(d["current_tier_max_uzs"], 10_000_000)
+        self.assertEqual(d["next_tier_start_uzs"], 10_000_001)
+        self.assertEqual(d["next_fee_uzs"], 400_000)
+        self.assertEqual(d["next_difference_uzs"], 150_000)
+        self.assertEqual(d["until_next_uzs"], 1_600_000)
+        self.assertEqual(d["mode"], "simulation")
+        self.assertEqual(d["period_status"], "open")
+        self.assertFalse(d["can_pay"])
+        self.assertEqual(len(d["tiers"]), 12)
+
+    def test_zero_sales_minimum_and_no_debt(self):
+        d = self.get().data
+        self.assertEqual(d["estimated_fee_uzs"], 50_000)
+        self.assertEqual(d["next_fee_uzs"], 80_000)
+        self.assertIsNone(d["amount_due_uzs"])  # noma'lum 0 ga aylantirilmaydi
+
+    def test_closed_period_uses_invoice_and_future_rejected(self):
+        self.sale(3_000_000, at(5))
+        services.close_period(self.company, PERIOD)
+        d = self.get("2026-03").data
+        self.assertEqual(d["period_status"], "closed")
+        self.assertEqual(d["estimated_fee_uzs"], 110_000)
+        self.assertEqual(d["amount_due_uzs"], 110_000)
+        self.assertEqual(self.get("2999-01").status_code, 400)
+        self.assertEqual(self.get("bad").status_code, 400)
+
+    def test_top_tier_has_no_fake_next(self):
+        self.sale(600_000_000, timezone.now())
+        d = self.get().data
+        self.assertTrue(d["max_tier_reached"])
+        self.assertIsNone(d["next_fee_uzs"])

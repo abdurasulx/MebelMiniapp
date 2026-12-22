@@ -37,18 +37,84 @@ class InvoiceSerializer(serializers.ModelSerializer):
         return payments.paid_amount(obj)
 
 
+def build_summary(company, period, now=None):
+    """Tanlangan davr xulosasi (hamma summa serverda). Yopilgan oyda hisob (invoice) qiymatlari ishlatiladi."""
+    from django.utils import timezone as tz
+
+    now = now or tz.now()
+    current_period = services.first_of_month(tz.localtime(now).date())
+    invoice = MarketInvoice.objects.filter(company=company, period=period, is_deleted=False).first()
+    r = services.compute(company, period, now=now)
+    version = (invoice.tariff_version if invoice and invoice.tariff_version_id else None) or r["version"]
+    tiers = [{"upper_limit": t.upper_limit, "total_fee": t.total_fee} for t in version.tiers.all()] if version else []
+    if invoice:
+        net, fee, minimum, status = invoice.turnover, invoice.total, invoice.min_part, invoice.status
+        extra = invoice.extra_part
+    else:
+        net, fee, minimum, status = r["turnover"], r["total"], r["min_part"], r["status"]
+        extra = r["extra_part"]
+    cur_tier = nxt = None
+    if version and status == MarketInvoice.Status.DUE:
+        cur_tier = services.tier_for(version, net)
+        if cur_tier:
+            nxt = version.tiers.filter(upper_limit__gt=cur_tier.upper_limit).order_by("upper_limit").first()
+    closed = bool(invoice) or period < current_period
+    due = payments.due_amount(invoice) if invoice else None
+    return {
+        "period": period.strftime("%Y-%m"),
+        "mode": "live" if payments.configured() else "simulation",
+        "period_status": "closed" if closed else "open",
+        "status": status,
+        "is_free_trial": status == MarketInvoice.Status.TRIAL,
+        "tariff_version": version.effective_from.isoformat() if version else None,
+        "net_sales_uzs": net,
+        "estimated_fee_uzs": fee if status == MarketInvoice.Status.DUE else None,
+        "minimum_component_uzs": minimum,
+        "extra_component_uzs": extra,
+        "is_partial": invoice.is_partial if invoice else r["is_partial"],
+        "active_days": invoice.active_days if invoice else r["active_days"],
+        "days_in_month": invoice.days_in_month if invoice else r["days_in_month"],
+        "min_fee_uzs": version.min_fee if version else None,
+        "current_tier_max_uzs": cur_tier.upper_limit if cur_tier else None,
+        "next_tier_start_uzs": (cur_tier.upper_limit + 1) if (cur_tier and nxt) else None,
+        "next_fee_uzs": nxt.total_fee if nxt else None,
+        "next_difference_uzs": (nxt.total_fee - cur_tier.total_fee) if (nxt and cur_tier) else None,
+        "until_next_uzs": (cur_tier.upper_limit - net) if (cur_tier and nxt) else None,
+        "max_tier_reached": bool(cur_tier and not nxt),
+        "amount_due_uzs": due,
+        "can_pay": bool(invoice and due and due > 0 and payments.configured()),
+        "invoice_id": str(invoice.id) if invoice else None,
+        "balance_uzs": services.balance(company),
+        "tiers": tiers,
+        "lines": invoice.lines if invoice else r["lines"],
+    }
+
+
 class CurrentBillingView(APIView):
-    """`GET /market/billing/current/` — shu oy taxminiy hisob (server hisoblaydi, klientga ishonilmaydi)."""
+    """`GET /market/billing/current/?period=YYYY-MM` — tanlangan davr xulosasi (standart: joriy oy, Toshkent vaqti).
+    Kelgusi oylar rad etiladi. Server firma va rolni tekshiradi."""
 
     permission_classes = (permissions.IsAuthenticated,)
 
     def get(self, request):
-        r = services.estimate_current(_own_company(request.user))
-        return Response({
-            "period": r["period"], "status": r["status"], "turnover": r["turnover"], "min_part": r["min_part"],
-            "extra_part": r["extra_part"], "total": r["total"], "active_days": r["active_days"],
-            "is_partial": r["is_partial"], "next": r["next"], "balance": r["balance"], "lines": r["lines"],
-        })
+        from datetime import date as _date
+
+        from django.utils import timezone as tz
+
+        company = _own_company(request.user)
+        today = tz.localtime(tz.now()).date()
+        raw = request.query_params.get("period")
+        if raw:
+            try:
+                y, m = (int(x) for x in raw.split("-"))
+                period = _date(y, m, 1)
+            except ValueError:
+                raise ValidationError({"period": "YYYY-MM"})
+            if period > _date(today.year, today.month, 1):
+                raise ValidationError({"period": "Kelgusi oyni tanlab bo'lmaydi"})
+        else:
+            period = _date(today.year, today.month, 1)
+        return Response(build_summary(company, period))
 
 
 class InvoiceListView(APIView):
