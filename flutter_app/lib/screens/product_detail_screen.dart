@@ -11,6 +11,7 @@ import '../locale_store.dart';
 import '../model_cache.dart';
 import '../models.dart';
 import '../theme.dart';
+import '../widgets/dimension_badge.dart';
 import '../widgets/dimension_box.dart';
 import '../widgets/like_button.dart';
 import '../widgets/price_block.dart';
@@ -407,7 +408,28 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
   /// Haqiqiy o'lcham bo'lmasa bo'lim umuman ko'rsatilmaydi.
   Widget _specsSection(Product p, LocaleStore loc) {
     final size = DimensionBox.resolve(_activeModel3d, _selectedVariant);
-    if (size == null) return const SizedBox.shrink();
+    final v = _selectedVariant;
+    // Belgi o'lcham chizmasi yo'q bo'lsa ham ko'rinadi (yoki "tasdiqlanmagan").
+    final badgeRow = Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      child: v?.dimensionBadge != null
+          ? Align(
+              alignment: Alignment.centerLeft,
+              child: DimensionBadge(
+                badge: v!.dimensionBadge,
+                accuracy: v.accuracyPercent,
+                modelIsAi: v.modelIsAi,
+                compact: false,
+              ),
+            )
+          : Text(loc.t('dim_unverified'), style: AppText.caption),
+    );
+    if (size == null) {
+      return Padding(
+        padding: const EdgeInsets.only(top: AppSpacing.lg),
+        child: badgeRow,
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(top: AppSpacing.xl),
       child: Column(
@@ -416,6 +438,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
           _sectionTitle(loc.t('dim_title')),
           const SizedBox(height: AppSpacing.sm),
           DimensionBox(widthM: size.w, heightM: size.h, depthM: size.d),
+          badgeRow,
         ],
       ),
     );

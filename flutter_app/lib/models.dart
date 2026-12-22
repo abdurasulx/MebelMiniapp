@@ -146,6 +146,12 @@ class Variant {
   /// Backend `pricing` bloki (bo'lsa — yagona haqiqat manbai).
   final PricingInfo? pricing;
 
+  /// PRO / AI Generated o'lcham belgisi — SERVER hisoblaydi ("pro", "ai_generated" yoki null).
+  /// Foiz faqat sinov tasdiqlangach keladi; klient o'zi qo'shmaydi.
+  final String? dimensionBadge;
+  final double? accuracyPercent;
+  final bool modelIsAi;
+
   Variant({
     required this.id,
     required this.name,
@@ -161,6 +167,9 @@ class Variant {
     this.effectiveBasePrice,
     this.discountPercent = 0,
     this.pricing,
+    this.dimensionBadge,
+    this.accuracyPercent,
+    this.modelIsAi = false,
   });
 
   double get basePriceValue => double.tryParse(basePrice) ?? 0;
@@ -206,6 +215,9 @@ class Variant {
         pricing: j['pricing'] is Map<String, dynamic>
             ? PricingInfo.fromJson(j['pricing'])
             : null,
+        dimensionBadge: j['dimension_badge'] as String?,
+        accuracyPercent: (j['accuracy_percent'] as num?)?.toDouble(),
+        modelIsAi: j['model_is_ai'] == true,
       );
 }
 
@@ -494,7 +506,13 @@ class Product {
     this.delivery,
     this.categoryImageUrl,
     this.renders = const [],
+    this.dimensionBadge,
+    this.accuracyPercent,
   });
+
+  /// Karta uchun PRO/AI belgisi (server hisoblaydi): PRO faqat barcha variantlarga umumiy bo'lsa.
+  final String? dimensionBadge;
+  final double? accuracyPercent;
 
   /// Kartochka/sahifada ko'rsatiladigan narx: backend `pricing` (eng arzon variant),
   /// bo'lmasa birinchi variantniki.
@@ -596,6 +614,8 @@ class Product {
         renders: (j['renders'] as List? ?? [])
             .map((e) => RenderGroup.fromJson(e as Map<String, dynamic>))
             .toList(),
+        dimensionBadge: j['dimension_badge'] as String?,
+        accuracyPercent: (j['accuracy_percent'] as num?)?.toDouble(),
       );
 }
 

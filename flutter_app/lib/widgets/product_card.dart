@@ -4,6 +4,7 @@ import '../locale_store.dart';
 import '../models.dart';
 import '../theme.dart';
 import '../screens/product_detail_screen.dart';
+import 'dimension_badge.dart';
 import 'like_button.dart';
 import 'price_block.dart';
 import '../net_image.dart';
@@ -67,7 +68,13 @@ class ProductCard extends StatelessWidget {
                     left: AppSpacing.sm,
                     right: AppSpacing.sm,
                     child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        Expanded(
+                          child: Wrap(
+                            spacing: 4,
+                            runSpacing: 4,
+                            children: [
                         if (hasAr)
                           Container(
                             padding: const EdgeInsets.symmetric(
@@ -99,7 +106,13 @@ class ProductCard extends StatelessWidget {
                               ],
                             ),
                           ),
-                        const Spacer(),
+                              DimensionBadge(
+                                badge: product.dimensionBadge,
+                                accuracy: product.accuracyPercent,
+                              ),
+                            ],
+                          ),
+                        ),
                         LikeButton(productId: product.id, product: product),
                       ],
                     ),
