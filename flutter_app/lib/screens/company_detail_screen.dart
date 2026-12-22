@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../api_client.dart';
 import '../auth_store.dart';
 import '../locale_store.dart';
 import '../models.dart';
-import 'product_detail_screen.dart';
 import '../theme.dart';
 import '../widgets/price_block.dart';
 import '../widgets/product_card.dart';
@@ -25,6 +25,10 @@ class CompanyDetailScreen extends StatefulWidget {
 class _CompanyDetailScreenState extends State<CompanyDetailScreen> {
   Company? _company;
   List<Product> _products = [];
+  bool _productsLoaded = false;
+  bool _productsFailed = false;
+  String _sort = 'default';
+  String _cat = '';
   List<Review> _reviews = [];
   String? _error;
   int _rating = 5;
@@ -53,14 +57,6 @@ class _CompanyDetailScreenState extends State<CompanyDetailScreen> {
           if (mounted) setState(() => _company = fresh);
         },
       );
-      final productsPage = await ApiClient.instance.get(
-        '/products/?company=${widget.companySlug}',
-        (j) => Paginated<Product>.fromJson(j, Product.fromJson),
-        cache: true,
-        onRefresh: (page) {
-          if (mounted) setState(() => _products = page.results);
-        },
-      );
       final reviewsPage = await ApiClient.instance.get(
         '/reviews/?company=${widget.companySlug}',
         (j) => Paginated<Review>.fromJson(j, Review.fromJson),
@@ -71,12 +67,54 @@ class _CompanyDetailScreenState extends State<CompanyDetailScreen> {
       );
       setState(() {
         _company = company;
-        _products = productsPage.results;
         _reviews = reviewsPage.results;
       });
+      _loadProducts();
     } catch (e) {
       setState(() => _error = friendlyError(e));
     }
+  }
+
+  /// Saralash butun natijaga qo'llanishi uchun barcha sahifalar yuklanadi
+  /// (do'konda mahsulotlar soni kichik; xavfsizlik uchun 10 sahifa chegarasi).
+  Future<void> _loadProducts() async {
+    setState(() => _productsFailed = false);
+    try {
+      final all = <Product>[];
+      String? path = '/products/?company=${widget.companySlug}';
+      for (var i = 0; path != null && i < 10; i++) {
+        final page = await ApiClient.instance.get(
+          path,
+          (j) => Paginated<Product>.fromJson(j, Product.fromJson),
+        );
+        all.addAll(page.results);
+        path = page.nextPath;
+      }
+      if (mounted) {
+        setState(() {
+          _products = all;
+          _productsLoaded = true;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _productsFailed = true);
+    }
+  }
+
+  List<Product> get _shownProducts {
+    var list = _products
+        .where((p) => _cat.isEmpty || p.categorySlug == _cat)
+        .toList();
+    if (_sort != 'default') {
+      double? price(Product p) => p.displayPricing?.finalPrice;
+      list.sort((a, b) {
+        final x = price(a), y = price(b);
+        if (x == null) return 1;
+        if (y == null) return -1;
+        return _sort == 'price_asc' ? x.compareTo(y) : y.compareTo(x);
+      });
+    }
+    return list;
   }
 
   void _toast(String text) {
@@ -254,26 +292,7 @@ class _CompanyDetailScreenState extends State<CompanyDetailScreen> {
               children: [
                 _Header(company: company),
                 const SizedBox(height: AppSpacing.xl),
-                _sectionTitle(loc.t('shop_products')),
-                const SizedBox(height: AppSpacing.md),
-                if (_products.isEmpty)
-                  _emptyBlock(
-                      Icons.inventory_2_outlined, loc.t('shop_no_products'))
-                else
-                  GridView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      mainAxisSpacing: 14,
-                      crossAxisSpacing: 14,
-                      childAspectRatio: 0.62,
-                    ),
-                    itemCount: _products.length,
-                    itemBuilder: (context, i) =>
-                        ProductCard(product: _products[i]),
-                  ),
+                ..._productsSection(loc),
                 const SizedBox(height: AppSpacing.xl),
                 _sectionTitle(
                   '${loc.t('shop_reviews_prefix')}${_reviews.length}${loc.t('shop_reviews_suffix')}',
@@ -359,7 +378,90 @@ class _CompanyDetailScreenState extends State<CompanyDetailScreen> {
     );
   }
 
-  Widget _emptyBlock(IconData icon, String text) {
+  List<Widget> _productsSection(LocaleStore loc) {
+    final shown = _shownProducts;
+    final cats = <String, String>{
+      for (final p in _products)
+        if (p.categorySlug != null) p.categorySlug!: p.categoryName ?? p.categorySlug!,
+    };
+    return [
+      Row(
+        children: [
+          Expanded(
+            child: _sectionTitle(
+                '${loc.t('shop_products')} (${shown.length})'),
+          ),
+          PopupMenuButton<String>(
+            tooltip: loc.t('shop_sort_default'),
+            initialValue: _sort,
+            onSelected: (v) => setState(() => _sort = v),
+            itemBuilder: (_) => [
+              PopupMenuItem(value: 'default', child: Text(loc.t('shop_sort_default'))),
+              PopupMenuItem(value: 'price_asc', child: Text(loc.t('shop_sort_cheap'))),
+              PopupMenuItem(value: 'price_desc', child: Text(loc.t('shop_sort_expensive'))),
+            ],
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+              child: const Icon(Icons.swap_vert_rounded),
+            ),
+          ),
+        ],
+      ),
+      if (cats.length > 1) ...[
+        SizedBox(
+          height: 48,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: [
+              for (final e in [MapEntry('', loc.t('shop_all')), ...cats.entries])
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(e.value),
+                    selected: _cat == e.key,
+                    onSelected: (_) => setState(() => _cat = e.key),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+      ],
+      if (_productsFailed)
+        _emptyBlock(Icons.cloud_off_rounded, loc.t('shop_load_failed'),
+            actionLabel: loc.t('loc_retry'), onAction: _loadProducts)
+      else if (!_productsLoaded)
+        const Padding(
+          padding: EdgeInsets.all(AppSpacing.xl),
+          child: Center(child: CircularProgressIndicator()),
+        )
+      else if (_products.isEmpty)
+        _emptyBlock(Icons.inventory_2_outlined, loc.t('shop_empty_store'))
+      else if (shown.isEmpty)
+        _emptyBlock(Icons.search_off_rounded, loc.t('shop_no_match'),
+            actionLabel: loc.t('shop_clear_filter'),
+            onAction: () => setState(() => _cat = ''))
+      else
+        GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            // Katta matn masshtabida kartalar balandroq (matn kesilmasin).
+            crossAxisCount: MediaQuery.sizeOf(context).width >= 600 ? 3 : 2,
+            mainAxisSpacing: 14,
+            crossAxisSpacing: 14,
+            childAspectRatio:
+                0.62 / MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.6),
+          ),
+          itemCount: shown.length,
+          itemBuilder: (context, i) =>
+              ProductCard(product: shown[i], showCompany: false),
+        ),
+    ];
+  }
+
+  Widget _emptyBlock(IconData icon, String text,
+      {String? actionLabel, VoidCallback? onAction}) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(
@@ -376,6 +478,8 @@ class _CompanyDetailScreenState extends State<CompanyDetailScreen> {
           Text(text,
               textAlign: TextAlign.center,
               style: const TextStyle(color: AppColors.textSecondary)),
+          if (actionLabel != null)
+            TextButton(onPressed: onAction, child: Text(actionLabel)),
         ],
       ),
     );
@@ -445,172 +549,342 @@ class _CompanyDetailScreenState extends State<CompanyDetailScreen> {
   }
 }
 
-class _Header extends StatelessWidget {
+class _Header extends StatefulWidget {
   final Company company;
   const _Header({required this.company});
+
+  @override
+  State<_Header> createState() => _HeaderState();
+}
+
+class _HeaderState extends State<_Header> {
+  bool _descOpen = false;
+
+  Company get company => widget.company;
+
+  /// Pastdan ochiladigan oyna: sarlavha, matn (qatorsiz cheklov), "Tushunarli".
+  Future<void> _info(String title, String text, LocaleStore loc,
+      {String? copyText}) {
+    return showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title,
+                  style: const TextStyle(
+                      fontSize: 18, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 10),
+              SelectableText(text, style: const TextStyle(fontSize: 15)),
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (copyText != null)
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.copy_rounded, size: 16),
+                      label: Text(loc.t('shop_copy')),
+                      onPressed: () async {
+                        await Clipboard.setData(ClipboardData(text: copyText));
+                        if (ctx.mounted) Navigator.of(ctx).pop();
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                              content: Text(loc.t('shop_address_copied'))));
+                        }
+                      },
+                    ),
+                  ElevatedButton(
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    child: Text(loc.t('shop_understood')),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Butun qator bosiladi; matn mavjud kenglikka moslashadi (Expanded + 2 qator).
+  Widget _row(IconData icon, String label, String value, VoidCallback? onTap) {
+    final content = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Row(
+        children: [
+          Icon(icon, size: 20, color: AppColors.textSecondary),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(label, style: AppText.caption),
+                Text(value,
+                    maxLines: 2,
+                    softWrap: true,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 14)),
+              ],
+            ),
+          ),
+          if (onTap != null)
+            const Icon(Icons.chevron_right, size: 18),
+        ],
+      ),
+    );
+    return onTap == null ? content : InkWell(onTap: onTap, child: content);
+  }
+
+  String _deliveryText(LocaleStore loc) {
+    final d = company.delivery;
+    if (d == null) return loc.t('shop_delivery_negotiable');
+    final hasDays = d.minDays > 0 && d.maxDays > 0;
+    final days = d.minDays == d.maxDays
+        ? '${d.minDays}'
+        : '${d.minDays}–${d.maxDays}';
+    if (d.free) {
+      return hasDays
+          ? '${loc.t('shop_delivery_free')} · $days'
+          : loc.t('shop_delivery_free');
+    }
+    if (d.price <= 0) return loc.t('shop_delivery_negotiable');
+    final price = "${formatSom(d.price.toStringAsFixed(0))} so'm";
+    return hasDays ? '$price · $days' : price;
+  }
+
+  bool get _deliveryHasDetail {
+    final d = company.delivery;
+    return d != null && (d.free || d.price > 0);
+  }
+
+  Widget _stat(String? value, String label) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
+        decoration: BoxDecoration(
+          color: AppColors.backgroundAlt,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Column(
+          children: [
+            Text(value ?? '',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.brand)),
+            Text(label,
+                textAlign: TextAlign.center, style: AppText.caption),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final tier = company.tier;
     final loc = context.watch<LocaleStore>();
+    final isNew = company.isNewSeller ?? ((tier?.reviewCount ?? 0) == 0);
+    final stats = <List<String?>>[
+      if (company.productCount != null)
+        ['${company.productCount}', loc.t('shop_stat_products')],
+      if (company.joinedYear != null)
+        ['${company.joinedYear}', loc.t('shop_stat_since')],
+      if (company.viloyatDisplay?.isNotEmpty == true)
+        [company.viloyatDisplay, loc.t('shop_stat_region')],
+    ];
+    final desc = company.description;
     return Container(
-      padding: const EdgeInsets.all(AppSpacing.lg),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: AppColors.card,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(color: AppColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: company.logoUrl != null
-                    ? Container(
-                        width: 64,
-                        height: 64,
-                        color: AppColors.card,
-                        padding: const EdgeInsets.all(4),
-                        child: netImage(
-                          company.logoUrl!,
-                          fit: BoxFit.contain,
-                          errorBuilder: (_, __, ___) => const Icon(
-                              Icons.storefront_rounded,
-                              color: AppColors.textDisabled),
-                        ),
-                      )
-                    : Container(
-                        width: 64,
-                        height: 64,
-                        color: AppColors.backgroundAlt,
-                        child: const Icon(Icons.storefront_rounded,
-                            color: AppColors.brand),
-                      ),
+          // Muqova: to'q yashil gradient (matnsiz).
+          Container(
+            height: 84,
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF174B38), Color(0xFF0F3527)],
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            company.name,
-                            style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Transform.translate(
+                  offset: const Offset(0, -32),
+                  child: Container(
+                    width: 72,
+                    height: 72,
+                    decoration: BoxDecoration(
+                      color: company.logoUrl != null
+                          ? Colors.white
+                          : const Color(0xFFDFF1E4),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: Colors.white, width: 4),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: company.logoUrl != null
+                        ? netImage(company.logoUrl!,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => const Icon(
+                                Icons.storefront_rounded,
+                                color: AppColors.textDisabled))
+                        : Center(
+                            child: Text(
+                              company.name.trim().isEmpty
+                                  ? '?'
+                                  : company.name
+                                      .trim()
+                                      .substring(
+                                          0,
+                                          company.name.trim().length < 2
+                                              ? 1
+                                              : 2)
+                                      .toUpperCase(),
+                              style: const TextStyle(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.brand),
                             ),
                           ),
-                        ),
-                        if (company.isVerified) ...[
-                          const SizedBox(width: 5),
-                          const VerifiedBadge(compact: true),
-                        ],
-                      ],
-                    ),
-                    if (tier != null) ...[
-                      const SizedBox(height: 4),
+                  ),
+                ),
+                Transform.translate(
+                  offset: const Offset(0, -20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Wrap(
-                        spacing: 8,
                         crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 6,
                         children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: _hexToColor(tier.color)
-                                  .withValues(alpha: 0.2),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Text(
-                              tier.label,
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: _hexToColor(tier.color),
-                                fontWeight: FontWeight.bold,
+                          Text(company.name,
+                              style: const TextStyle(
+                                  fontSize: 22, fontWeight: FontWeight.w800)),
+                          if (company.isVerified)
+                            InkWell(
+                              onTap: () => _info(loc.t('shop_verified_title'),
+                                  loc.t('shop_verified_text'), loc),
+                              child: const SizedBox(
+                                width: 48,
+                                height: 36,
+                                child: Center(
+                                    child: VerifiedBadge(compact: true)),
                               ),
                             ),
-                          ),
-                          if (tier.rating != null)
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(Icons.star_rounded,
-                                    size: 15, color: AppColors.star),
-                                const SizedBox(width: 2),
-                                Text(
-                                  '${tier.rating!.toStringAsFixed(1)} (${tier.reviewCount})',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.textSecondary,
-                                  ),
-                                ),
-                              ],
-                            ),
                         ],
                       ),
+                      const SizedBox(height: 2),
+                      if (isNew)
+                        Text(loc.t('shop_new_seller'),
+                            style: const TextStyle(
+                                fontSize: 13, color: AppColors.textSecondary))
+                      else if (tier?.rating != null)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.star_rounded,
+                                size: 16, color: AppColors.star),
+                            const SizedBox(width: 3),
+                            Text(
+                              '${tier!.rating!.toStringAsFixed(1)} · ${tier.reviewCount} ${loc.t('shop_reviews_count')}',
+                              style: const TextStyle(
+                                  fontSize: 13,
+                                  color: AppColors.textSecondary),
+                            ),
+                          ],
+                        ),
                     ],
-                  ],
-                ),
-              ),
-            ],
-          ),
-          if (company.description?.isNotEmpty == true) ...[
-            const SizedBox(height: 10),
-            Text(
-              company.description!,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ],
-          if (company.address?.isNotEmpty == true ||
-              company.mapUrl != null) ...[
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                const Icon(Icons.location_on,
-                    size: 14, color: AppColors.textSecondary),
-                const SizedBox(width: 4),
-                if (company.address?.isNotEmpty == true)
-                  Text(
-                    company.address!,
-                    style: const TextStyle(
-                        fontSize: 12, color: AppColors.textSecondary),
                   ),
-                if (company.mapUrl != null) ...[
-                  const SizedBox(width: 6),
-                  GestureDetector(
-                    onTap: () => launchUrl(Uri.parse(company.mapUrl!),
-                        mode: LaunchMode.externalApplication),
-                    child: Text(
-                      loc.t('shop_view_on_map'),
-                      style: const TextStyle(
-                          fontSize: 12,
-                          color: AppColors.info,
-                          decoration: TextDecoration.underline),
+                ),
+                if (desc?.isNotEmpty == true)
+                  Transform.translate(
+                    offset: const Offset(0, -10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(desc!,
+                            maxLines: _descOpen ? null : 3,
+                            overflow: _descOpen ? null : TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.bodyMedium),
+                        if (desc.length > 140)
+                          TextButton(
+                            style: TextButton.styleFrom(
+                                padding: EdgeInsets.zero,
+                                minimumSize: const Size(48, 36)),
+                            onPressed: () =>
+                                setState(() => _descOpen = !_descOpen),
+                            child: Text(_descOpen
+                                ? loc.t('shop_less')
+                                : loc.t('shop_more')),
+                          ),
+                      ],
                     ),
                   ),
+                if (stats.isNotEmpty)
+                  Row(
+                    children: [
+                      for (var i = 0; i < stats.length; i++) ...[
+                        if (i > 0) const SizedBox(width: 8),
+                        _stat(stats[i][0], stats[i][1]!),
+                      ],
+                    ],
+                  ),
+                if (company.addressShort?.isNotEmpty == true)
+                  _row(
+                    Icons.location_on_outlined,
+                    loc.t('shop_address_label'),
+                    company.addressShort!,
+                    () => _info(loc.t('shop_address_label'),
+                        company.addressFull ?? company.addressShort!, loc,
+                        copyText: company.addressFull ?? company.addressShort),
+                  )
+                else if (company.address?.isNotEmpty == true)
+                  _row(
+                    Icons.location_on_outlined,
+                    loc.t('shop_address_label'),
+                    company.address!,
+                    () => _info(loc.t('shop_address_label'), company.address!,
+                        loc,
+                        copyText: company.address),
+                  ),
+                _row(
+                  Icons.local_shipping_outlined,
+                  loc.t('shop_delivery_label'),
+                  _deliveryText(loc),
+                  _deliveryHasDetail
+                      ? () => _info(loc.t('shop_delivery_label'),
+                          '${_deliveryText(loc)}\n\n${loc.t('shop_delivery_note')}', loc)
+                      : null,
+                ),
+                if (company.socialLinks.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  _SocialLinksRow(links: company.socialLinks),
                 ],
               ],
             ),
-          ],
-          if (company.socialLinks.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            _SocialLinksRow(links: company.socialLinks),
-          ],
+          ),
         ],
       ),
     );
-  }
-
-  Color _hexToColor(String hex) {
-    final cleaned = hex.replaceFirst('#', '');
-    return Color(int.parse('FF$cleaned', radix: 16));
   }
 }
 
