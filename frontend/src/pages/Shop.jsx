@@ -114,19 +114,19 @@ export default function Shop() {
 
   if (error && !company)
     return (
-      <div className="mx-auto max-w-7xl px-4 py-6 lg:px-8 lg:py-8">
+      <div className="mx-auto page-wide px-4 py-6 lg:px-8 lg:py-8">
         <div className="error">{error}</div>
       </div>
     );
   if (!company)
     return (
-      <div className="mx-auto max-w-7xl px-4 py-6 lg:px-8 lg:py-8" style={{ color: "var(--muted)" }}>
+      <div className="mx-auto page-wide px-4 py-6 lg:px-8 lg:py-8" style={{ color: "var(--muted)" }}>
         {t("product_loading")}
       </div>
     );
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6 lg:px-8 lg:py-8">
+    <div className="mx-auto page-wide px-4 py-6 lg:px-8 lg:py-8">
       {/* Muqova + profil */}
       <div className="mb-6 overflow-hidden rounded-3xl" style={{ background: "#fff", border: "1px solid var(--border)" }}>
         <div
@@ -277,7 +277,7 @@ export default function Shop() {
           <button type="button" className="font-semibold underline" onClick={loadProducts}>Qayta urinish</button>
         </p>
       ) : products === null ? (
-        <div className="mb-10 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5" aria-busy="true">
+        <div className="mb-10 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 min-[1920px]:grid-cols-6" aria-busy="true">
           {Array.from({ length: 4 }).map((_, i) => (
             <div key={i} className="aspect-[3/4] animate-pulse rounded-2xl" style={{ background: "#e7e8e3" }} />
           ))}
@@ -290,7 +290,7 @@ export default function Shop() {
           <button type="button" className="font-semibold underline" onClick={() => setCat("")}>Filtrni tozalash</button>
         </p>
       ) : (
-        <div className="mb-10 grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4 xl:grid-cols-5">
+        <div className="mb-10 grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4 xl:grid-cols-5 min-[1920px]:grid-cols-6">
           {shown.map((p) => (
             <ShopProductCard key={p.id} p={p} />
           ))}

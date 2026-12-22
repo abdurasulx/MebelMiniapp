@@ -393,13 +393,13 @@ export default function ProductDetail() {
 
   if (error && !p)
     return (
-      <div className="mx-auto max-w-7xl px-4 py-6 lg:px-8 lg:py-8">
+      <div className="mx-auto page-wide px-4 py-6 lg:px-8 lg:py-8">
         <div className="error">{error}</div>
       </div>
     );
   if (!p)
     return (
-      <div className="mx-auto max-w-7xl px-4 py-6 lg:px-8 lg:py-8" style={{ color: "var(--muted)" }}>
+      <div className="mx-auto page-wide px-4 py-6 lg:px-8 lg:py-8" style={{ color: "var(--muted)" }}>
         {t("product_loading")}
       </div>
     );
@@ -417,7 +417,7 @@ export default function ProductDetail() {
   ) : null;
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6 lg:px-8 lg:py-8">
+    <div className="mx-auto page-wide px-4 py-6 lg:px-8 lg:py-8">
       <h1 className="mb-2 text-2xl font-bold">{p.name_uz}</h1>
       {likeError && <div className="error mb-4">{likeError}</div>}
       <SellerCard

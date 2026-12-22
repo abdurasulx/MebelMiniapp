@@ -62,7 +62,7 @@ export default function StoreFooter() {
   const device = detectDevice();
   return (
     <footer className="mt-auto" style={{ background: "var(--brand-surface)", borderTop: "1px solid var(--border)", color: "var(--brand-surface-text)" }}>
-      <div className="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-8 md:flex-row md:items-center md:justify-between lg:px-8">
+      <div className="mx-auto flex page-wide flex-col gap-5 px-4 py-8 md:flex-row md:items-center md:justify-between lg:px-8">
         <div>
           <div className="text-lg font-bold">{title}</div>
           <div className="text-sm" style={{ color: "var(--brand-surface-muted)" }}>{subtitle}</div>
@@ -72,7 +72,7 @@ export default function StoreFooter() {
           {device !== "ios" && <Badge href={PLAY_STORE} mark={<PlayMark />} small={small} name="Google Play" />}
         </div>
       </div>
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 pb-6 text-xs lg:px-8" style={{ color: "var(--brand-surface-muted)" }}>
+      <div className="mx-auto flex page-wide flex-wrap items-center justify-between gap-3 px-4 pb-6 text-xs lg:px-8" style={{ color: "var(--brand-surface-muted)" }}>
         <span>© {new Date().getFullYear()} VIDA Market</span>
         <span className="flex gap-4">
           <Link to="/privacy" className="hover:underline">{privacy}</Link>

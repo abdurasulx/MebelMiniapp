@@ -46,7 +46,7 @@ export default function Liked() {
           <Link to="/" className="btn btn-brand">Katalogga o'tish</Link>
         </div>
       )}
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 min-[1920px]:grid-cols-6">
         {likes.map(({ product_detail: p }) => (
           <div key={p.id} className="card relative overflow-hidden">
             <button

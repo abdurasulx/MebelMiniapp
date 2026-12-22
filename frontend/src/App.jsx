@@ -290,7 +290,7 @@ function MarketLayout({ children }) {
           borderBottom: "1px solid var(--border)",
         }}
       >
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 lg:px-8">
+        <div className="mx-auto flex page-wide items-center justify-between gap-3 px-4 lg:px-8">
         <Link to="/" className="flex shrink-0 items-center gap-2 font-bold">
           <img src="/logo-mark.png" alt="" width={26} height={26} className="rounded-md" /> <BrandLogo />
         </Link>

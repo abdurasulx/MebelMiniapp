@@ -346,3 +346,8 @@ body {
   padding: 5px 12px;
   pointer-events: none;
 }
+
+/* Do'kon (market) kontent kengligi: ekranga qarab kengayadi (avval 1280 px da qotib qolgan edi). */
+.page-wide { max-width: 80rem; }
+@media (min-width: 1536px) { .page-wide { max-width: 92rem; } }
+@media (min-width: 1920px) { .page-wide { max-width: 105rem; } }

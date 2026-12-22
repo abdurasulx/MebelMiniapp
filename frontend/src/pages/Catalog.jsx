@@ -190,7 +190,7 @@ export default function Catalog() {
   const targetPortalURL = showPortalNotice ? portalURLFor(targetPortal) : null;
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6 lg:px-8 lg:py-8">
+    <div className="mx-auto page-wide px-4 py-6 lg:px-8 lg:py-8">
       {showPortalNotice && (
         <div
           className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl px-5 py-3 text-sm"
@@ -409,7 +409,7 @@ export default function Catalog() {
         )
       )}
 
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 sm:gap-5 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 min-[1920px]:grid-cols-6">
         {shown.map((p) => (
           <Link
             to={`/products/${p.id}`}
