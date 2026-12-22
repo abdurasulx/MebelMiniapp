@@ -21,6 +21,12 @@ struct CartItem: Codable, Identifiable {
     // shu ID orqali serverga ham yetkaziladi (qidiruv/asosiy sahifa reytingi
     // uchun "savatda turgan aktivligi" signali, qarang backend apps/cart).
     var serverId: String?
+    /// Buyurtmaga kiradimi (eski saqlangan savatda yo'q — shunda true).
+    var selectedFlag: Bool?
+    var selected: Bool {
+        get { selectedFlag ?? true }
+        set { selectedFlag = newValue }
+    }
 
     init(
         productId: String, productName: String, imageUrl: String?,
@@ -57,6 +63,9 @@ final class CartStore: ObservableObject {
     private static let prefKey = "fp.cart"
 
     @Published private(set) var items: [CartItem] = []
+    /// "cash" — naqd; "installment" — nasiya.
+    @Published var mode: String = "cash"
+    var isInstallment: Bool { mode == "installment" }
 
     var count: Int { items.reduce(0) { $0 + $1.qty } }
     var total: Double { items.reduce(0) { $0 + $1.subtotal } }
@@ -65,11 +74,62 @@ final class CartStore: ObservableObject {
         Dictionary(grouping: items, by: \.companyId)
     }
 
+    // ---- Belgilash: buyurtma BITTA firmadan, faqat belgilangan mahsulotlar ----
+    var selectedItems: [CartItem] { items.filter { $0.selected } }
+    var selectedCount: Int { selectedItems.reduce(0) { $0 + $1.qty } }
+    var selectedTotal: Double { selectedItems.reduce(0) { $0 + $1.subtotal } }
+
+    /// Birinchi belgilangan mahsulot firmasi: qolgan firmalar o'chiq (keyingi buyurtmada).
+    var lockedCompanyId: String? { items.first(where: { $0.selected })?.companyId }
+
+    func canSelect(_ item: CartItem) -> Bool {
+        guard let locked = lockedCompanyId else { return true }
+        return locked == item.companyId
+    }
+
+    /// Faqat birinchi belgilangan firma belgilangan qoladi (eski saqlangan savat / yangi mahsulot uchun).
+    private func normalizeSelection() {
+        guard let locked = lockedCompanyId else { return }
+        for idx in items.indices where items[idx].companyId != locked { items[idx].selected = false }
+    }
+
+    func toggleSelected(_ item: CartItem) {
+        guard let idx = items.firstIndex(where: { $0.id == item.id }) else { return }
+        if !items[idx].selected && !canSelect(items[idx]) { return }
+        items[idx].selected.toggle()
+        persist()
+    }
+
+    func setCompanySelected(_ companyId: String, _ value: Bool) {
+        let idxs = items.indices.filter { items[$0].companyId == companyId }
+        if value, let first = idxs.first, !canSelect(items[first]) { return }
+        for i in idxs { items[i].selected = value }
+        persist()
+    }
+
+    /// Buyurtma berilgan mahsulotlarni olib tashlaydi; navbatdagi firma avtomatik belgilanadi.
+    func removeOrdered(_ done: [CartItem]) {
+        let ids = Set(done.map(\.id))
+        let removed = items.filter { ids.contains($0.id) }
+        items.removeAll { ids.contains($0.id) }
+        if !items.isEmpty && !items.contains(where: { $0.selected }) {
+            let next = items[0].companyId
+            for i in items.indices { items[i].selected = items[i].companyId == next }
+        }
+        persist()
+        for item in removed {
+            if let serverId = item.serverId {
+                Task { try? await APIClient.shared.delete("/cart-items/\(serverId)/") }
+            }
+        }
+    }
+
     func load() {
         guard let data = UserDefaults.standard.data(forKey: Self.prefKey),
               let decoded = try? JSONDecoder().decode([CartItem].self, from: data)
         else { return }
         items = decoded
+        normalizeSelection()
     }
 
     private func persist() {
@@ -96,9 +156,11 @@ final class CartStore: ObservableObject {
                 width: variant.widthValue, height: variant.heightValue, depth: variant.depthValue,
                 unitM3Price: variant.effectivePriceValue, qty: qty
             )
-            items.append(item)
+            var added = item
+            added.selected = canSelect(item)
+            items.append(added)
             persist()
-            Task { await syncAdd(item) }
+            Task { await syncAdd(added) }
         }
     }
 

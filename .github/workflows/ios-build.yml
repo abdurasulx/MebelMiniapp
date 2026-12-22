@@ -4,7 +4,7 @@ name: iOS build
 
 on:
   push:
-    branches: [fix/mobile-white-on-brand]
+    branches: [feat/cart-web-ios]
   workflow_dispatch:
 
 jobs:

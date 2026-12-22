@@ -16,6 +16,10 @@ struct CartView: View {
     // Google/Telegram orqali kirgan-u hali telefonini tasdiqlamagan
     // foydalanuvchi uchun backend 403 qaytaradi — qarang checkout().
     @State private var showPhoneVerify = false
+    // Nasiya: server `available: true` demaguncha o'chiq ("Tez orada"). Muddatlar serverdan.
+    @State private var installmentAvailable = false
+    @State private var months: [Int] = []
+    @State private var selectedMonths = 0
 
     var body: some View {
         NavigationStack {
@@ -27,15 +31,79 @@ struct CartView: View {
                 }
             }
             .navigationTitle(locale.t("cart_title"))
+            .task { await loadRates() }
         }
     }
 
-    private var companyGroups: [(id: String, name: String, items: [CartItem], subtotal: Double)] {
+    private var companyGroups: [(id: String, name: String, items: [CartItem], selectedSubtotal: Double)] {
         cart.byCompany
             .map { id, items in
-                (id: id, name: items.first?.companyName ?? "", items: items, subtotal: items.reduce(0) { $0 + $1.subtotal })
+                (id: id, name: items.first?.companyName ?? "", items: items,
+                 selectedSubtotal: items.filter { $0.selected }.reduce(0) { $0 + $1.subtotal })
             }
             .sorted { $0.name < $1.name }
+    }
+
+    private func loadRates() async {
+        struct Term: Decodable {}
+        struct Provider: Decodable { let available: Bool?; let terms: [String: Term]? }
+        struct Rates: Decodable { let providers: [String: Provider]? }
+        guard let rates: Rates = try? await APIClient.shared.get("/installments/rates/") else { return }
+        let uzum = rates.providers?["uzum"]
+        let list = (uzum?.terms?.keys.compactMap { Int($0) } ?? []).sorted()
+        installmentAvailable = (uzum?.available == true) && !list.isEmpty
+        months = list
+        if selectedMonths == 0, let first = list.first { selectedMonths = first }
+    }
+
+    private var paymentModeSection: some View {
+        Section {
+            HStack(spacing: 8) {
+                modeButton("cash", locale.t("cart_pay_cash"), enabled: true, hint: nil)
+                modeButton("installment", locale.t("cart_pay_installment"), enabled: installmentAvailable,
+                           hint: installmentAvailable ? nil : locale.t("cart_installment_soon"))
+            }
+            .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
+            if cart.isInstallment {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(months, id: \.self) { m in
+                            Button { selectedMonths = m } label: {
+                                Text("\(m) \(locale.t("cart_months"))").font(.subheadline).bold()
+                                    .padding(.horizontal, 14).frame(minHeight: 44)
+                                    .background(selectedMonths == m ? Color.brand : Color.appBackgroundAlt)
+                                    .foregroundStyle(selectedMonths == m ? Color.white : Color.brand)
+                                    .clipShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            if companyGroups.count > 1 {
+                Label(locale.t("cart_one_firm_note"), systemImage: "info.circle")
+                    .font(.footnote).foregroundStyle(Color.textSecondary)
+            }
+        }
+    }
+
+    private func modeButton(_ value: String, _ title: String, enabled: Bool, hint: String?) -> some View {
+        let active = cart.mode == value
+        return Button {
+            cart.mode = value
+        } label: {
+            VStack(spacing: 2) {
+                Text(title).font(.subheadline).bold()
+                if let hint { Text(hint).font(.caption2) }
+            }
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background(active ? Color.brand : Color.appBackgroundAlt)
+            .foregroundStyle(active ? Color.white : Color.brand)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .opacity(enabled ? 1 : 0.5)
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
     }
 
     private var empty: some View {
@@ -49,39 +117,57 @@ struct CartView: View {
 
     private var content: some View {
         Form {
-            // Firma bo'yicha guruhlangan: har firma alohida buyurtma bo'ladi.
+            paymentModeSection
+            // Firma bo'yicha guruhlangan; buyurtma bitta firmadan, faqat belgilanganlar yuboriladi.
             ForEach(companyGroups, id: \.id) { group in
+                let first = group.items.first
+                let locked = first.map { !cart.canSelect($0) } ?? false
+                let allSelected = group.items.allSatisfy { $0.selected }
                 Section {
-                    ForEach(group.items) { item in cartRow(item) }
-                    HStack {
-                        Label(locale.t("delivery_title"), systemImage: "shippingbox")
-                            .font(.footnote).foregroundStyle(Color.textSecondary)
-                        Spacer()
-                        Text(locale.t("cart_delivery_note"))
-                            .font(.footnote).foregroundStyle(Color.textSecondary)
-                    }
+                    ForEach(group.items) { item in cartRow(item, locked: locked) }
                     HStack {
                         Text(locale.t("cart_total")).font(.footnote)
                         Spacer()
-                        Text("\(String(format: "%.0f", group.subtotal).formattedSom) so'm")
+                        Text("\(String(format: "%.0f", group.selectedSubtotal).formattedSom) so'm")
                             .font(.footnote).bold()
                     }
                 } header: {
-                    Text(group.name).font(.subheadline).bold().foregroundStyle(Color.textPrimary)
+                    HStack(spacing: 8) {
+                        Button {
+                            cart.setCompanySelected(group.id, !allSelected)
+                        } label: {
+                            Image(systemName: allSelected ? "checkmark.square.fill" : (group.items.contains { $0.selected } ? "minus.square.fill" : "square"))
+                                .font(.title3).foregroundStyle(locked ? Color.textDisabled : Color.brand)
+                                .frame(width: 44, height: 44)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(locked)
+                        .accessibilityLabel(locale.t("cart_select_firm"))
+                        Text(group.name).font(.subheadline).bold()
+                            .foregroundStyle(locked ? Color.textDisabled : Color.textPrimary)
+                        Spacer()
+                        if locked {
+                            Text(locale.t("cart_other_firm_locked")).font(.caption2).foregroundStyle(Color.textSecondary)
+                        }
+                    }
                 }
+                .opacity(locked ? 0.5 : 1)
             }
             Section {
                 HStack {
-                    Text(locale.t("cart_total"))
+                    Text("\(locale.t("cart_total")) (\(cart.selectedCount))")
                     Spacer()
-                    Text("\(String(format: "%.0f", cart.total).formattedSom) so'm").bold()
+                    Text("\(String(format: "%.0f", cart.selectedTotal).formattedSom) so'm").bold()
+                }
+                if cart.selectedItems.isEmpty {
+                    Text(locale.t("cart_pick_something")).font(.footnote).foregroundStyle(Color.textSecondary)
                 }
             }
             Section {
                 Button(action: checkout) {
                     if busy { ProgressView() } else { Text(locale.t("cart_submit")).bold() }
                 }
-                .disabled(busy)
+                .disabled(busy || cart.selectedItems.isEmpty)
                 .frame(maxWidth: .infinity)
                 .listRowBackground(Color.brand)
                 .foregroundStyle(Color.white)
@@ -98,8 +184,17 @@ struct CartView: View {
         }
     }
 
-    private func cartRow(_ item: CartItem) -> some View {
+    private func cartRow(_ item: CartItem, locked: Bool) -> some View {
         HStack(spacing: 10) {
+            Button { cart.toggleSelected(item) } label: {
+                Image(systemName: item.selected ? "checkmark.square.fill" : "square")
+                    .font(.title3).foregroundStyle(locked ? Color.textDisabled : Color.brand)
+                    .frame(width: 36, height: 44)
+            }
+            .buttonStyle(.plain)
+            .disabled(locked)
+            .accessibilityLabel(item.productName)
+
             CachedAsyncImage(url: URL(string: item.imageUrl ?? "")) { phase in
                 if let image = phase.image {
                     image.resizable().aspectRatio(contentMode: .fill)
@@ -152,21 +247,30 @@ struct CartView: View {
             let variant: String; let width: Double; let height: Double
             let depth: Double; let quantity: Int
         }
-        struct Body: Encodable { let latitude: Double?; let longitude: Double?; let items: [Item] }
+        struct Body: Encodable {
+            let latitude: Double?; let longitude: Double?; let items: [Item]
+            let paymentMethod: String?; let installmentProvider: String?; let installmentMonths: Int?
+        }
         struct AnyOrder: Decodable { let id: String }
+
+        let picked = cart.selectedItems
+        guard !picked.isEmpty else { busy = false; errorMessage = locale.t("cart_pick_something"); return }
+        let installment = cart.isInstallment
 
         Task {
             do {
-                for group in cart.byCompany.values {
-                    let body = Body(
-                        latitude: location.lat, longitude: location.lng,
-                        items: group.map {
-                            Item(variant: $0.variantId, width: $0.width, height: $0.height, depth: $0.depth, quantity: $0.qty)
-                        }
-                    )
-                    let _: AnyOrder = try await APIClient.shared.post("/orders/", body: body, auth: true)
-                }
-                cart.clear()
+                // Buyurtma BITTA firmadan: belgilanganlar yuboriladi, qolganlari savatda qoladi.
+                let body = Body(
+                    latitude: location.lat, longitude: location.lng,
+                    items: picked.map {
+                        Item(variant: $0.variantId, width: $0.width, height: $0.height, depth: $0.depth, quantity: $0.qty)
+                    },
+                    paymentMethod: installment ? "installment" : nil,
+                    installmentProvider: installment ? "uzum" : nil,
+                    installmentMonths: installment ? selectedMonths : nil
+                )
+                let _: AnyOrder = try await APIClient.shared.post("/orders/", body: body, auth: true)
+                cart.removeOrdered(picked)
                 didSucceed = true
             } catch let error as APIError {
                 if case .server(let msg, let statusCode) = error, statusCode == 403, msg.contains("tasdiqlang") {
