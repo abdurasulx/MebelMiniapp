@@ -349,3 +349,78 @@ class SummaryApiTests(BillingBase):
         d = self.get().data
         self.assertTrue(d["max_tier_reached"])
         self.assertIsNone(d["next_fee_uzs"])
+
+
+@override_settings(**CLICK)
+class TestInvoiceTests(BillingBase):
+    url = "/api/v1/admin/market/test-invoices/"
+
+    def setUp(self):
+        super().setUp()
+        self.admin = User.objects.create_user(email="adm@t.uz", password="x", role=User.Role.PLATFORM_ADMIN)
+
+    def create(self, amount=5000, **kw):
+        self.client.force_authenticate(self.admin)
+        return self.client.post(self.url, {"company": self.company.slug, "amount": amount, **kw}, format="json")
+
+    def test_admin_only(self):
+        self.client.force_authenticate(self.owner)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.assertEqual(self.client.post(self.url, {"company": self.company.slug, "amount": 5000}, format="json").status_code, 403)
+        self.assertEqual(self.create().status_code, 201)
+
+    def test_amount_bounds_and_unknown_company(self):
+        self.assertEqual(self.create(999).status_code, 400)
+        self.assertEqual(self.create(5_000_001).status_code, 400)
+        self.assertEqual(self.create("abc").status_code, 400)
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self.client.post(self.url, {"company": "yo'q", "amount": 5000}, format="json").status_code, 400)
+
+    def test_does_not_touch_real_month_invoice_or_turnover(self):
+        self.sale(3_000_000, at(5))
+        self.create(5000)
+        inv, created = services.close_period(self.company, PERIOD)
+        self.assertTrue(created)
+        self.assertFalse(inv.is_test)
+        self.assertEqual(inv.total, 110_000)
+        self.assertEqual(MarketInvoice.objects.filter(company=self.company, is_test=True).count(), 1)
+        # real hisob qayta yopilsa dublikat yo'q, sinov hisoblar soni ham ko'paymaydi
+        self.assertFalse(services.close_period(self.company, PERIOD)[1])
+
+    def test_several_test_invoices_allowed(self):
+        self.create(5000)
+        self.create(7000)
+        self.assertEqual(MarketInvoice.objects.filter(is_test=True).count(), 2)
+
+    def test_firm_pays_test_invoice_through_click(self):
+        inv_id = self.create(5000).data["id"]
+        self.client.force_authenticate(self.owner)
+        lst = self.client.get("/api/v1/market/billing/invoices/").data
+        row = next(i for i in lst if i["id"] == inv_id)
+        self.assertTrue(row["is_test"])
+        self.assertEqual(row["due_amount"], 5000)
+        link = self.client.post(f"/api/v1/market/billing/invoices/{inv_id}/payments/", {}, format="json")
+        self.assertEqual(link.status_code, 200, link.data)
+        self.assertIn("amount=5000.00", link.data["payment_url"])
+        invoice = MarketInvoice.objects.get(pk=inv_id)
+        self.client.force_authenticate(None)
+        prep = self.client.post("/api/v1/payments/click/", _prep(invoice, "5000.00"), format="multipart").json()
+        self.assertEqual(prep["error"], 0, prep)
+        comp = self.client.post("/api/v1/payments/click/", _comp(invoice, "5000.00", prep["merchant_prepare_id"]), format="multipart").json()
+        self.assertEqual(comp["error"], 0, comp)
+        invoice.refresh_from_db()
+        self.assertIsNotNone(invoice.paid_at)
+        self.client.force_authenticate(self.admin)
+        rows = self.client.get(self.url).data["items"]
+        self.assertEqual(rows[0]["payments"][0]["status"], "paid")
+        self.assertEqual(rows[0]["due_amount"], 0)
+
+    def test_delete_only_unpaid_without_attempts(self):
+        a = self.create(5000).data["id"]
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self.client.delete(f"{self.url}?id={a}").status_code, 204)
+        b = self.create(5000).data["id"]
+        invoice = MarketInvoice.objects.get(pk=b)
+        self.client.post("/api/v1/payments/click/", _prep(invoice, "5000.00", trans=777), format="multipart")
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self.client.delete(f"{self.url}?id={b}").status_code, 400)

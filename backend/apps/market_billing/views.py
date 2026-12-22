@@ -25,7 +25,8 @@ class InvoiceSerializer(serializers.ModelSerializer):
     class Meta:
         model = MarketInvoice
         fields = ("id", "period", "status", "status_display", "turnover", "min_part", "extra_part", "total",
-                  "active_days", "days_in_month", "is_partial", "due_date", "paid_at", "due_amount", "paid_amount")
+                  "active_days", "days_in_month", "is_partial", "due_date", "paid_at", "due_amount", "paid_amount",
+                  "is_test", "note")
 
     due_amount = serializers.SerializerMethodField()
     paid_amount = serializers.SerializerMethodField()
@@ -43,7 +44,7 @@ def build_summary(company, period, now=None):
 
     now = now or tz.now()
     current_period = services.first_of_month(tz.localtime(now).date())
-    invoice = MarketInvoice.objects.filter(company=company, period=period, is_deleted=False).first()
+    invoice = MarketInvoice.objects.filter(company=company, period=period, is_deleted=False, is_test=False).first()
     r = services.compute(company, period, now=now)
     version = (invoice.tariff_version if invoice and invoice.tariff_version_id else None) or r["version"]
     tiers = [{"upper_limit": t.upper_limit, "total_fee": t.total_fee} for t in version.tiers.all()] if version else []
@@ -208,3 +209,57 @@ class ClickCallbackView(APIView):
 
     def post(self, request):
         return Response(payments.handle(request.data))
+
+
+class AdminTestInvoicesView(APIView):
+    """`GET/POST /admin/market/test-invoices/` — FAQAT platforma admini. Click'ni sinash uchun firma nomiga
+    kichik summali SINOV hisobi yaratadi; firma uni "Market tarifi" sahifasida to'laydi. Haqiqiy oy hisobi,
+    aylanma va tarifga ta'sir qilmaydi."""
+
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def _admin(self, request):
+        if request.user.role != "platform_admin":
+            raise PermissionDenied("Faqat platforma administratori")
+
+    @staticmethod
+    def _row(inv):
+        pays = [
+            {"status": p.status, "amount": p.amount, "click_trans_id": p.click_trans_id,
+             "paid_at": p.paid_at, "created_at": p.created_at}
+            for p in inv.payments.all().order_by("created_at")
+        ]
+        return {
+            "id": str(inv.id), "company": inv.company.name, "company_slug": inv.company.slug, "amount": inv.total,
+            "note": inv.note, "created_at": inv.created_at, "paid_at": inv.paid_at,
+            "due_amount": payments.due_amount(inv), "payments": pays,
+        }
+
+    def get(self, request):
+        self._admin(request)
+        qs = MarketInvoice.objects.filter(is_test=True, is_deleted=False).select_related("company").prefetch_related("payments")[:50]
+        return Response({"click_configured": payments.configured(), "items": [self._row(i) for i in qs]})
+
+    def post(self, request):
+        self._admin(request)
+        slug = request.data.get("company")
+        company = Company.objects.filter(slug=slug, is_deleted=False).first()
+        if company is None:
+            raise ValidationError({"company": "Firma topilmadi"})
+        try:
+            inv = services.create_test_invoice(company, request.data.get("amount"), request.user, request.data.get("note", ""))
+        except (TypeError, ValueError) as e:
+            raise ValidationError({"amount": str(e)})
+        return Response(self._row(inv), status=status.HTTP_201_CREATED)
+
+    def delete(self, request):
+        """Hali to'lanmagan sinov hisobini bekor qiladi (`?id=`)."""
+        self._admin(request)
+        inv = MarketInvoice.objects.filter(pk=request.query_params.get("id"), is_test=True, is_deleted=False).first()
+        if inv is None:
+            raise ValidationError({"id": "Sinov hisobi topilmadi"})
+        if inv.payments.exists():
+            raise ValidationError({"id": "To'lov urinishi bo'lgan hisobni o'chirib bo'lmaydi"})
+        inv.is_deleted = True
+        inv.save(update_fields=["is_deleted", "updated_at"])
+        return Response(status=status.HTTP_204_NO_CONTENT)

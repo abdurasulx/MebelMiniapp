@@ -326,6 +326,7 @@ urlpatterns = [
     path("payments/click/prepare/", billing_views.ClickCallbackView.as_view(), name="click-prepare"),
     path("payments/click/complete/", billing_views.ClickCallbackView.as_view(), name="click-complete"),
     path("admin/market/tariff-versions/", billing_views.TariffVersionsView.as_view(), name="market-tariff-versions"),
+    path("admin/market/test-invoices/", billing_views.AdminTestInvoicesView.as_view(), name="market-test-invoices"),
     path("seller/catalog/", SellerCatalogView.as_view(), name="seller-catalog"),
     path("seller/orders/", SellerOrdersView.as_view(), name="seller-orders"),
     path("custom-orders/create/", CustomOrderCreateView.as_view(), name="custom-order-create"),

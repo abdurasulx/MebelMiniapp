@@ -121,7 +121,7 @@ def compute(company, period, *, now=None):
 @transaction.atomic
 def close_period(company, period, *, now=None):
     """Oy hisobini yopadi. IDEMPOTENT: (firma, oy) uchun bitta hisob; qayta chaqirilsa mavjudi qaytadi."""
-    existing = MarketInvoice.objects.filter(company=company, period=period).first()
+    existing = MarketInvoice.objects.filter(company=company, period=period, is_test=False).first()
     if existing:
         return existing, False
     r = compute(company, period, now=now)
@@ -152,7 +152,7 @@ def add_return(company, order, amount, reason, user=None, external_id=None):
         raise ValueError("Bu qaytarish allaqachon qayd etilgan")
     adj = MarketAdjustment.objects.create(company=company, order=order, sale_period=period, amount=amount,
                                           reason=reason, external_id=external_id or None, created_by=user)
-    invoice = MarketInvoice.objects.filter(company=company, period=period).first()
+    invoice = MarketInvoice.objects.filter(company=company, period=period, is_test=False).first()
     if invoice and invoice.status == MarketInvoice.Status.DUE:
         r = compute(company, period)
         diff = invoice.total - r["total"]
@@ -187,3 +187,26 @@ def seed_default_tariff(effective_from=date(2026, 1, 1)):
         for limit, total in DEFAULT_TIERS:
             TariffTier.objects.create(version=v, upper_limit=limit, total_fee=total)
     return v
+
+
+MIN_TEST_AMOUNT = 1_000  # so'm
+MAX_TEST_AMOUNT = 5_000_000
+
+
+@transaction.atomic
+def create_test_invoice(company, amount, admin, note=""):
+    """Superadmin: Click to'lovini sinash uchun firma nomiga SINOV hisobi. Haqiqiy oy hisobiga ta'sir qilmaydi."""
+    import uuid
+
+    amount = int(amount)
+    if not (MIN_TEST_AMOUNT <= amount <= MAX_TEST_AMOUNT):
+        raise ValueError(f"Summa {MIN_TEST_AMOUNT} dan {MAX_TEST_AMOUNT} so'mgacha bo'lsin")
+    today = timezone.localtime(timezone.now()).date()
+    version = version_for(first_of_month(today))
+    return MarketInvoice.objects.create(
+        company=company, period=first_of_month(today), tariff_version=version, status=MarketInvoice.Status.DUE,
+        turnover=0, min_part=amount, extra_part=0, total=amount, active_days=0,
+        days_in_month=calendar.monthrange(today.year, today.month)[1], is_partial=False,
+        due_date=today + timedelta(days=7), lines=[], is_test=True, test_key=uuid.uuid4().hex,
+        note=(note or "Click sinov to'lovi")[:200],
+    )

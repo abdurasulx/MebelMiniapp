@@ -335,7 +335,7 @@ export default function FirmaBilling() {
           return (
             <div key={inv.id} className="py-1" style={{ borderTop: `1px solid ${C.line}`, background: ym === period ? "#F1F7F3" : undefined }}>
               <button type="button" className="grid w-full items-center gap-3 py-3 text-left text-sm" style={{ gridTemplateColumns: "minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr) auto" }} onClick={() => showDetail(inv.id)}>
-                <b style={{ color: C.ink }}>{monthLabel(ym)}</b>
+                <b style={{ color: C.ink }}>{inv.is_test ? "Sinov to‘lovi" : monthLabel(ym)}</b>
                 <span style={num}>Sotuv: {fmt(inv.turnover)}</span>
                 <span style={num}>Tarif: <b>{fmt(inv.total)}</b></span>
                 <span className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold" style={{ background: paid ? "#EDF8DF" : overdue ? "#FDECEC" : s?.bg, color: paid ? "#205E13" : overdue ? "#9B1C1C" : s?.fg }}>

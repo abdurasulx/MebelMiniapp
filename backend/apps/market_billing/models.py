@@ -56,10 +56,17 @@ class MarketInvoice(BaseModel):
     # Hisobga kirgan satrlar (buyurtma, sana, summa) — "Hisob tafsilotlari" uchun.
     lines = models.JSONField(default=list, blank=True)
     paid_at = models.DateTimeField(null=True, blank=True)
+    # Superadmin Click'ni sinash uchun yaratgan SINOV hisobi: haqiqiy oy hisobi, aylanma va tarifga
+    # ta'sir qilmaydi. `test_key` bo'sh = haqiqiy hisob (firma+oy bo'yicha yagona), sinovda har safar yangi.
+    is_test = models.BooleanField(default=False)
+    test_key = models.CharField(max_length=32, blank=True, default="")
+    note = models.CharField(max_length=200, blank=True)
 
     class Meta:
-        ordering = ("-period",)
-        constraints = [models.UniqueConstraint(fields=["company", "period"], name="uniq_market_invoice_company_period")]
+        ordering = ("-created_at",)
+        constraints = [
+            models.UniqueConstraint(fields=["company", "period", "test_key"], name="uniq_market_invoice_company_period_key")
+        ]
 
 
 class MarketAdjustment(BaseModel):

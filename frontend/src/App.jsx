@@ -13,6 +13,7 @@ import AdminCategories from "./pages/admin/AdminCategories";
 import AdminShowcase from "./pages/admin/AdminShowcase";
 import AdminCompanies from "./pages/admin/AdminCompanies";
 import AdminVerifications from "./pages/admin/AdminVerifications";
+import AdminClickTest from "./pages/admin/AdminClickTest";
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import AdminDeletionRequests from "./pages/admin/AdminDeletionRequests";
 import AdminFinance from "./pages/admin/AdminFinance";
@@ -83,6 +84,7 @@ import {
   Store,
   BadgeCheck,
   Receipt,
+  FlaskConical,
 } from "lucide-react";
 
 // Mijoz "Loyihalarim" bo'limi keyinroq yoqiladi: true qilinsa menyu va sahifalar qaytadi.
@@ -100,6 +102,7 @@ const ADMIN_MENU = [
   { to: "/tariff-plans", icon: Banknote, label: "Tarif rejalari", group: "Boshqaruv" },
   { to: "/app-versions", icon: Smartphone, label: "Versiya nazorati", group: "Boshqaruv" },
   { to: "/storage", icon: Warehouse, label: "Fayl saqlash", group: "Boshqaruv" },
+  { to: "/click-test", icon: FlaskConical, label: "Click sinovi", group: "Boshqaruv" },
 ];
 
 const FIRMA_MENU = [
@@ -397,6 +400,7 @@ export default function App() {
           <Route path="/stats" element={<AdminUserStats />} />
           <Route path="/companies" element={<AdminCompanies />} />
           <Route path="/verifications" element={<AdminVerifications />} />
+          <Route path="/click-test" element={<AdminClickTest />} />
           <Route path="/users" element={<AdminUsers />} />
           <Route path="/deletion-requests" element={<AdminDeletionRequests />} />
           <Route path="/categories" element={<AdminCategories />} />
