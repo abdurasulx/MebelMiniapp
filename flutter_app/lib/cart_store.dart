@@ -20,6 +20,8 @@ class CartItem {
   final double depth;
   final double unitM3Price;
   int qty;
+  // Buyurtma berishda faqat belgilangan (selected) mahsulotlar yuboriladi.
+  bool selected;
   // Backend `/cart-items/`dagi mos yozuv ID'si — muvaffaqiyatli
   // sinxronlangandan keyin to'ldiriladi, keyingi qty o'zgarishi/o'chirish
   // shu ID orqali serverga ham yetkaziladi (qidiruv/asosiy sahifa reytingi
@@ -39,6 +41,7 @@ class CartItem {
     required this.depth,
     required this.unitM3Price,
     this.qty = 1,
+    this.selected = true,
     this.serverId,
   });
 
@@ -57,6 +60,7 @@ class CartItem {
         'depth': depth,
         'unit_m3_price': unitM3Price,
         'qty': qty,
+        'selected': selected,
         'server_id': serverId,
       };
 
@@ -73,6 +77,7 @@ class CartItem {
         depth: (j['depth'] as num).toDouble(),
         unitM3Price: (j['unit_m3_price'] as num).toDouble(),
         qty: j['qty'] ?? 1,
+        selected: j['selected'] ?? true,
         serverId: j['server_id'],
       );
 }
@@ -89,6 +94,78 @@ class CartStore extends ChangeNotifier {
 
   int get count => _items.fold(0, (s, i) => s + i.qty);
   double get total => _items.fold(0, (s, i) => s + i.subtotal);
+
+  // ---- Belgilash va to'lov turi ----
+  /// 'cash' — naqd; 'installment' — nasiya (faqat BITTA firma tanlanadi).
+  String _mode = 'cash';
+  String get mode => _mode;
+  bool get isInstallment => _mode == 'installment';
+
+  List<CartItem> get selectedItems => _items.where((i) => i.selected).toList();
+  int get selectedCount => selectedItems.fold(0, (s, i) => s + i.qty);
+  double get selectedTotal => selectedItems.fold(0, (s, i) => s + i.subtotal);
+
+  /// Nasiyada birinchi belgilangan mahsulotning firmasi — qolgan firmalar o'chiq (deactivate).
+  String? get lockedCompanyId {
+    if (!isInstallment) return null;
+    for (final i in _items) {
+      if (i.selected) return i.companyId;
+    }
+    return null;
+  }
+
+  /// Mahsulotni belgilash mumkinmi (nasiyada boshqa firma bo'lsa — yo'q).
+  bool canSelect(CartItem item) {
+    final locked = lockedCompanyId;
+    return locked == null || locked == item.companyId;
+  }
+
+  void setMode(String mode) {
+    if (mode == _mode) return;
+    _mode = mode;
+    if (isInstallment) {
+      // Birinchi belgilangan firmada qoladi, boshqa firmalar belgisi olinadi.
+      final locked = lockedCompanyId;
+      for (final i in _items) {
+        if (locked != null && i.companyId != locked) i.selected = false;
+      }
+      _persist();
+    }
+    notifyListeners();
+  }
+
+  void toggleItem(int index) {
+    final item = _items[index];
+    if (!item.selected && !canSelect(item)) return;
+    item.selected = !item.selected;
+    notifyListeners();
+    _persist();
+  }
+
+  void setCompanySelected(String companyId, bool value) {
+    final group = _items.where((i) => i.companyId == companyId);
+    if (value && group.isNotEmpty && !canSelect(group.first)) return;
+    for (final i in group) {
+      i.selected = value;
+    }
+    notifyListeners();
+    _persist();
+  }
+
+  /// Faqat buyurtma berilgan mahsulotlarni savatdan olib tashlaydi (belgilanmaganlari qoladi).
+  void removeItems(List<CartItem> done) {
+    final ids = done.toSet();
+    _items = _items.where((i) => !ids.contains(i)).toList();
+    notifyListeners();
+    _persist();
+    for (final item in done) {
+      if (item.serverId != null) {
+        ApiClient.instance
+            .delete('/cart-items/${item.serverId}/', (j) => null)
+            .catchError((_) {});
+      }
+    }
+  }
 
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
@@ -111,6 +188,12 @@ class CartStore extends ChangeNotifier {
       _prefKey,
       jsonEncode(_items.map((i) => i.toJson()).toList()),
     );
+  }
+
+  @visibleForTesting
+  void seed(List<CartItem> items) {
+    _items = items;
+    notifyListeners();
   }
 
   void addProduct(Product product, Variant variant, {int qty = 1}) {

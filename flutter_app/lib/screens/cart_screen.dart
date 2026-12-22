@@ -23,6 +23,33 @@ class CartScreen extends StatefulWidget {
 class _CartScreenState extends State<CartScreen> {
   bool _busy = false;
   String? _error;
+  // Nasiya: server `available: true` demaguncha o'chiq ("Tez orada"). Muddatlar serverdan.
+  bool _installmentAvailable = false;
+  List<int> _months = const [];
+  int _selectedMonths = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRates();
+  }
+
+  Future<void> _loadRates() async {
+    try {
+      final j = await ApiClient.instance.get('/installments/rates/', (j) => j);
+      final uzum = (j['providers'] as Map?)?['uzum'] as Map?;
+      final terms = ((uzum?['terms'] as Map?)?.keys.map((k) => int.tryParse('$k')).whereType<int>().toList() ?? [])
+        ..sort();
+      if (!mounted) return;
+      setState(() {
+        _installmentAvailable = uzum?['available'] == true && terms.isNotEmpty;
+        _months = terms;
+        if (_selectedMonths == 0 && terms.isNotEmpty) _selectedMonths = terms.first;
+      });
+    } catch (_) {
+      // server yangilanmagan yoki tarmoq xatosi: nasiya o'chiq qoladi
+    }
+  }
 
   Future<void> _placeOrders(CartStore cart) async {
     final location = context.read<LocationStore>();
@@ -30,13 +57,26 @@ class _CartScreenState extends State<CartScreen> {
     // Backend qoidasi: bitta buyurtmada bitta firma. Har firma muvaffaqiyatli
     // yuborilgach savatdan olinadi — keyingi firmada xato bo'lsa, qayta urinishda
     // allaqachon yaratilgan buyurtma ikkinchi marta yuborilmaydi.
-    for (final entry in cart.byCompany.entries.toList()) {
+    final selected = cart.selectedItems;
+    final groups = <String, List<CartItem>>{};
+    for (final i in selected) {
+      (groups[i.companyId] ??= []).add(i);
+    }
+    if (cart.isInstallment && groups.length > 1) {
+      throw ApiException('Nasiya faqat bitta firmadan');
+    }
+    for (final entry in groups.entries.toList()) {
       await ApiClient.instance.post(
         '/orders/',
         (j) => j,
         body: {
           'latitude': location.lat,
           'longitude': location.lng,
+          if (cart.isInstallment) ...{
+            'payment_method': 'installment',
+            'installment_provider': 'uzum',
+            'installment_months': _selectedMonths,
+          },
           'items': entry.value
               .map(
                 (i) => {
@@ -50,7 +90,8 @@ class _CartScreenState extends State<CartScreen> {
               .toList(),
         },
       );
-      cart.removeCompany(entry.key);
+      // Faqat shu firmaning BUYURTMA BERILGAN (belgilangan) mahsulotlari savatdan olinadi.
+      cart.removeItems(entry.value);
     }
     if (mounted) await _showOrderPlaced();
   }
@@ -250,10 +291,12 @@ class _CartScreenState extends State<CartScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
       children: [
+        _paymentModeCard(cart, loc),
+        const SizedBox(height: 12),
         Padding(
           padding: const EdgeInsets.only(bottom: 10, left: 4),
           child: Text(
-            '${cart.count} ${loc.t('unit_pcs')}',
+            '${cart.selectedCount} / ${cart.count} ${loc.t('unit_pcs')}',
             style: const TextStyle(
               color: AppColors.textSecondary,
               fontSize: 13,
@@ -297,6 +340,81 @@ class _CartScreenState extends State<CartScreen> {
     );
   }
 
+  /// Savat tepasida: Naqd to'lov / Nasiya. Nasiya server yoqmaguncha o'chiq ("Tez orada").
+  Widget _paymentModeCard(CartStore cart, LocaleStore loc) {
+    Widget seg(String mode, String label, {bool enabled = true, String? hint}) {
+      final active = cart.mode == mode;
+      return Expanded(
+        child: Opacity(
+          opacity: enabled ? 1 : 0.5,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: enabled ? () => cart.setMode(mode) : null,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 48),
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+              decoration: BoxDecoration(
+                color: active ? AppColors.brand : AppColors.backgroundAlt,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(label,
+                      style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14.5,
+                          color: active ? Colors.white : AppColors.brand)),
+                  if (hint != null)
+                    Text(hint,
+                        style: const TextStyle(
+                            fontSize: 11, color: AppColors.textSecondary)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            seg('cash', loc.t('cart_pay_cash')),
+            const SizedBox(width: 8),
+            seg('installment', loc.t('cart_pay_installment'),
+                enabled: _installmentAvailable,
+                hint: _installmentAvailable ? null : loc.t('cart_installment_soon')),
+          ]),
+          if (cart.isInstallment) ...[
+            const SizedBox(height: 10),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final m in _months)
+                ChoiceChip(
+                  label: Text('$m ${loc.t('cart_months')}'),
+                  selected: _selectedMonths == m,
+                  onSelected: (_) => setState(() => _selectedMonths = m),
+                ),
+            ]),
+            const SizedBox(height: 8),
+            Text(loc.t('cart_installment_one_firm'),
+                style: const TextStyle(
+                    fontSize: 12, color: AppColors.textSecondary, height: 1.35)),
+          ],
+        ],
+      ),
+    );
+  }
+
   /// Mahsulotlar firma bo'yicha guruhlanadi (har firma uchun alohida buyurtma
   /// yaratiladi — foydalanuvchi buni oldindan ko'radi).
   List<Widget> _groupedTiles(CartStore cart, LocaleStore loc) {
@@ -328,22 +446,35 @@ class _CartScreenState extends State<CartScreen> {
           ),
         ),
       for (final entry in groups.entries) ...[
-        _companyHeader(cart, entry.value),
+        _companyHeader(cart, entry.value, loc),
         for (final idx in entry.value) _cartTile(cart, idx, loc),
       ],
     ];
   }
 
-  Widget _companyHeader(CartStore cart, List<int> indices) {
+  Widget _companyHeader(CartStore cart, List<int> indices, LocaleStore loc) {
     final first = cart.items[indices.first];
-    final subtotal =
-        indices.fold<double>(0, (sum, i) => sum + cart.items[i].subtotal);
+    final locked = !cart.canSelect(first);
+    final allSelected = indices.every((i) => cart.items[i].selected);
+    final anySelected = indices.any((i) => cart.items[i].selected);
+    final subtotal = indices
+        .where((i) => cart.items[i].selected)
+        .fold<double>(0, (sum, i) => sum + cart.items[i].subtotal);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(2, 4, 2, 8),
+      padding: const EdgeInsets.fromLTRB(0, 4, 2, 8),
       child: Row(
         children: [
-          const Icon(Icons.storefront_rounded,
-              size: 18, color: AppColors.brand),
+          Tooltip(
+            message: loc.t('cart_select_firm'),
+            child: Checkbox(
+              value: allSelected ? true : (anySelected ? null : false),
+              tristate: true,
+              onChanged: locked
+                  ? null
+                  : (_) => cart.setCompanySelected(first.companyId, !allSelected),
+            ),
+          ),
+          const Icon(Icons.storefront_rounded, size: 18, color: AppColors.brand),
           const SizedBox(width: 6),
           Expanded(
             flex: 3,
@@ -351,21 +482,25 @@ class _CartScreenState extends State<CartScreen> {
               first.companyName,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style:
-                  const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5),
+              style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14.5,
+                  color: locked ? AppColors.textDisabled : AppColors.textPrimary),
             ),
           ),
           const SizedBox(width: 8),
           Flexible(
             flex: 2,
             child: Text(
-              "${formatSom(subtotal.toStringAsFixed(0))} so'm",
-              maxLines: 1,
+              locked
+                  ? loc.t('cart_other_firm_locked')
+                  : "${formatSom(subtotal.toStringAsFixed(0))} so'm",
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.end,
-              style: const TextStyle(
+              style: TextStyle(
                   fontWeight: FontWeight.w700,
-                  fontSize: 13,
+                  fontSize: locked ? 11 : 13,
                   color: AppColors.textSecondary),
             ),
           ),
@@ -466,22 +601,32 @@ class _CartScreenState extends State<CartScreen> {
 
   Widget _cartTile(CartStore cart, int index, LocaleStore loc) {
     final i = cart.items[index];
-    return Container(
+    final locked = !cart.canSelect(i);
+    return Opacity(
+      opacity: locked ? 0.45 : 1,
+      child: IgnorePointer(
+        ignoring: locked,
+        child: Container(
       margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(4, 12, 12, 12),
       decoration: BoxDecoration(
         color: AppColors.card,
         borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(
+            color: i.selected ? AppColors.brand.withValues(alpha: 0.5) : AppColors.border),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Checkbox(
+            value: i.selected,
+            onChanged: (_) => cart.toggleItem(index),
+          ),
           ClipRRect(
             borderRadius: BorderRadius.circular(AppRadius.sm + 2),
             child: SizedBox(
-              width: 80,
-              height: 80,
+              width: 72,
+              height: 72,
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: AppColors.card,
@@ -615,6 +760,8 @@ class _CartScreenState extends State<CartScreen> {
           ),
         ],
       ),
+      ),
+      ),
     );
   }
 
@@ -655,14 +802,14 @@ class _CartScreenState extends State<CartScreen> {
             children: [
               Flexible(
                 child: Text(
-                  '${loc.t('cart_total')} (${cart.count} ${loc.t('unit_pcs')}):',
+                  '${loc.t('cart_total')} (${cart.selectedCount} ${loc.t('unit_pcs')}):',
                   style: const TextStyle(
                       color: AppColors.textSecondary, fontSize: 13.5),
                 ),
               ),
               const SizedBox(width: 8),
               Text(
-                '${formatSom(cart.total.toStringAsFixed(0))} so\'m',
+                '${formatSom(cart.selectedTotal.toStringAsFixed(0))} so\'m',
                 style:
                     const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
               ),
@@ -710,7 +857,7 @@ class _CartScreenState extends State<CartScreen> {
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerRight,
                   child: Text(
-                    '${formatSom(cart.total.toStringAsFixed(0))} so\'m',
+                    '${formatSom(cart.selectedTotal.toStringAsFixed(0))} so\'m',
                     style: const TextStyle(
                       fontWeight: FontWeight.w900,
                       fontSize: 16.5,
@@ -768,7 +915,7 @@ class _CartScreenState extends State<CartScreen> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '${formatSom(cart.total.toStringAsFixed(0))} so\'m',
+                    '${formatSom(cart.selectedTotal.toStringAsFixed(0))} so\'m',
                     style: const TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w900,
@@ -783,7 +930,7 @@ class _CartScreenState extends State<CartScreen> {
           const SizedBox(width: 12),
           Expanded(
             child: ElevatedButton(
-              onPressed: _busy ? null : () => _checkout(cart),
+              onPressed: (_busy || cart.selectedItems.isEmpty) ? null : () => _checkout(cart),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.deep,
                 foregroundColor: Colors.white,
