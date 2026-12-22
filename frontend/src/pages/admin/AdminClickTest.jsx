@@ -48,6 +48,22 @@ export default function AdminClickTest() {
       setBusy(false);
     }
   };
+  const createStand = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      for (let k = 0; k < 5; k += 1) {
+        await api("/admin/market/test-invoices/", { method: "POST", body: { company, amount: 1000, note: "Click stendi" } });
+      }
+      await load();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const standIds = (data?.items || []).filter((i) => !i.paid_at && i.amount === 1000 && i.payments.length === 0).map((i) => i.id);
+  const copyIds = () => navigator.clipboard?.writeText(standIds.join("\n"));
   const remove = async (id) => {
     setError("");
     try {
@@ -95,8 +111,11 @@ export default function AdminClickTest() {
             Izoh (ixtiyoriy)
             <input className="input" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder="Click sinov to‘lovi" />
           </label>
-          <div className="sm:col-span-2">
+          <div className="flex flex-wrap gap-2 sm:col-span-2">
             <button className="btn btn-brand-white" disabled={busy || !company}>{busy ? "Yaratilmoqda…" : "Sinov hisobini yaratish"}</button>
+            <button type="button" className="btn-ghost" disabled={busy || !company} onClick={createStand}>
+              Click stendi uchun 5 ta (1 000 so‘m)
+            </button>
           </div>
         </form>
         {error && <div className="error">{error}</div>}
@@ -109,6 +128,11 @@ export default function AdminClickTest() {
             <RefreshCw size={14} /> Yangilash
           </button>
         </div>
+        {standIds.length > 0 && (
+          <button type="button" className="btn-ghost self-start text-sm" onClick={copyIds}>
+            To‘lanmagan 1 000 so‘mlik hisoblar ID’sini nusxalash ({standIds.length} ta, har biri yangi qatorda)
+          </button>
+        )}
         {data?.items?.length === 0 && <p className="text-sm" style={{ color: "var(--muted)" }}>Hali sinov hisobi yo‘q.</p>}
         {data?.items?.map((i) => (
           <div key={i.id} className="rounded-xl border p-4 text-sm" style={{ borderColor: "var(--border)" }}>
