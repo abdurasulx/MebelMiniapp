@@ -13,7 +13,9 @@ import '../net_image.dart';
 /// (iOS'dagi `ShopProductCard` bilan bir xil dizayn).
 class ProductCard extends StatelessWidget {
   final Product product;
-  const ProductCard({super.key, required this.product});
+  /// Do'kon sahifasida sotuvchi nomi har kartada takrorlanmaydi.
+  final bool showCompany;
+  const ProductCard({super.key, required this.product, this.showCompany = true});
 
   @override
   Widget build(BuildContext context) {
@@ -172,7 +174,8 @@ class ProductCard extends StatelessWidget {
                       ),
                     ),
                   ],
-                  const SizedBox(height: 2),
+                  if (showCompany) const SizedBox(height: 2),
+                  if (showCompany)
                   Row(
                     children: [
                       Flexible(

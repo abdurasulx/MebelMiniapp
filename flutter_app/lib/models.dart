@@ -312,6 +312,14 @@ class Company {
   final bool canReview;
   final bool isVerified;
   final DeliveryInfo? delivery;
+  // Do'kon sahifasi uchun serverdan hisoblanib keladigan ommaviy maydonlar
+  // (eski backend yubormasa null — UI shunda zaxira yo'lni tanlaydi).
+  final int? productCount;
+  final int? joinedYear;
+  final bool? isNewSeller;
+  final String? viloyatDisplay;
+  final String? addressShort;
+  final String? addressFull;
 
   Company({
     required this.id,
@@ -330,6 +338,12 @@ class Company {
     this.canReview = false,
     this.isVerified = false,
     this.delivery,
+    this.productCount,
+    this.joinedYear,
+    this.isNewSeller,
+    this.viloyatDisplay,
+    this.addressShort,
+    this.addressFull,
   });
 
   /// Google Maps'da shu nuqtani ochadigan havola — lat/lng bo'lmasa null.
@@ -367,6 +381,12 @@ class Company {
         canReview: j['can_review'] ?? false,
         isVerified: j['is_verified'] == true,
         delivery: DeliveryInfo.tryParse(j['delivery']),
+        productCount: (j['product_count'] as num?)?.toInt(),
+        joinedYear: (j['joined_year'] as num?)?.toInt(),
+        isNewSeller: j['is_new_seller'] as bool?,
+        viloyatDisplay: j['viloyat_display'] as String?,
+        addressShort: (j['public_address'] as Map?)?['short'] as String?,
+        addressFull: (j['public_address'] as Map?)?['full'] as String?,
       );
 }
 
@@ -1027,12 +1047,23 @@ class CareerEntry {
 class Paginated<T> {
   final int count;
   final List<T> results;
-  Paginated({required this.count, required this.results});
+  final String? next;
+  Paginated({required this.count, required this.results, this.next});
+
+  /// DRF `next` to'liq URL beradi; ApiClient nisbiy yo'l kutadi (`/products/?page=2`).
+  String? get nextPath {
+    final n = next;
+    if (n == null || n.isEmpty) return null;
+    final i = n.indexOf('/api/v1');
+    return i >= 0 ? n.substring(i + '/api/v1'.length) : n;
+  }
+
   factory Paginated.fromJson(
     Map<String, dynamic> j,
     T Function(Map<String, dynamic>) fromJson,
   ) {
     return Paginated(
+      next: j['next'] as String?,
       count: j['count'] ?? 0,
       results: (j['results'] as List? ?? [])
           .map((e) => fromJson(e as Map<String, dynamic>))
