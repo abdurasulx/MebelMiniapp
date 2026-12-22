@@ -596,7 +596,14 @@ export default function ProductDetail() {
                   onChange={(e) => setQtyState(Math.max(1, parseInt(e.target.value) || 1))}
                 />
               </div>
-              <InstallmentPreview total={price * qty}>
+              <InstallmentPreview
+                total={price * qty}
+                orderItem={
+                  variant && price !== null
+                    ? { variant: variant.id, width: variant.width, height: variant.height, depth: variant.depth, quantity: qty, is_custom_size: false }
+                    : null
+                }
+              >
                 {price !== null && (
                   <div
                     className="rounded-xl p-4"

@@ -14,7 +14,10 @@ export const FALLBACK_RATES = {
   vida_markup_percent: 4,
   providers: {
     uzum: {
-      available: true,
+      // Server nasiyani yoqqandagina (rates endpointi `available: true` qaytarsa) buyurtma berish
+      // mumkin. Server yangilanmagan bo'lsa buyurtma tugmasi o'chiq: aks holda so'rov oddiy
+      // (naqd) buyurtma bo'lib ketardi.
+      available: false,
       estimated: true,
       terms: { 3: { factor: F10, markup: 0 }, 6: { factor: F10, markup: 26 }, 12: { factor: F10, markup: 44 } },
     },
