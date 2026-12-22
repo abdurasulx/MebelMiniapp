@@ -38,6 +38,12 @@ class AppUser {
   // xodimlar uchun ko'rsatiladi (qarang worker_home_screen.dart).
   final String? payType;
 
+  /// Telefon/Telegram orqali kirganda tizim yaratgan ichki manzil (foydalanuvchiga ko'rsatilmaydi).
+  bool get hasRealEmail =>
+      email.isNotEmpty &&
+      !email.endsWith('@telegram.local') &&
+      !email.endsWith('@phone.local');
+
   AppUser({
     required this.id,
     required this.email,

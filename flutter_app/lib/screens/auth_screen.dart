@@ -61,7 +61,9 @@ class _AuthScreenState extends State<AuthScreen> {
     _phoneController.removeListener(_onTextChanged);
     _firstNameController.removeListener(_onTextChanged);
     _resendTimer?.cancel();
-    authFlowActive.value = false;
+    // dispose kadr qurilishi paytida bo'ladi: notifier'ni to'g'ridan-to'g'ri o'zgartirish pastki menyuni
+    // yangilay olmay qoldirardi (kirgandan keyin menyu chiqmasdi) — kadrdan keyin o'chiramiz.
+    WidgetsBinding.instance.addPostFrameCallback((_) => authFlowActive.value = false);
     _phoneController.dispose();
     _codeController.dispose();
     _firstNameController.dispose();

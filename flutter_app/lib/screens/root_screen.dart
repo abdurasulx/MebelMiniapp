@@ -126,7 +126,8 @@ class _RootScreenState extends State<RootScreen> {
         valueListenable: authFlowActive,
         builder: (context, active, _) {
           final isProfileTab = safeIndex == tabs.length - 1;
-          if (active && isProfileTab) return const SizedBox.shrink();
+          // Kirib bo'lingan foydalanuvchida menyu har doim ko'rinadi (bayroq eskirib qolsa ham).
+          if (active && isProfileTab && !auth.isAuthenticated) return const SizedBox.shrink();
           return BottomNavigationBar(
             currentIndex: safeIndex,
             onTap: (i) => setState(() => _index = i),

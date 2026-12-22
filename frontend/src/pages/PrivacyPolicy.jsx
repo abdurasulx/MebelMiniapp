@@ -1,3 +1,4 @@
+import Flag from "../components/Flag";
 import { useEffect } from "react";
 import { useLocale } from "../locale";
 import { SUPPORTED_LOCALES } from "../l10n/strings";
@@ -34,7 +35,7 @@ export default function PrivacyPolicy() {
             aria-pressed={l.code === code}
             className={l.code === code ? "btn !px-3 !py-1.5 text-sm" : "btn-ghost !px-3 !py-1.5 text-sm"}
           >
-            {l.flag} {l.nativeName}
+            <span className="inline-flex items-center gap-1.5"><Flag code={l.code} size={18} /> {l.nativeName}</span>
           </button>
         ))}
       </div>

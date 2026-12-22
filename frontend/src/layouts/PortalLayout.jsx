@@ -1,3 +1,4 @@
+import { displayName } from "../userDisplay";
 import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { LogOut, Menu, Sofa } from "lucide-react";
@@ -35,7 +36,7 @@ function UserMenu({ user, dark, onToggleTheme, onLogout }) {
         onClick={() => setOpen((v) => !v)}
         aria-label="Foydalanuvchi menyusi"
       >
-        {(user.first_name || user.email)[0].toUpperCase()}
+        {displayName(user).replace("+", "")[0].toUpperCase()}
       </button>
       {open && (
         <div
@@ -43,7 +44,7 @@ function UserMenu({ user, dark, onToggleTheme, onLogout }) {
           style={{ boxShadow: "0 8px 24px rgba(0,0,0,0.12)" }}
         >
           <div className="px-2 py-1.5">
-            <div className="truncate text-sm font-medium">{user.first_name || user.email}</div>
+            <div className="truncate text-sm font-medium">{displayName(user)}</div>
             <div className="truncate text-xs" style={{ color: "var(--muted)" }}>
               {user.company?.name || user.role}
             </div>
