@@ -119,6 +119,13 @@ export default function AdminClickTest() {
             <div className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
               {new Date(i.created_at).toLocaleString("uz-UZ")} · {i.note}
             </div>
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+              <span style={{ color: "var(--muted)" }}>Buyurtma raqami (merchant_trans_id):</span>
+              <code className="break-all font-semibold">{i.id}</code>
+              <button type="button" className="btn-ghost !px-2 !py-0.5 text-xs" onClick={() => navigator.clipboard?.writeText(i.id)}>
+                Nusxalash
+              </button>
+            </div>
             <div className="mt-2">
               {i.paid_at ? (
                 <span className="font-semibold" style={{ color: "#205E13" }}>To‘langan · {new Date(i.paid_at).toLocaleString("uz-UZ")}</span>
