@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Calculator, CalendarDays, Receipt, X, AlertTriangle, CheckCircle2 } from "lucide-react";
+import { CalendarDays, Receipt, X, AlertTriangle, CheckCircle2 } from "lucide-react";
 import { api } from "../../api";
 
 const nf = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
@@ -95,61 +95,6 @@ function TariffTable({ tiers, minFee, currentMax }) {
         </td></tr>
       </tfoot>
     </table>
-  );
-}
-
-function FeeCalculator({ tiers, currentNet, note }) {
-  const [raw, setRaw] = useState("");
-  const digits = raw.replace(/\s/g, "");
-  let result = null;
-  let err = "";
-  if (digits !== "") {
-    if (!/^\d+$/.test(digits)) err = "Butun musbat summa yoki 0 kiriting";
-    else {
-      const v = Number(digits);
-      const tier = tiers.find((t) => v <= t.upper_limit);
-      result = tier ? { fee: tier.total_fee } : { manual: true };
-    }
-  }
-  const onChange = (e) => {
-    const only = e.target.value.replace(/[^\d\s-.,]/g, "");
-    const d = only.replace(/\s/g, "");
-    setRaw(/^\d+$/.test(d) ? nf.format(Number(d)) : only);
-  };
-  return (
-    <section className="rounded-2xl p-6" style={{ background: "#fff", border: `1px solid ${C.line}` }} aria-labelledby="calc-h">
-      <h2 id="calc-h" className="mb-4 inline-flex items-center gap-2 text-lg font-bold" style={{ color: C.ink }}>
-        <Calculator size={20} /> Tarif kalkulyatori
-      </h2>
-      <div className="grid items-end gap-4" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))" }}>
-        <div>
-          <label htmlFor="calc-in" className="mb-1 block text-sm font-medium" style={{ color: C.muted }}>Oylik sotuv</label>
-          <div className="flex gap-2">
-            <input
-              id="calc-in"
-              inputMode="numeric"
-              placeholder="Masalan, 2 000 000"
-              value={raw}
-              onChange={onChange}
-              aria-invalid={!!err}
-              className="w-full rounded-xl border px-3 py-3 text-lg"
-              style={{ ...num, borderColor: err ? "#9B1C1C" : C.line }}
-            />
-            <button type="button" className="shrink-0 rounded-xl border px-3 text-sm font-semibold" style={{ borderColor: C.line }} onClick={() => setRaw(nf.format(currentNet || 0))}>
-              Joriy sotuvni qo‘yish
-            </button>
-          </div>
-          <p className="mt-1 text-xs" style={{ color: err ? "#9B1C1C" : C.muted }}>{err || "Taxminiy hisob. Joriy hisobingiz o‘zgarmaydi."}</p>
-        </div>
-        <div className="rounded-xl p-4" style={{ background: result && !result.manual ? "#EDF8DF" : "#F1F4F2" }} aria-live="polite">
-          <div className="text-xs" style={{ color: C.muted }}>Oylik to‘lov</div>
-          <div className="text-3xl font-bold" style={{ ...num, color: result && !result.manual ? "#205E13" : C.ink }}>
-            {result ? (result.manual ? "Tarifni aniqlash kerak" : fmt(result.fee)) : "—"}
-          </div>
-        </div>
-      </div>
-      {note && <p className="mt-3 text-xs" style={{ color: C.muted }}>{note}</p>}
-    </section>
   );
 }
 
@@ -339,11 +284,6 @@ export default function FirmaBilling() {
             </section>
           </div>
 
-          <FeeCalculator
-            tiers={sum.tiers}
-            currentNet={sum.net_sales_uzs}
-            note={sum.is_free_trial || sum.is_partial ? "Kalkulyator to‘liq pullik oy tarifini ko‘rsatadi." : null}
-          />
         </>
       )}
 

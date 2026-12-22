@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Adaptive icon foni — VIDA belgisi orqasidagi to'q yashil (Forest + Lime) (qarang mipmap-anydpi-v26/ic_launcher.xml). -->
-    <color name="ic_launcher_background">#1D3A2F</color>
+    <color name="ic_launcher_background">#0D4B33</color>
     <!-- Ishga tushish ekrani foni — ilova foni (#F5F8F6) -->
     <color name="launch_background_color">#F5F8F6</color>
 </resources>
