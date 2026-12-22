@@ -23,7 +23,7 @@ from .providers.base import Line
 
 logger = logging.getLogger(__name__)
 C = InstallmentContract.Status
-ALLOWED_MONTHS = (3, 6, 12)
+ALLOWED_MONTHS = (3, 6, 12, 24)
 ACTIVE_PROVIDER_STATUSES = {1, 3, 4, 9}  # faol/muddati o'tgan/yopilgan = shartnoma kuchda
 
 
@@ -33,6 +33,27 @@ def markup_percent():
 
 def sign_timeout():
     return timedelta(minutes=int(getattr(settings, "INSTALLMENT_SIGN_TIMEOUT_MIN", 30)))
+
+
+def rate_for(provider, months):
+    """(komissiya %, mijoz ustamasi %) — sozlamalardan; yo'q muddat uchun None."""
+    t = (getattr(settings, "INSTALLMENT_RATES", {}).get(provider) or {}).get(str(months))
+    if not t:
+        return None
+    return Decimal(str(t["commission"])), Decimal(str(t["markup"]))
+
+
+def provider_price(firm_price, commission, vida_percent=None):
+    """Provayderga yuboriladigan narx (provayder MIJOZ ustamasisiz):
+
+    1) sotuvchi aytgan summa F tegishi uchun provayder komissiyasi qoplanadi: F / (1 - c);
+    2) shu summaga VIDA ustamasi qo'shiladi: x (1 + v).
+    Komissiya provayder oladigan jami summadan ushlanadi, shuning uchun bo'linadi
+    (ko'paytirilsa sotuvchi kam oladi). Natijada komissiyadan keyin VIDA'ga F x (1 + v)
+    tushadi: F firmaga, F x v — VIDA daromadi."""
+    v = markup_percent() if vida_percent is None else Decimal(str(vida_percent))
+    gross = Decimal(firm_price) / (1 - Decimal(str(commission)) / 100)
+    return gross * (100 + v) / 100
 
 
 def phone_digits(user):
@@ -45,9 +66,9 @@ def _round_sum(value):
     return int(Decimal(value).quantize(Decimal("1"), ROUND_HALF_UP))
 
 
-def customer_item_total(subtotal, percent=None):
-    """Bitta qator: firma narxi + VIDA ustamasi, butun so'mga yaxlitlangan."""
-    return _round_sum(Decimal(subtotal) * (100 + (percent if percent is not None else markup_percent())) / 100)
+def customer_item_total(subtotal, percent=None, commission=0):
+    """Bitta qator: firma narxi -> komissiya qoplanadi -> +VIDA ustamasi, butun so'mga yaxlitlangan."""
+    return _round_sum(provider_price(subtotal, commission, percent))
 
 
 def priced_items(order):
@@ -57,16 +78,17 @@ def priced_items(order):
     return items
 
 
-def customer_total_for(items, percent=None):
-    return sum(customer_item_total(i.subtotal, percent) for i in items)
+def customer_total_for(items, percent=None, commission=0):
+    return sum(customer_item_total(i.subtotal, percent, commission) for i in items)
 
 
 def build_lines(order):
     """Provayderga qatorlar: har bir band bo'yicha ustamali jami miqdorga bo'linadi;
     bo'linmasa ikki qatorga (`base` va `base+1`) ajratiladi. Yig'indi `customer_total` ga teng."""
     lines = []
+    commission = order.installment.merchant_commission_percent if hasattr(order, "installment") else 0
     for item in priced_items(order):
-        total = customer_item_total(item.subtotal, order.vida_markup_percent)
+        total = customer_item_total(item.subtotal, order.vida_markup_percent, commission)
         qty = max(1, item.quantity)
         base, extra = divmod(total, qty)
         pid = None
@@ -100,12 +122,16 @@ def check_buyer_or_raise(provider_code, user):
 def attach_to_order(order, provider_code, months, buyer):
     """Buyurtmani VIDA qayta sotuvi sifatida belgilaydi va shartnoma yozuvini ochadi."""
     items = priced_items(order)
+    rate = rate_for(provider_code, months)
+    if rate is None:
+        raise ValidationError({"detail": f"{months} oylik muddat bu xizmatda mavjud emas"})
+    commission = rate[0]
     order.sale_type = Order.SaleType.VIDA_RESALE
     order.vida_markup_percent = markup_percent()
-    order.customer_total = Decimal(customer_total_for(items, order.vida_markup_percent))
+    order.customer_total = Decimal(customer_total_for(items, order.vida_markup_percent, commission))
     order.save(update_fields=["sale_type", "vida_markup_percent", "customer_total", "updated_at"])
     return InstallmentContract.objects.create(
-        order=order, provider=provider_code, months=months,
+        order=order, provider=provider_code, months=months, merchant_commission_percent=commission,
         status=C.IDENTITY_OK if buyer.verified else C.IDENTITY_NEEDED,
         buyer_id=buyer.buyer_id, registration_url=buyer.registration_url,
     )

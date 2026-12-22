@@ -354,6 +354,21 @@ INSTALLMENT_VIDA_MARKUP_PERCENT = env("INSTALLMENT_VIDA_MARKUP_PERCENT", default
 INSTALLMENT_SIGN_TIMEOUT_MIN = env.int("INSTALLMENT_SIGN_TIMEOUT_MIN", default=30)
 INSTALLMENT_ORDER_PREFIX = env("INSTALLMENT_ORDER_PREFIX", default="vida")
 INSTALLMENT_RETURN_URL = env("INSTALLMENT_RETURN_URL", default="https://vidamarket.uz/orders")
+# Provayder stavkalari. `commission` — provayder SAVDOGARDAN (VIDA) ushlab qoladigan foiz
+# (sotuvchi zarar qilmasligi uchun narxga qo'shiladi), `markup` — MIJOZ provayderga to'laydigan
+# ustama (haqiqiysi Uzum `calculate` dan keladi; bu yerdagisi ko'rsatma uchun).
+# DIQQAT: faqat Uzum 3 oy (komissiya 10%, ustama 0%) menejer so'zidan; qolganlari TASDIQLANMAGAN
+# (Uzum 6/12 oy ustamalari — spetsifikatsiya misoli 26/44; Anor — bank matbuot xabari).
+# Muhim: komissiya 6/12 oy uchun noma'lum, ehtiyot uchun 10% qo'yilgan. Uzum bilan aniqlang.
+INSTALLMENT_RATES = {
+    "uzum": {"3": {"commission": 10, "markup": 0}, "6": {"commission": 10, "markup": 26}, "12": {"commission": 10, "markup": 44}},
+    "anor": {"3": {"commission": 0, "markup": 12}, "6": {"commission": 0, "markup": 20}, "12": {"commission": 0, "markup": 35}, "24": {"commission": 0, "markup": 60}},
+}
+_rates_json = env("INSTALLMENT_RATES_JSON", default="")
+if _rates_json:
+    import json as _json
+
+    INSTALLMENT_RATES = _json.loads(_rates_json)
 UZUM_NASIYA_BASE_URL = env("UZUM_NASIYA_BASE_URL", default="https://merchants-api.uzumnasiya.uz")
 UZUM_NASIYA_TOKEN = env("UZUM_NASIYA_TOKEN", default="")
 UZUM_NASIYA_CATEGORY_ID = env.int("UZUM_NASIYA_CATEGORY_ID", default=0)

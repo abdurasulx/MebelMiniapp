@@ -31,6 +31,8 @@ class InstallmentContract(BaseModel):
     buyer_id = models.BigIntegerField(null=True, blank=True)
     registration_url = models.URLField(max_length=500, blank=True)
 
+    # Buyurtma vaqtidagi provayder komissiyasi (%): narxga qo'shilgan, keyin stavka o'zgarsa ham eski buyurtma o'zgarmaydi.
+    merchant_commission_percent = models.DecimalField(max_digits=5, decimal_places=2, default=0)
     tariff_code = models.CharField(max_length=40, blank=True)
     external_contract_id = models.CharField(max_length=40, blank=True)
     external_order_ref = models.CharField(max_length=40, blank=True)  # bekor qilish uchun

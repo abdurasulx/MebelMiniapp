@@ -20,7 +20,12 @@ from .providers.uzum import UzumNasiyaProvider
 
 User = get_user_model()
 C = InstallmentContract.Status
-FAKE = override_settings(INSTALLMENT_MODE="fake")
+# Sinov stavkalari: komissiya 0 (eski raqamlar o'zgarmaydi), 3 oyda 10% komissiya alohida sinaladi.
+TEST_RATES = {
+    "uzum": {"3": {"commission": 10, "markup": 0}, "6": {"commission": 0, "markup": 26}, "12": {"commission": 0, "markup": 44}},
+    "anor": {"6": {"commission": 0, "markup": 20}},
+}
+FAKE = override_settings(INSTALLMENT_MODE="fake", INSTALLMENT_RATES=TEST_RATES)
 
 
 def make_customer(phone, email):
@@ -81,6 +86,31 @@ class InstallmentFlowTests(APITestCase):
         self.assertEqual(o.total_price, Decimal("1000000.00"))        # firmaga to'lanadigan
         self.assertEqual(o.customer_total, Decimal("1040000.00"))     # +4%
         self.assertEqual(resp.data["installment"]["status"], "identity_ok")
+
+    def test_seller_gets_his_price_after_provider_commission_then_vida_4_percent(self):
+        resp = self.place(installment_months=3)  # Uzum 3 oy: mijozga 0%, sotuvchidan 10%
+        o = Order.objects.get(pk=resp.data["id"])
+        # F / (1 - 0,10) x 1,04 = 1 155 555,56 -> 1 155 556
+        self.assertEqual(o.customer_total, Decimal("1155556.00"))
+        self.assertEqual(o.installment.merchant_commission_percent, Decimal("10"))
+        after_commission = o.customer_total * Decimal("0.9")
+        self.assertAlmostEqual(float(after_commission), 1040000.0, delta=1)  # VIDA oladi: firma narxi x 1,04
+        # firma 1 000 000 oladi, VIDA'da 40 000 (4%) qoladi
+        self.assertEqual(o.total_price, Decimal("1000000.00"))
+
+    def test_rate_for_unknown_term_is_rejected(self):
+        self.assertEqual(self.place(installment_months=24).status_code, 400)  # Uzum'da 24 oy yo'q
+
+    def test_rates_endpoint_hides_provider_commission(self):
+        self.client.force_authenticate(None)
+        resp = self.client.get("/api/v1/installments/rates/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotIn("commission", str(resp.data))
+        t3 = resp.data["providers"]["uzum"]["terms"]["3"]
+        self.assertAlmostEqual(t3["factor"], 1.04 / 0.9, places=4)
+        self.assertEqual(t3["markup"], 0)
+        self.assertFalse(resp.data["providers"]["anor"]["available"])
+        self.assertTrue(resp.data["providers"]["anor"]["estimated"])
 
     def test_lines_sum_equals_customer_total_even_when_not_divisible(self):
         resp = self.place(qty=3)
@@ -265,6 +295,8 @@ class PricingTests(SimpleTestCase):
     def test_item_total_rounds_half_up_to_whole_som(self):
         self.assertEqual(services.customer_item_total(Decimal("1000000"), Decimal("4")), 1040000)
         self.assertEqual(services.customer_item_total(Decimal("12345"), Decimal("4")), 12839)  # 12839.4
+        # komissiya qoplanadi: 1 000 000 / 0,9 x 1,04
+        self.assertEqual(services.customer_item_total(Decimal("1000000"), Decimal("4"), Decimal("10")), 1155556)
 
 
 class UzumAdapterTests(SimpleTestCase):

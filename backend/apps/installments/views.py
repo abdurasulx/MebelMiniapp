@@ -1,3 +1,4 @@
+from django.conf import settings
 from rest_framework import permissions, serializers, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
@@ -10,6 +11,33 @@ from apps.orders.models import Order
 from . import services
 from .models import FirmPayable
 from .providers import PROVIDER_CODES, ProviderError, ProviderUnavailable, get_provider
+
+
+class RatesView(APIView):
+    """`GET /installments/rates/` — ochiq: mahsulot sahifasida nasiya narxini hisoblash uchun.
+    Provayder KOMISSIYASI chiqarilmaydi: faqat tayyor ko'paytirgich (`factor` = VIDA
+    ustamasi va komissiya qoplamasi) va mijoz ustamasi (`markup`). `estimated=true` —
+    ustama taxminiy, haqiqiysi shartnoma hisobida (calculate) aniq bo'ladi."""
+
+    permission_classes = (permissions.AllowAny,)
+
+    def get(self, request):
+        data = {}
+        for code in PROVIDER_CODES:
+            provider = get_provider(code)
+            terms = {}
+            for months in sorted(int(m) for m in (getattr(settings, "INSTALLMENT_RATES", {}).get(code) or {})):
+                commission, markup = services.rate_for(code, months)
+                terms[str(months)] = {
+                    "factor": float(services.provider_price(1, commission) ),
+                    "markup": float(markup),
+                }
+            data[code] = {
+                "available": bool(provider and provider.available),
+                "estimated": True,
+                "terms": terms,
+            }
+        return Response({"vida_markup_percent": float(services.markup_percent()), "providers": data})
 
 
 class EligibilityView(APIView):

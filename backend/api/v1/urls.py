@@ -46,6 +46,7 @@ from apps.cart.views import CartItemViewSet
 from apps.deliveries.views import DeliveryViewSet
 from apps.installments.views import (
     EligibilityView,
+    RatesView,
     FirmPayableViewSet,
     OrderInstallmentRefreshView,
     OrderInstallmentResignView,
@@ -301,6 +302,7 @@ urlpatterns = [
         name="ar-collection-item-detail",
     ),
     path("app/version/", AppVersionCheckView.as_view(), name="app-version-check"),
+    path("installments/rates/", RatesView.as_view(), name="installment-rates"),
     path("installments/eligibility/", EligibilityView.as_view(), name="installment-eligibility"),
     path("orders/<uuid:order_id>/installment/", OrderInstallmentView.as_view(), name="order-installment"),
     path("orders/<uuid:order_id>/installment/refresh/", OrderInstallmentRefreshView.as_view(), name="order-installment-refresh"),

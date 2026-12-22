@@ -20,7 +20,12 @@ from .base import (
     ProviderRefused,
 )
 
-FAKE_MARKUPS = {3: Decimal("12"), 6: Decimal("26"), 12: Decimal("44")}  # SOXTA, faqat sinov
+def _markups(code):
+    """Sinov: mijoz ustamalari sozlamalardagi (taxminiy) qiymatlar."""
+    from django.conf import settings
+
+    rates = (getattr(settings, "INSTALLMENT_RATES", {}).get(code) or {})
+    return {int(m): Decimal(str(v["markup"])) for m, v in rates.items()}
 
 
 class FakeProvider(Provider):
@@ -44,7 +49,7 @@ class FakeProvider(Provider):
     def calculate(self, buyer_id, lines):
         origin = sum(Decimal(l.price) * l.amount for l in lines)
         out = []
-        for months, markup in FAKE_MARKUPS.items():
+        for months, markup in _markups(self.code).items():
             total = (origin * (100 + markup) / 100).quantize(Decimal("1"), ROUND_HALF_UP)
             out.append(
                 CalculatedTariff(
@@ -57,7 +62,7 @@ class FakeProvider(Provider):
     def create_contract(self, buyer_id, tariff_code, lines, ext_order_id, callback=""):
         origin = sum(Decimal(l.price) * l.amount for l in lines)
         months = int(tariff_code.split()[0])
-        total = (origin * (100 + FAKE_MARKUPS[months]) / 100).quantize(Decimal("1"), ROUND_HALF_UP)
+        total = (origin * (100 + _markups(self.code)[months]) / 100).quantize(Decimal("1"), ROUND_HALF_UP)
         c = FakeContract.objects.create(buyer_id=buyer_id, ext_order_id=ext_order_id)
         return CreatedContract(
             contract_id=str(c.pk), order_ref=str(c.pk) + "00", webview_url=f"https://fake-nasiya.invalid/sign/{c.pk}",
