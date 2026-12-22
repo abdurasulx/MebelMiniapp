@@ -41,6 +41,9 @@ export function addToCart(item) {
       syncAdd(same, items);
     }
   } else {
+    // Yangi mahsulot faqat joriy belgilangan firma bilan bir xil bo'lsa belgilanadi (buyurtma bitta firmadan).
+    const locked = lockedCompanyId(items);
+    item.selected = locked === null || locked === item.companyId;
     items.push(item);
     save(items);
     syncAdd(item, items);
@@ -96,3 +99,66 @@ export function clearCart() {
 export const itemSubtotal = (i) => Math.round(i.m3Price * i.width * i.height * i.depth * i.qty);
 export const cartTotal = (items) => items.reduce((s, i) => s + itemSubtotal(i), 0);
 export const cartCount = (items) => items.reduce((s, i) => s + i.qty, 0);
+
+// ---- Belgilash: buyurtma BITTA firmadan, faqat belgilangan mahsulotlar yuboriladi ----
+export const isSelected = (i) => i.selected !== false;
+export const selectedItems = (items) => items.filter(isSelected);
+export const lockedCompanyId = (items) => items.find(isSelected)?.companyId ?? null;
+export const canSelect = (items, item) => {
+  const locked = lockedCompanyId(items);
+  return locked === null || locked === item.companyId;
+};
+
+/** Faqat birinchi belgilangan firma belgilangan qoladi (eski saqlangan savat uchun). */
+export function normalizeSelection() {
+  const items = getCart();
+  const locked = lockedCompanyId(items);
+  let changed = false;
+  items.forEach((i) => {
+    if (i.selected === undefined) {
+      i.selected = true;
+      changed = true;
+    }
+    if (locked !== null && i.companyId !== locked && i.selected) {
+      i.selected = false;
+      changed = true;
+    }
+  });
+  if (changed) save(items);
+}
+
+export function toggleItem(index) {
+  const items = getCart();
+  const item = items[index];
+  if (!isSelected(item) && !canSelect(items, item)) return;
+  item.selected = !isSelected(item);
+  save(items);
+}
+
+export function setCompanySelected(companyId, value) {
+  const items = getCart();
+  const group = items.filter((i) => i.companyId === companyId);
+  if (value && group.length && !canSelect(items, group[0])) return;
+  group.forEach((i) => {
+    i.selected = value;
+  });
+  save(items);
+}
+
+/** Buyurtma berilgan mahsulotlarni savatdan olib tashlaydi; navbatdagi firma avtomatik belgilanadi. */
+export function removeOrdered(done) {
+  const doneKeys = new Set(done.map((i) => `${i.variantId}|${i.width}|${i.height}|${i.depth}`));
+  const items = getCart();
+  const removed = items.filter((i) => doneKeys.has(`${i.variantId}|${i.width}|${i.height}|${i.depth}`));
+  const rest = items.filter((i) => !removed.includes(i));
+  if (rest.length && !rest.some(isSelected)) {
+    const next = rest[0].companyId;
+    rest.forEach((i) => {
+      i.selected = i.companyId === next;
+    });
+  }
+  save(rest);
+  removed.forEach((r) => {
+    if (r.serverId) api(`/cart-items/${r.serverId}/`, { method: "DELETE" }).catch(() => {});
+  });
+}
