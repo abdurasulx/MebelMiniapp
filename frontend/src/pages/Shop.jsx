@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { Factory, Sofa, MapPin, Star, AtSign, Send, Link as LinkIcon, Globe, PackageCheck } from "lucide-react";
+import { useParams } from "react-router-dom";
+import { MapPin, Star, AtSign, Send, Link as LinkIcon, Globe, Truck } from "lucide-react";
 import { api } from "../api";
 import { coordsParams, requestCoords } from "../location";
 import { useAuth } from "../auth";
 import { useLocale } from "../locale";
 import CompanyBadge from "../components/CompanyBadge";
 import VerifiedCheck from "../components/VerifiedCheck";
-import { SellerFacts } from "../components/SellerCard";
+import { InfoDialog, CopyButton, InfoRow, deliveryInfo, ShopProductCard } from "../components/ShopParts";
 
 const SOCIAL_LINKS = [
   { key: "instagram_url", icon: AtSign, label: "Instagram" },
@@ -31,7 +31,12 @@ export default function Shop() {
   const { user } = useAuth();
   const { t } = useLocale();
   const [company, setCompany] = useState(null);
-  const [products, setProducts] = useState([]);
+  const [products, setProducts] = useState(null);
+  const [loadError, setLoadError] = useState(false);
+  const [dialog, setDialog] = useState(null);
+  const [descOpen, setDescOpen] = useState(false);
+  const [sort, setSort] = useState("default");
+  const [cat, setCat] = useState("");
   const [reviews, setReviews] = useState([]);
   const [error, setError] = useState("");
   const [rating, setRating] = useState(5);
@@ -39,15 +44,30 @@ export default function Shop() {
   const [busy, setBusy] = useState(false);
   const [reviewMsg, setReviewMsg] = useState("");
 
+  // Firma xizmat radiusi serverda joylashuv bo'yicha tekshiriladi. Saralash butun natijaga
+  // qo'llanishi uchun barcha sahifalar yuklanadi (do'konda mahsulotlar soni kichik).
+  const loadProducts = () => {
+    setLoadError(false);
+    return requestCoords()
+      .then(async (c) => {
+        let url = `/products/?company=${slug}${coordsParams(c, "&")}`;
+        const all = [];
+        for (let i = 0; url && i < 10; i += 1) {
+          const d = await api(url);
+          all.push(...(d.results || []));
+          url = d.next;
+        }
+        setProducts(all);
+      })
+      .catch(() => setLoadError(true));
+  };
+
   useEffect(() => {
+    setProducts(null);
     api(`/companies/${slug}/`)
       .then(setCompany)
       .catch((e) => setError(e.message));
-    // Firma xizmat radiusi serverda joylashuv bo'yicha tekshiriladi.
-    requestCoords()
-      .then((c) => api(`/products/?company=${slug}${coordsParams(c, "&")}`))
-      .then((d) => setProducts(d.results || []))
-      .catch(() => {});
+    loadProducts();
     api(`/reviews/?company=${slug}`)
       .then((d) => setReviews(d.results || []))
       .catch(() => {});
@@ -74,6 +94,24 @@ export default function Shop() {
     }
   };
 
+  const categories = Array.from(
+    new Map((products || []).filter((p) => p.category_slug).map((p) => [p.category_slug, p.category_name])).entries()
+  );
+  const minPrice = (p) => {
+    const xs = (p.variants || []).map((v) => Number(v.pricing?.final_price)).filter((n) => n > 0);
+    return xs.length ? Math.min(...xs) : null;
+  };
+  let shown = (products || []).filter((p) => !cat || p.category_slug === cat);
+  if (sort !== "default") {
+    shown = [...shown].sort((a, b) => {
+      const x = minPrice(a), y = minPrice(b);
+      if (x === null) return 1;
+      if (y === null) return -1;
+      return sort === "price_asc" ? x - y : y - x;
+    });
+  }
+  const delivery = deliveryInfo(company?.delivery);
+
   if (error && !company)
     return (
       <div className="mx-auto max-w-7xl px-4 py-6 lg:px-8 lg:py-8">
@@ -89,52 +127,92 @@ export default function Shop() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 lg:px-8 lg:py-8">
-      {/* Do'kon banneri */}
-      <div
-        className="mb-8 flex flex-col gap-4 rounded-2xl p-8 sm:flex-row sm:items-center"
-        style={{
-          background: "var(--brand-surface)",
-          border: "1px solid var(--border)",
-          color: "var(--brand-surface-text)",
-        }}
-      >
-        {company.logo_url ? (
-          <img src={company.logo_url} alt={company.name} className="h-20 w-20 rounded-2xl object-cover" />
-        ) : (
-          <div
-            className="flex h-20 w-20 items-center justify-center rounded-2xl"
-            style={{ background: "color-mix(in srgb, var(--brand-surface-text) 15%, transparent)" }}
-          >
-            <Factory size={32} />
+      {/* Muqova + profil */}
+      <div className="mb-6 overflow-hidden rounded-3xl" style={{ background: "#fff", border: "1px solid var(--border)" }}>
+        <div
+          className="h-24 sm:h-32 lg:h-36"
+          style={{
+            background:
+              "radial-gradient(circle at 20% 120%, rgba(255,255,255,.12) 0 18%, transparent 19%), radial-gradient(circle at 85% -20%, rgba(255,255,255,.10) 0 22%, transparent 23%), linear-gradient(135deg,#174B38,#0f3527)",
+          }}
+        />
+        <div className="px-4 pb-5 sm:px-6">
+          <div className="-mt-10 flex items-end gap-4 sm:-mt-12">
+            {company.logo_url ? (
+              <img src={company.logo_url} alt={company.name} className="h-[72px] w-[72px] shrink-0 rounded-2xl object-cover sm:h-24 sm:w-24" style={{ border: "4px solid #fff", background: "#fff" }} />
+            ) : (
+              <div
+                className="flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-2xl text-2xl font-bold sm:h-24 sm:w-24"
+                style={{ border: "4px solid #fff", background: "#DFF1E4", color: "#174B38" }}
+                aria-hidden="true"
+              >
+                {(company.name || "?").trim().slice(0, 2).toUpperCase()}
+              </div>
+            )}
           </div>
-        )}
-        <div>
-          <div className="mb-1 flex flex-wrap items-center gap-2">
-            <h1 className="inline-flex items-center gap-2 text-2xl font-bold">
+          <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2">
+            <h1 className="min-w-0 text-[22px] font-bold sm:text-[28px]" style={{ overflowWrap: "anywhere", color: "#192E27" }}>
               {company.name}
-              <VerifiedCheck verified={company.is_verified} size={22} />
             </h1>
-            <CompanyBadge tier={company.tier} />
+            {company.is_verified && (
+              <button type="button" aria-label="Tasdiqlangan sotuvchi" onClick={() => setDialog("verified")}>
+                <VerifiedCheck verified size={22} />
+              </button>
+            )}
+            {company.tier?.key !== "new" && <CompanyBadge tier={company.tier} />}
           </div>
-          {company.description && <p className="max-w-xl text-sm opacity-80">{company.description}</p>}
-          <div className="mt-3">
-            <SellerFacts company={company} productCount={products.length} onDark />
-          </div>
-          {(company.address || (company.latitude && company.longitude)) && (
-            <p className="mt-1 flex items-center gap-1 text-xs opacity-70">
-              <MapPin size={12} /> {company.address}
-              {company.latitude && company.longitude && (
-                <a
-                  href={`https://www.google.com/maps?q=${company.latitude},${company.longitude}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="ml-1 underline"
-                >
-                  {t("shop_view_on_map")}
-                </a>
+          <p className="mt-1 text-sm" style={{ color: "#53655C" }}>
+            {company.is_new_seller ? (
+              "Yangi sotuvchi"
+            ) : (
+              <span className="inline-flex items-center gap-1">
+                <Star size={14} fill="#f5b301" color="#f5b301" /> {company.tier?.rating} · {company.tier?.review_count} ta sharh
+              </span>
+            )}
+          </p>
+          {company.description && (
+            <div className="mt-3 max-w-2xl text-sm" style={{ color: "#192E27" }}>
+              <p className={descOpen ? "" : "line-clamp-3 lg:line-clamp-4"} style={{ overflowWrap: "anywhere" }}>{company.description}</p>
+              {company.description.length > 140 && (
+                <button type="button" className="mt-1 font-semibold underline" onClick={() => setDescOpen(!descOpen)}>
+                  {descOpen ? "Yig‘ish" : "Batafsil"}
+                </button>
               )}
-            </p>
+            </div>
           )}
+
+          <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+            {[
+              [company.product_count, "Mahsulot"],
+              [company.joined_year, "Vida’ga qo‘shilgan yil"],
+              [company.viloyat_display, "Hudud"],
+            ]
+              .filter(([v]) => v !== null && v !== undefined && v !== "")
+              .map(([v, l]) => (
+                <div key={l} className="min-w-0 flex-1 rounded-2xl px-2 py-3" style={{ background: "#F4F5F2" }}>
+                  <div className="text-lg font-bold" style={{ color: "#174B38", overflowWrap: "anywhere" }}>{v}</div>
+                  <div className="text-xs" style={{ color: "#53655C" }}>{l}</div>
+                </div>
+              ))}
+          </div>
+
+          <div className="mt-3 divide-y" style={{ borderColor: "var(--border)" }}>
+            {company.public_address && (
+              <InfoRow icon={MapPin} onClick={() => setDialog("address")}>
+                {company.public_address.short}
+              </InfoRow>
+            )}
+            {delivery.detail ? (
+              <InfoRow icon={Truck} onClick={() => setDialog("delivery")}>
+                {delivery.text}
+              </InfoRow>
+            ) : (
+              <div className="flex items-center gap-2 text-sm" style={{ minHeight: 48 }}>
+                <Truck size={20} /> {delivery.text}
+              </div>
+            )}
+          </div>
+
           {SOCIAL_LINKS.some(({ key }) => company[key]) && (
             <div className="mt-2 flex items-center gap-2">
               {SOCIAL_LINKS.filter(({ key }) => company[key]).map(({ key, icon: Icon, label, labelKey }) => (
@@ -144,10 +222,11 @@ export default function Shop() {
                   target="_blank"
                   rel="noopener noreferrer"
                   title={label || t(labelKey)}
-                  className="flex h-8 w-8 items-center justify-center rounded-full transition hover:opacity-80"
-                  style={{ background: "color-mix(in srgb, var(--brand-surface-text) 15%, transparent)" }}
+                  aria-label={label || t(labelKey)}
+                  className="flex h-10 w-10 items-center justify-center rounded-full transition hover:opacity-80"
+                  style={{ background: "#F4F5F2" }}
                 >
-                  <Icon size={15} />
+                  <Icon size={16} />
                 </a>
               ))}
             </div>
@@ -155,41 +234,76 @@ export default function Shop() {
         </div>
       </div>
 
-      <h2 className="mb-4 text-lg font-semibold">{t("shop_products")}</h2>
-      {products.length === 0 ? (
-        <p className="mb-8 text-sm" style={{ color: "var(--muted)" }}>{t("shop_no_products")}</p>
-      ) : (
-        <div className="mb-10 grid grid-cols-1 gap-5 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
-          {products.map((p) => (
-            <Link
-              to={`/products/${p.id}`}
-              key={p.id}
-              className="card group overflow-hidden transition hover:-translate-y-1 hover:shadow-lg"
+      {dialog === "verified" && (
+        <InfoDialog title="Tasdiqlangan sotuvchi" onClose={() => setDialog(null)}>
+          Vida ushbu sotuvchining ro‘yxatdan o‘tganlik hujjatlarini tekshirgan. Belgi mahsulot sifati yoki nasiya kafolatini anglatmaydi.
+        </InfoDialog>
+      )}
+      {dialog === "address" && company.public_address && (
+        <InfoDialog title="Do‘kon manzili" onClose={() => setDialog(null)} actions={<CopyButton text={company.public_address.full} />}>
+          {company.public_address.full}
+        </InfoDialog>
+      )}
+      {dialog === "delivery" && (
+        <InfoDialog title="Yetkazib berish" onClose={() => setDialog(null)}>
+          <p>{delivery.text}</p>
+          <p className="mt-2" style={{ color: "#53655C" }}>Aniq narx va muddat buyurtma vaqtida manzilingizga qarab tasdiqlanadi.</p>
+        </InfoDialog>
+      )}
+
+      {/* Mahsulotlar */}
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold">
+          {t("shop_products")} <span style={{ color: "#53655C" }}>({shown.length})</span>
+        </h2>
+        <select
+          aria-label="Saralash"
+          className="rounded-xl border px-3 py-2 text-sm"
+          value={sort}
+          onChange={(e) => setSort(e.target.value)}
+        >
+          <option value="default">Odatiy</option>
+          <option value="price_asc">Avval arzonlari</option>
+          <option value="price_desc">Avval qimmatlari</option>
+        </select>
+      </div>
+      {categories.length > 1 && (
+        <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
+          {[["", "Barchasi"], ...categories].map(([slugKey, name]) => (
+            <button
+              key={slugKey || "all"}
+              type="button"
+              onClick={() => setCat(slugKey)}
+              className="shrink-0 rounded-full px-4 py-2 text-sm font-semibold"
+              style={{ minHeight: 44, background: cat === slugKey ? "#174B38" : "#fff", color: cat === slugKey ? "#fff" : "#192E27", border: "1px solid var(--border)" }}
             >
-              <div className="relative">
-                {(p.image_url || p.images?.[0]?.image_url) ? (
-                  <img src={p.image_url || p.images[0].image_url} alt={p.name_uz} className="h-40 w-full object-cover transition group-hover:scale-105" />
-                ) : (
-                  <div
-                    className="flex h-40 w-full items-center justify-center"
-                    style={{ background: "color-mix(in srgb, var(--primary) 25%, transparent)" }}
-                  >
-                    <Sofa size={28} />
-                  </div>
-                )}
-                {Number(p.available_quantity) > 0 && (
-                  <span
-                    className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold text-white shadow"
-                    style={{ background: "var(--success)" }}
-                  >
-                    <PackageCheck size={13} /> {p.available_quantity}{t("product_stock_available_suffix")}
-                  </span>
-                )}
-              </div>
-              <div className="p-3">
-                <span className="text-sm font-semibold">{p.name_uz}</span>
-              </div>
-            </Link>
+              {name}
+            </button>
+          ))}
+        </div>
+      )}
+      {loadError ? (
+        <p className="mb-8 text-sm">
+          Mahsulotlarni yuklab bo‘lmadi.{" "}
+          <button type="button" className="font-semibold underline" onClick={loadProducts}>Qayta urinish</button>
+        </p>
+      ) : products === null ? (
+        <div className="mb-10 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5" aria-busy="true">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="aspect-[3/4] animate-pulse rounded-2xl" style={{ background: "#e7e8e3" }} />
+          ))}
+        </div>
+      ) : products.length === 0 ? (
+        <p className="mb-8 text-sm" style={{ color: "var(--muted)" }}>Bu do‘konda hozircha mahsulot yo‘q</p>
+      ) : shown.length === 0 ? (
+        <p className="mb-8 text-sm">
+          Mos mahsulot topilmadi.{" "}
+          <button type="button" className="font-semibold underline" onClick={() => setCat("")}>Filtrni tozalash</button>
+        </p>
+      ) : (
+        <div className="mb-10 grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4 xl:grid-cols-5">
+          {shown.map((p) => (
+            <ShopProductCard key={p.id} p={p} />
           ))}
         </div>
       )}

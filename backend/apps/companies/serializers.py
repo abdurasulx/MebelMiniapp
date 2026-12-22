@@ -72,6 +72,10 @@ class CompanySerializer(StorageStampMixin, serializers.ModelSerializer):
     is_verified = serializers.BooleanField(read_only=True)
     verified_at = serializers.DateTimeField(read_only=True)
     delivery = serializers.SerializerMethodField()
+    product_count = serializers.SerializerMethodField()
+    joined_year = serializers.SerializerMethodField()
+    is_new_seller = serializers.SerializerMethodField()
+    public_address = serializers.SerializerMethodField()
     owner_display_name = serializers.CharField(source="owner.display_name", read_only=True)
     owner_email_display = serializers.EmailField(source="owner.email", read_only=True)
     # Faqat platforma admini yangi kompaniya yaratishda, uning egasini ham
@@ -96,6 +100,30 @@ class CompanySerializer(StorageStampMixin, serializers.ModelSerializer):
     def get_delivery(self, obj):
         settings = getattr(obj, "delivery_settings", None)
         return settings.as_api_dict() if settings is not None and not settings.is_deleted else None
+
+    # Do'kon sahifasi uchun ommaviy, hisoblanadigan maydonlar (klient o'zi to'qimaydi).
+    def get_product_count(self, obj):
+        # Xaridor ko'ra oladigan NOYOB mahsulotlar (variantlar sonni oshirmaydi).
+        from apps.products.models import Product
+
+        return Product.objects.filter(company=obj, is_deleted=False, is_published=True).count()
+
+    def get_joined_year(self, obj):
+        return obj.created_at.year if obj.created_at else None
+
+    def get_is_new_seller(self, obj):
+        # Hali sharh yo'q — reytingga 0 qo'yilmaydi, "Yangi sotuvchi" chiqadi.
+        return not obj.review_count
+
+    def get_public_address(self, obj):
+        raw = " ".join((obj.address or "").split())
+        if not raw:
+            return None
+        region = obj.get_viloyat_display() if obj.viloyat else ""
+        full = raw if (not region or region.lower() in raw.lower()) else f"{raw}, {region}"
+        short = raw if len(raw) <= 90 else raw[:89].rstrip(", ") + "\u2026"
+        # Koordinatalar ommaviy javobga chiqmaydi (firma ochiq ko'rsatishga ruxsat bergan maydon yo'q).
+        return {"short": short, "full": full, "coordinates": None}
 
     def get_can_review(self, obj):
         # Do'kon sahifasida "Baho qoldirish" formasi FAQAT shu kompaniyadan
@@ -151,6 +179,10 @@ class CompanySerializer(StorageStampMixin, serializers.ModelSerializer):
             "is_verified",
             "verified_at",
             "delivery",
+            "product_count",
+            "joined_year",
+            "is_new_seller",
+            "public_address",
             "employment_contract_template",
             "created_at",
         )

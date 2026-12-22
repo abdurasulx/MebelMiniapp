@@ -285,3 +285,30 @@ class UGCModerationTests(APITestCase):
         self.assertTrue(looks_like_spam("qo'ng'iroq qiling +998 90 123 45 67"))
         self.assertTrue(looks_like_spam("t.me/spam_kanal"))
         self.assertFalse(looks_like_spam("Mebel 5 kunda tayyor bo'ldi"))
+
+
+class PublicShopFieldsTests(APITestCase):
+    def setUp(self):
+        from apps.users.models import User
+
+        self.owner = User.objects.create_user(email="shop@t.uz", password="x", role=User.Role.COMPANY_OWNER)
+        self.company = Company.objects.create(
+            name="Test mebel", owner=self.owner, address="Dalvarzin ko'chasi, Dalvarzin, Oltinko'l tumani",
+            viloyat="andijon", latitude="40.1", longitude="72.3",
+        )
+
+    def test_public_fields(self):
+        d = self.client.get(f"/api/v1/companies/{self.company.slug}/").data
+        self.assertTrue(d["is_new_seller"])
+        self.assertEqual(d["product_count"], 0)
+        self.assertEqual(d["joined_year"], self.company.created_at.year)
+        self.assertIn("Andijon", d["public_address"]["full"])
+        self.assertIsNone(d["public_address"]["coordinates"])
+        self.assertNotIn("latitude", d)  # ommaviy javobda koordinata yo'q
+
+    def test_long_address_is_shortened(self):
+        self.company.address = "A" * 200
+        self.company.save()
+        d = self.client.get(f"/api/v1/companies/{self.company.slug}/").data
+        self.assertLessEqual(len(d["public_address"]["short"]), 90)
+        self.assertEqual(len(d["public_address"]["full"].split(",")[0]), 200)
