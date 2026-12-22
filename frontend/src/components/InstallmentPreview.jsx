@@ -16,7 +16,7 @@ import { PROVIDERS, quote, useInstallmentRates } from "../installments";
 
 const fmt = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
 const money = (n) => fmt.format(n) + " so‘m";
-const chip = (active) => (active ? "btn btn-brand" : "btn btn-ghost");
+const chip = (active) => (active ? "btn btn-brand-white" : "btn btn-ghost");
 
 export default function InstallmentPreview({ total, orderItem, children }) {
   const rates = useInstallmentRates();
@@ -153,7 +153,7 @@ export default function InstallmentPreview({ total, orderItem, children }) {
               {error.includes("telefon") && <> <Link to="/profile" className="underline">Profilga o‘tish</Link></>}
             </div>
           )}
-          <button type="button" className="btn btn-brand inline-flex items-center justify-center gap-1.5" disabled={!ready || busy} onClick={placeOrder}>
+          <button type="button" className="btn btn-brand-white inline-flex items-center justify-center gap-1.5" disabled={!ready || busy} onClick={placeOrder}>
             {busy ? "Yuborilmoqda…" : ready ? "Buyurtma berish" : "Nasiya tez orada ishga tushadi"}
           </button>
           {ready && (
