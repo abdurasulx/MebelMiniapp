@@ -4,7 +4,7 @@ name: iOS build
 
 on:
   push:
-    branches: [feat/mobile-badge-overlay]
+    branches: [feat/shop-areas-map-mobile]
   workflow_dispatch:
 
 jobs:

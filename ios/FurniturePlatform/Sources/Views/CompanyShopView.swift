@@ -115,7 +115,6 @@ struct CompanyShopView: View {
         var stats: [(String, String)] = []
         if let n = company.productCount { stats.append(("\(n)", locale.t("shop_stat_products"))) }
         if let y = company.joinedYear { stats.append(("\(y)", locale.t("shop_stat_since"))) }
-        if let r = company.viloyatDisplay, !r.isEmpty { stats.append((r, locale.t("shop_stat_region"))) }
         let addressShort = company.publicAddress?.short ?? company.address
         let addressFull = company.publicAddress?.full ?? company.address
         return VStack(alignment: .leading, spacing: 0) {
@@ -175,10 +174,16 @@ struct CompanyShopView: View {
                         ForEach(Array(stats.enumerated()), id: \.offset) { _, st in statCell(st.0, st.1) }
                     }
                 }
+                ServiceAreasGrid(areas: (company.serviceAreas?.isEmpty == false)
+                    ? company.serviceAreas!
+                    : [company.viloyatDisplay].compactMap { $0 }.filter { !$0.isEmpty })
                 if let addressShort, !addressShort.isEmpty {
                     infoRow(icon: "mappin.and.ellipse", label: locale.t("shop_address_label"), value: addressShort) {
                         dialog = .address
                     }
+                }
+                if let c = company.publicAddress?.coordinates {
+                    ShopMapView(lat: c.lat, lng: c.lng)
                 }
                 infoRow(
                     icon: "shippingbox", label: locale.t("shop_delivery_label"), value: deliveryText(company),

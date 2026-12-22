@@ -9,6 +9,7 @@ import '../models.dart';
 import '../theme.dart';
 import '../widgets/price_block.dart';
 import '../widgets/product_card.dart';
+import '../widgets/shop_parts.dart';
 import '../net_image.dart';
 
 /// Firma do'kon sahifasi (marketplace uslubida) — mahsulot sahifasidan firma
@@ -708,8 +709,6 @@ class _HeaderState extends State<_Header> {
         ['${company.productCount}', loc.t('shop_stat_products')],
       if (company.joinedYear != null)
         ['${company.joinedYear}', loc.t('shop_stat_since')],
-      if (company.viloyatDisplay?.isNotEmpty == true)
-        [company.viloyatDisplay, loc.t('shop_stat_region')],
     ];
     final desc = company.description;
     return Container(
@@ -847,7 +846,12 @@ class _HeaderState extends State<_Header> {
                       ],
                     ],
                   ),
-                if (stats.isNotEmpty) const SizedBox(height: 10),
+                ServiceAreasGrid(
+                  areas: company.serviceAreas.isNotEmpty
+                      ? company.serviceAreas
+                      : [if (company.viloyatDisplay?.isNotEmpty == true) company.viloyatDisplay!],
+                ),
+                const SizedBox(height: 10),
                 if (company.addressShort?.isNotEmpty == true)
                   _row(
                     Icons.location_on_outlined,
@@ -866,6 +870,8 @@ class _HeaderState extends State<_Header> {
                         loc,
                         copyText: company.address),
                   ),
+                if (company.mapLat != null && company.mapLng != null)
+                  ShopMap(lat: company.mapLat!, lng: company.mapLng!),
                 _row(
                   Icons.local_shipping_outlined,
                   loc.t('shop_delivery_label'),

@@ -210,10 +210,19 @@ struct Company: Codable, Identifiable {
     let joinedYear: Int?
     let isNewSeller: Bool?
     let publicAddress: PublicAddress?
+    /// Xizmat hududi nomlari (server beradi; eski backendda nil).
+    let serviceAreas: [String]?
 
     struct PublicAddress: Codable {
         let short: String?
         let full: String?
+        /// Faqat firma ruxsat bergan bo'lsa, ~110 m ga yaxlitlangan.
+        let coordinates: Coordinates?
+
+        struct Coordinates: Codable {
+            let lat: Double
+            let lng: Double
+        }
     }
 
     /// Do'kon sahifasida bosiladigan ikonkalar — bo'sh havolalar chiqarib

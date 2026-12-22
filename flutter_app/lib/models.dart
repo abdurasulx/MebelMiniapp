@@ -325,6 +325,10 @@ class Company {
   final String? viloyatDisplay;
   final String? addressShort;
   final String? addressFull;
+  // Xizmat hududi nomlari va (firma ruxsat bergan bo'lsa, ~110 m ga yaxlitlangan) do'kon nuqtasi.
+  final List<String> serviceAreas;
+  final double? mapLat;
+  final double? mapLng;
 
   Company({
     required this.id,
@@ -349,6 +353,9 @@ class Company {
     this.viloyatDisplay,
     this.addressShort,
     this.addressFull,
+    this.serviceAreas = const [],
+    this.mapLat,
+    this.mapLng,
   });
 
   /// Google Maps'da shu nuqtani ochadigan havola — lat/lng bo'lmasa null.
@@ -392,6 +399,13 @@ class Company {
         viloyatDisplay: j['viloyat_display'] as String?,
         addressShort: (j['public_address'] as Map?)?['short'] as String?,
         addressFull: (j['public_address'] as Map?)?['full'] as String?,
+        serviceAreas: (j['service_areas'] as List?)?.map((e) => '$e').toList() ?? const [],
+        mapLat: (((j['public_address'] as Map?)?['coordinates']) as Map?)?['lat'] is num
+            ? ((((j['public_address'] as Map)['coordinates']) as Map)['lat'] as num).toDouble()
+            : null,
+        mapLng: (((j['public_address'] as Map?)?['coordinates']) as Map?)?['lng'] is num
+            ? ((((j['public_address'] as Map)['coordinates']) as Map)['lng'] as num).toDouble()
+            : null,
       );
 }
 
