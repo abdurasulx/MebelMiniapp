@@ -5,28 +5,28 @@ import 'package:flutter/material.dart';
 /// nomlar) ishlatiladi, qattiq yozilgan hex qiymatlar emas.
 class AppColors {
   // Fonlar
-  static const background = Color(0xFFEEECE6); // sahifa foni (issiq greige)
-  static const backgroundAlt = Color(0xFFF2F1EC); // surface-muted
+  static const background = Color(0xFFF5F8F6); // sahifa foni (salqin och yashil)
+  static const backgroundAlt = Color(0xFFEEF3F0); // surface-muted
   static const card = Color(0xFFFFFFFF);
 
   // Brend — "Forest + Lime"
-  static const brand = Color(0xFF1D3A2F); // asosiy: to'q o'rmon yashili
-  static const brandPressed = Color(0xFF2A5142);
-  static const brandSecondary = Color(0xFF5E6A62);
+  static const brand = Color(0xFF0D4B33); // asosiy: to'q o'rmon yashili
+  static const brandPressed = Color(0xFF073B29);
+  static const brandSecondary = Color(0xFF506359);
   static const accent = Color(0xFFD4F06B); // lime: FAQAT to'ldirish (fill)
-  static const onAccent = Color(0xFF1D3A2F); // lime ustidagi matn
+  static const onAccent = Color(0xFF073B29); // lime ustidagi matn
   static const accentPressed = Color(0xFFC6E555);
   static const star = Color(0xFFD9A21B); // reyting yulduzchasi
 
   // Matn
-  static const textPrimary = Color(0xFF1D3A2F);
-  static const textSecondary = Color(0xFF5E6A62);
-  static const textDisabled = Color(0xFF9AA39D);
+  static const textPrimary = Color(0xFF10291F);
+  static const textSecondary = Color(0xFF506359);
+  static const textDisabled = Color(0xFF9AA9A1);
   static const onBrand = Color(0xFFD4F06B); // brend rangi ustidagi matn/ikonka
 
   // Chegara va ajratgichlar
-  static const border = Color(0xFFDCDAD2);
-  static const disabledBackground = Color(0xFFE6E4DC);
+  static const border = Color(0xFFDFE7E2);
+  static const disabledBackground = Color(0xFFE5ECE8);
 
   // Holatlar
   static const success = Color(0xFF2F7D4F);

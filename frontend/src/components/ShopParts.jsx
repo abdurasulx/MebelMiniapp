@@ -32,7 +32,7 @@ export function InfoRow({ icon: Icon, label, children, onClick }) {
     >
       <Icon size={20} />
       <span className="min-w-0">
-        {label && <span className="block text-xs" style={{ color: "#53655C" }}>{label}</span>}
+        {label && <span className="block text-xs" style={{ color: "#506359" }}>{label}</span>}
         <span
           className="block text-sm"
           style={{
@@ -92,7 +92,7 @@ export function ShopProductCard({ p }) {
         {img ? (
           <img src={img} alt={p.name_uz} loading="lazy" className="aspect-square w-full rounded-xl object-contain p-2" style={{ background: "#fff" }} />
         ) : (
-          <div className="flex aspect-square w-full items-center justify-center rounded-xl" style={{ background: "#F4F5F2", color: "#53655C" }}>
+          <div className="flex aspect-square w-full items-center justify-center rounded-xl" style={{ background: "#EEF3F0", color: "#506359" }}>
             <Sofa size={36} />
           </div>
         )}
@@ -100,11 +100,11 @@ export function ShopProductCard({ p }) {
       <div className="flex flex-1 flex-col gap-1 px-1 pb-1 pt-2">
         <span className="line-clamp-2 text-[15px] font-semibold leading-snug">{p.name_uz}</span>
         {(p.color_tag || dims || multi) && (
-          <span className="text-xs" style={{ color: "#53655C", overflowWrap: "anywhere" }}>
+          <span className="text-xs" style={{ color: "#506359", overflowWrap: "anywhere" }}>
             {[p.color_tag, dims ? `${dims.join(" × ")} sm` : multi ? "Bir nechta o‘lcham" : null].filter(Boolean).join(" · ")}
           </span>
         )}
-        <span className={`mt-auto pt-1 font-bold ${best ? "text-[17px]" : "text-sm"}`} style={{ color: "#174B38" }}>
+        <span className={`mt-auto pt-1 font-bold ${best ? "text-[17px]" : "text-sm"}`} style={{ color: "#0D4B33" }}>
           {best ? `${som.format(best.price)} so‘m${varied ? "dan" : ""}` : "Narx mavjud emas"}
         </span>
       </div>

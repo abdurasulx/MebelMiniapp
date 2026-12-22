@@ -732,7 +732,7 @@ class _HeaderState extends State<_Header> {
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [Color(0xFF174B38), Color(0xFF0F3527)],
+                    colors: [Color(0xFF0D4B33), Color(0xFF073B29)],
                   ),
                 ),
               ),

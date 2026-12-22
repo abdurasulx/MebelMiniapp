@@ -133,7 +133,7 @@ export default function Shop() {
           className="h-24 sm:h-32 lg:h-36"
           style={{
             background:
-              "radial-gradient(circle at 20% 120%, rgba(255,255,255,.12) 0 18%, transparent 19%), radial-gradient(circle at 85% -20%, rgba(255,255,255,.10) 0 22%, transparent 23%), linear-gradient(135deg,#174B38,#0f3527)",
+              "radial-gradient(circle at 20% 120%, rgba(255,255,255,.12) 0 18%, transparent 19%), radial-gradient(circle at 85% -20%, rgba(255,255,255,.10) 0 22%, transparent 23%), linear-gradient(135deg,#0D4B33,#0f3527)",
           }}
         />
         <div className="px-4 pb-5 sm:px-6">
@@ -143,7 +143,7 @@ export default function Shop() {
             ) : (
               <div
                 className="flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-2xl text-2xl font-bold sm:h-24 sm:w-24"
-                style={{ border: "4px solid #fff", background: "#DFF1E4", color: "#174B38" }}
+                style={{ border: "4px solid #fff", background: "#DFF1E4", color: "#0D4B33" }}
                 aria-hidden="true"
               >
                 {(company.name || "?").trim().slice(0, 2).toUpperCase()}
@@ -151,7 +151,7 @@ export default function Shop() {
             )}
           </div>
           <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2">
-            <h1 className="min-w-0 text-[22px] font-bold sm:text-[28px]" style={{ overflowWrap: "anywhere", color: "#192E27" }}>
+            <h1 className="min-w-0 text-[22px] font-bold sm:text-[28px]" style={{ overflowWrap: "anywhere", color: "#10291F" }}>
               {company.name}
             </h1>
             {company.is_verified && (
@@ -161,7 +161,7 @@ export default function Shop() {
             )}
             {company.tier?.key !== "new" && <CompanyBadge tier={company.tier} />}
           </div>
-          <p className="mt-1 text-sm" style={{ color: "#53655C" }}>
+          <p className="mt-1 text-sm" style={{ color: "#506359" }}>
             {(company.is_new_seller ?? !company.tier?.review_count) ? (
               "Yangi sotuvchi"
             ) : (
@@ -171,7 +171,7 @@ export default function Shop() {
             )}
           </p>
           {company.description && (
-            <div className="mt-3 max-w-2xl text-sm" style={{ color: "#192E27" }}>
+            <div className="mt-3 max-w-2xl text-sm" style={{ color: "#10291F" }}>
               <p className={descOpen ? "" : "line-clamp-3 lg:line-clamp-4"} style={{ overflowWrap: "anywhere" }}>{company.description}</p>
               {company.description.length > 140 && (
                 <button type="button" className="mt-1 font-semibold underline" onClick={() => setDescOpen(!descOpen)}>
@@ -189,9 +189,9 @@ export default function Shop() {
             ]
               .filter(([v]) => v !== null && v !== undefined && v !== "")
               .map(([v, l]) => (
-                <div key={l} className="min-w-0 flex-1 rounded-2xl px-2 py-3" style={{ background: "#F4F5F2" }}>
-                  <div className="text-lg font-bold" style={{ color: "#174B38", overflowWrap: "anywhere" }}>{v}</div>
-                  <div className="text-xs" style={{ color: "#53655C" }}>{l}</div>
+                <div key={l} className="min-w-0 flex-1 rounded-2xl px-2 py-3" style={{ background: "#EEF3F0" }}>
+                  <div className="text-lg font-bold" style={{ color: "#0D4B33", overflowWrap: "anywhere" }}>{v}</div>
+                  <div className="text-xs" style={{ color: "#506359" }}>{l}</div>
                 </div>
               ))}
           </div>
@@ -210,7 +210,7 @@ export default function Shop() {
               <div className="flex items-center gap-2" style={{ minHeight: 48 }}>
                 <Truck size={20} />
                 <span>
-                  <span className="block text-xs" style={{ color: "#53655C" }}>Yetkazib berish</span>
+                  <span className="block text-xs" style={{ color: "#506359" }}>Yetkazib berish</span>
                   <span className="block text-sm">{delivery.text}</span>
                 </span>
               </div>
@@ -228,7 +228,7 @@ export default function Shop() {
                   title={label || t(labelKey)}
                   aria-label={label || t(labelKey)}
                   className="flex h-10 w-10 items-center justify-center rounded-full transition hover:opacity-80"
-                  style={{ background: "#F4F5F2" }}
+                  style={{ background: "#EEF3F0" }}
                 >
                   <Icon size={16} />
                 </a>
@@ -251,14 +251,14 @@ export default function Shop() {
       {dialog === "delivery" && (
         <InfoDialog title="Yetkazib berish" onClose={() => setDialog(null)}>
           <p>{delivery.text}</p>
-          <p className="mt-2" style={{ color: "#53655C" }}>Aniq narx va muddat buyurtma vaqtida manzilingizga qarab tasdiqlanadi.</p>
+          <p className="mt-2" style={{ color: "#506359" }}>Aniq narx va muddat buyurtma vaqtida manzilingizga qarab tasdiqlanadi.</p>
         </InfoDialog>
       )}
 
       {/* Mahsulotlar */}
       <div className="mb-3 flex items-center justify-between gap-3">
         <h2 className="text-lg font-semibold">
-          {t("shop_products")} <span style={{ color: "#53655C" }}>({shown.length})</span>
+          {t("shop_products")} <span style={{ color: "#506359" }}>({shown.length})</span>
         </h2>
         <select
           aria-label="Saralash"
@@ -279,7 +279,7 @@ export default function Shop() {
               type="button"
               onClick={() => setCat(slugKey)}
               className="shrink-0 rounded-full px-4 py-2 text-sm font-semibold"
-              style={{ minHeight: 44, background: cat === slugKey ? "#174B38" : "#fff", color: cat === slugKey ? "#fff" : "#192E27", border: "1px solid var(--border)" }}
+              style={{ minHeight: 44, background: cat === slugKey ? "#0D4B33" : "#fff", color: cat === slugKey ? "#fff" : "#10291F", border: "1px solid var(--border)" }}
             >
               {name}
             </button>

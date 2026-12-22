@@ -650,7 +650,7 @@ function SourcePicker({ product, locked, onDone, onError }) {
               disabled={locked && !active} onClick={() => choose(value)}
               style={{
                 flex: "1 1 220px", textAlign: "left", padding: "10px 14px", borderRadius: 12,
-                border: `${active ? 2 : 1}px solid ${active ? "var(--primary-deep, #1d3a2f)" : ENT.border}`,
+                border: `${active ? 2 : 1}px solid ${active ? "var(--primary-deep, #073b29)" : ENT.border}`,
                 background: active ? ENT.bg : "transparent", color: ENT.text,
                 cursor: locked && !active ? "not-allowed" : "pointer", opacity: locked && !active ? 0.5 : 1,
               }}

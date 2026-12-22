@@ -6,26 +6,26 @@
 /* Design tokens — docs/design_tokens.md (eski mebelweb palitrasi) */
 :root,
 [data-theme="light"] {
-  /* Vida Market — "Forest + Lime": tokenlar (komponentlarda hex yozilmaydi) */
-  --bg: #eeece6;
+  /* Vida Market — "Forest + Lime" (2026-12 yangilanishi: Market tarifi sahifasi palitrasi): tokenlar (komponentlarda hex yozilmaydi) */
+  --bg: #f5f8f6;
   --card: #ffffff; /* = surface */
-  --surface-muted: #f2f1ec;
-  --text: #1d3a2f;
-  --muted: #5e6a62;
-  --border: #dcdad2;
-  --disabled: #9aa39d;
-  --disabled-bg: #e6e4dc;
+  --surface-muted: #eef3f0;
+  --text: #10291f;
+  --muted: #506359;
+  --border: #dfe7e2;
+  --disabled: #9aa9a1;
+  --disabled-bg: #e5ece8;
   --shadow: none;
 
   /* Mavjud nomlar: --primary = lime to'ldirish (yumshoq fon/ta'kid),
      --secondary = harakat/havola rangi (qorong'i o'rmon yashili) */
   --primary: #d4f06b;
-  --primary-deep: #1d3a2f; /* lime ustidagi matn */
-  --secondary: #1d3a2f;
+  --primary-deep: #073b29; /* lime ustidagi matn */
+  --secondary: #0d4b33;
   --accent: #d4f06b;
-  --on-accent: #1d3a2f;
+  --on-accent: #073b29;
   --accent-hover: #c6e555;
-  --brand-secondary: #5e6a62;
+  --brand-secondary: #506359;
 
   --success: #2f7d4f;
   --danger: #c2412d;
@@ -34,10 +34,10 @@
 
   /* Sarlavha/yon panel = surface; faol havola/asosiy tugma = primary */
   --brand-surface: #ffffff;
-  --brand-surface-text: #1d3a2f;
-  --brand-surface-muted: #5e6a62;
-  --brand-cta-bg: #1d3a2f;
-  --brand-cta-bg-hover: #2a5142;
+  --brand-surface-text: #10291f;
+  --brand-surface-muted: #506359;
+  --brand-cta-bg: #0d4b33;
+  --brand-cta-bg-hover: #073b29;
   --brand-cta-text: #d4f06b;
 }
 

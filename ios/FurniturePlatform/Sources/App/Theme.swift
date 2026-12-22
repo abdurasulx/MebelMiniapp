@@ -13,27 +13,27 @@ private func hex(_ value: UInt32) -> Color {
 
 extension Color {
     // Fonlar
-    static let appBackground = hex(0xEEECE6)
-    static let appBackgroundAlt = hex(0xF2F1EC) // surface-muted
+    static let appBackground = hex(0xF5F8F6)
+    static let appBackgroundAlt = hex(0xEEF3F0) // surface-muted
     static let appCard = Color.white
 
     // Brend — "Forest + Lime"
-    static let brand = hex(0x1D3A2F)
-    static let brandPressed = hex(0x2A5142)
-    static let brandMuted = hex(0x5E6A62)
+    static let brand = hex(0x0D4B33)
+    static let brandPressed = hex(0x073B29)
+    static let brandMuted = hex(0x506359)
     static let accent = hex(0xD4F06B) // lime: FAQAT to'ldirish (fill)
-    static let onAccent = hex(0x1D3A2F) // lime ustidagi matn
+    static let onAccent = hex(0x073B29) // lime ustidagi matn
     static let star = hex(0xD9A21B) // reyting yulduzchasi
 
     // Matn
-    static let textPrimary = hex(0x1D3A2F)
-    static let textSecondary = hex(0x5E6A62)
-    static let textDisabled = hex(0x9AA39D)
+    static let textPrimary = hex(0x10291F)
+    static let textSecondary = hex(0x506359)
+    static let textDisabled = hex(0x9AA9A1)
     static let onBrand = hex(0xD4F06B) // brend rangi ustidagi matn/ikonka
 
     // Chegara
-    static let appBorder = hex(0xDCDAD2)
-    static let disabledBackground = hex(0xE6E4DC)
+    static let appBorder = hex(0xDFE7E2)
+    static let disabledBackground = hex(0xE5ECE8)
 
     // Holatlar
     static let appSuccess = hex(0x2F7D4F)

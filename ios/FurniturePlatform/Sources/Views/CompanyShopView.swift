@@ -121,7 +121,7 @@ struct CompanyShopView: View {
         return VStack(alignment: .leading, spacing: 0) {
             // Muqova + logotip (logotip muqovaning pastki chetini qisman yopadi).
             ZStack(alignment: .bottomLeading) {
-                LinearGradient(colors: [Color(red: 0x17 / 255, green: 0x4B / 255, blue: 0x38 / 255), Color(red: 0x0F / 255, green: 0x35 / 255, blue: 0x27 / 255)],
+                LinearGradient(colors: [Color(red: 0x0D / 255, green: 0x4B / 255, blue: 0x33 / 255), Color(red: 0x07 / 255, green: 0x3B / 255, blue: 0x29 / 255)],
                                startPoint: .topLeading, endPoint: .bottomTrailing)
                     .frame(height: 84)
                 CachedAsyncImage(url: URL(string: company.logoUrl ?? "")) { phase in
