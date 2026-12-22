@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, Trash2 } from "lucide-react";
 import { useAuth } from "../auth";
 import { useLocale } from "../locale";
-import { SUPPORTED_LOCALES } from "../l10n/strings";
 import { api } from "../api";
 import PhoneVerifyModal from "../components/PhoneVerifyModal";
 
@@ -241,7 +240,7 @@ function DeleteAccountSection() {
 
 export default function Profile() {
   const { user, refreshUser } = useAuth();
-  const { code, setLocale, t } = useLocale();
+  const { t } = useLocale();
   const [notice, setNotice] = useState("");
   const [noticeError, setNoticeError] = useState("");
   const [showPhoneVerify, setShowPhoneVerify] = useState(false);
@@ -301,26 +300,6 @@ export default function Profile() {
           <div className="truncate text-xs" style={{ color: "var(--muted)" }}>
             {user.phone || user.email}
           </div>
-        </div>
-      </div>
-
-      <div className="card mb-4 flex flex-col gap-3 p-5">
-        <h2 className="text-base font-semibold">{t("profile_language")}</h2>
-        <div className="flex flex-wrap gap-2">
-          {SUPPORTED_LOCALES.map((l) => (
-            <button
-              key={l.code}
-              onClick={() => setLocale(l.code)}
-              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm transition"
-              style={
-                code === l.code
-                  ? { background: "var(--brand-cta-bg)", color: "var(--brand-cta-text)" }
-                  : { border: "1px solid var(--border)", color: "var(--text)" }
-              }
-            >
-              <span>{l.flag}</span> {l.nativeName}
-            </button>
-          ))}
         </div>
       </div>
 

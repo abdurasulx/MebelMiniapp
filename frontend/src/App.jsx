@@ -1,3 +1,4 @@
+import LanguageMenu from "./components/LanguageMenu";
 import { useState } from "react";
 import { Link, NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "./auth";
@@ -83,6 +84,9 @@ import {
   BadgeCheck,
   Receipt,
 } from "lucide-react";
+
+// Mijoz "Loyihalarim" bo'limi keyinroq yoqiladi: true qilinsa menyu va sahifalar qaytadi.
+const SHOW_PROJECTS = false;
 
 const ADMIN_MENU = [
   { to: "/", icon: LayoutDashboard, label: "Dashboard", end: true, group: "Asosiy" },
@@ -303,9 +307,11 @@ function MarketLayout({ children }) {
               <NavLink to="/liked" aria-label={t("nav_likes")} className={({ isActive }) => `top-link flex items-center gap-1.5 ${isActive ? "active" : ""}`}>
                 <Heart size={18} /> <span className="hidden lg:inline">{t("nav_likes")}</span>
               </NavLink>
-              <NavLink to="/projects" aria-label={t("nav_projects")} className={({ isActive }) => `top-link flex items-center gap-1.5 ${isActive ? "active" : ""}`}>
-                <FolderKanban size={18} /> <span className="hidden lg:inline">{t("nav_projects")}</span>
-              </NavLink>
+              {SHOW_PROJECTS && (
+                <NavLink to="/projects" aria-label={t("nav_projects")} className={({ isActive }) => `top-link flex items-center gap-1.5 ${isActive ? "active" : ""}`}>
+                  <FolderKanban size={18} /> <span className="hidden lg:inline">{t("nav_projects")}</span>
+                </NavLink>
+              )}
               <NavLink to="/orders" className={({ isActive }) => `top-link ${isActive ? "active" : ""}`}>
                 {t("nav_orders")}
               </NavLink>
@@ -350,6 +356,7 @@ function MarketLayout({ children }) {
               {t("common_login")}
             </Link>
           )}
+          <LanguageMenu />
           <ThemeSwitch dark={dark} onToggle={toggle} surface />
         </nav>
         </div>
@@ -484,22 +491,18 @@ export default function App() {
             </Protected>
           }
         />
-        <Route
-          path="/projects"
-          element={
-            <Protected>
-              <MyProjects />
-            </Protected>
-          }
-        />
-        <Route
-          path="/projects/:id"
-          element={
-            <Protected>
-              <ProjectComposer />
-            </Protected>
-          }
-        />
+        {/* "Loyihalarim" vaqtincha berkitilgan (SHOW_PROJECTS); yo'l ochiq bo'lsa bosh sahifaga qaytariladi */}
+        {SHOW_PROJECTS ? (
+          <>
+            <Route path="/projects" element={<Protected><MyProjects /></Protected>} />
+            <Route path="/projects/:id" element={<Protected><ProjectComposer /></Protected>} />
+          </>
+        ) : (
+          <>
+            <Route path="/projects" element={<Navigate to="/" replace />} />
+            <Route path="/projects/:id" element={<Navigate to="/" replace />} />
+          </>
+        )}
         <Route path="/login" element={<Login />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
