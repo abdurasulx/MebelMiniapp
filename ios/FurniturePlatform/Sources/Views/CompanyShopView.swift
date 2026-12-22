@@ -10,6 +10,13 @@ struct CompanyShopView: View {
     @EnvironmentObject private var locale: LocaleStore
     @State private var company: Company?
     @State private var products: [Product] = []
+    @State private var productsLoaded = false
+    @State private var productsFailed = false
+    @State private var sortMode = "default"
+    @State private var category = ""
+    @State private var descOpen = false
+    @State private var dialog: ShopDialog?
+    @State private var copiedToast = false
     @State private var reviews: [Review] = []
     @State private var errorMessage: String?
     @State private var rating = 5
@@ -51,74 +58,246 @@ struct CompanyShopView: View {
         .task { await load() }
     }
 
+    /// Pastdan ochiladigan izoh oynalari (tasdiq belgisi, manzil, yetkazib berish).
+    enum ShopDialog: Identifiable {
+        case verified, address, delivery
+        var id: Int { hashValue }
+    }
+
+    private func deliveryText(_ company: Company) -> String {
+        guard let d = company.delivery else { return locale.t("shop_delivery_negotiable") }
+        let hasDays = d.minDays > 0 && d.maxDays > 0
+        let days = d.minDays == d.maxDays ? "\(d.minDays)" : "\(d.minDays)–\(d.maxDays)"
+        if d.free {
+            return hasDays ? "\(locale.t("shop_delivery_free")) · \(days)" : locale.t("shop_delivery_free")
+        }
+        if d.price <= 0 { return locale.t("shop_delivery_negotiable") }
+        let price = "\(Int(d.price.rounded())) so'm"
+        return hasDays ? "\(price) · \(days)" : price
+    }
+
+    private func deliveryHasDetail(_ company: Company) -> Bool {
+        guard let d = company.delivery else { return false }
+        return d.free || d.price > 0
+    }
+
+    private func infoRow(icon: String, label: String, value: String, action: (() -> Void)?) -> some View {
+        let content = HStack(spacing: 10) {
+            Image(systemName: icon).foregroundStyle(Color.textSecondary).frame(width: 22)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(label).font(.caption).foregroundStyle(Color.textSecondary)
+                Text(value).font(.subheadline).foregroundStyle(Color.textPrimary)
+                    .lineLimit(2).multilineTextAlignment(.leading)
+            }
+            Spacer(minLength: 4)
+            if action != nil { Image(systemName: "chevron.right").font(.caption).foregroundStyle(Color.textSecondary) }
+        }
+        .frame(minHeight: 48)
+        .contentShape(Rectangle())
+        return Group {
+            if let action { Button(action: action) { content }.buttonStyle(.plain) } else { content }
+        }
+    }
+
+    private func statCell(_ value: String, _ label: String) -> some View {
+        VStack(spacing: 2) {
+            Text(value).font(.headline).foregroundStyle(Color.brandDeep).multilineTextAlignment(.center)
+            Text(label).font(.caption2).foregroundStyle(Color.textSecondary).multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 10).padding(.horizontal, 4)
+        .background(Color.appBackgroundAlt)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
     private func header(_ company: Company) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 14) {
+        let isNew = company.isNewSeller ?? ((company.tier?.reviewCount ?? 0) == 0)
+        var stats: [(String, String)] = []
+        if let n = company.productCount { stats.append(("\(n)", locale.t("shop_stat_products"))) }
+        if let y = company.joinedYear { stats.append(("\(y)", locale.t("shop_stat_since"))) }
+        if let r = company.viloyatDisplay, !r.isEmpty { stats.append((r, locale.t("shop_stat_region"))) }
+        let addressShort = company.publicAddress?.short ?? company.address
+        let addressFull = company.publicAddress?.full ?? company.address
+        return VStack(alignment: .leading, spacing: 0) {
+            // Muqova + logotip (logotip muqovaning pastki chetini qisman yopadi).
+            ZStack(alignment: .bottomLeading) {
+                LinearGradient(colors: [Color(red: 0x17 / 255, green: 0x4B / 255, blue: 0x38 / 255), Color(red: 0x0F / 255, green: 0x35 / 255, blue: 0x27 / 255)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                    .frame(height: 84)
                 CachedAsyncImage(url: URL(string: company.logoUrl ?? "")) { phase in
                     if let image = phase.image {
                         image.resizable().aspectRatio(contentMode: .fill)
                     } else {
-                        ZStack { Color.brandPrimary.opacity(0.4); Image(systemName: "building.2.fill") }
+                        ZStack {
+                            Color(red: 0xDF / 255, green: 0xF1 / 255, blue: 0xE4 / 255)
+                            Text(String(company.name.trimmingCharacters(in: .whitespaces).prefix(2)).uppercased())
+                                .font(.title2).bold().foregroundStyle(Color.brandDeep)
+                        }
                     }
                 }
-                .frame(width: 64, height: 64)
-                .clipShape(RoundedRectangle(cornerRadius: 14))
+                .frame(width: 72, height: 72)
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.white, lineWidth: 4))
+                .padding(.leading, 16)
+                .offset(y: 36)
+            }
+            .padding(.bottom, 36)
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(company.name).font(.title3).bold()
-                    if let tier = company.tier {
-                        TierBadge(tier: tier)
-                    }
-                }
-            }
-            if let description = company.description, !description.isEmpty {
-                Text(description).font(.subheadline).foregroundStyle(Color.textSecondary)
-            }
-            if (company.address?.isEmpty == false) || company.mapURL != nil {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 4) {
-                    if let address = company.address, !address.isEmpty {
-                        Label(address, systemImage: "mappin.and.ellipse").font(.caption).foregroundStyle(Color.textSecondary)
-                    } else {
-                        Image(systemName: "mappin.and.ellipse").font(.caption).foregroundStyle(Color.textSecondary)
-                    }
-                    if let mapURL = company.mapURL {
-                        Link(locale.t("shop_view_on_map"), destination: mapURL)
-                            .font(.caption).underline()
+                    Text(company.name).font(.title2).bold()
+                    if company.isVerified == true {
+                        Button { dialog = .verified } label: {
+                            Image(systemName: "checkmark.seal.fill").foregroundStyle(Color.appSuccess)
+                                .frame(width: 44, height: 44)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(locale.t("shop_verified_title"))
                     }
                 }
+                if isNew {
+                    Text(locale.t("shop_new_seller")).font(.footnote).foregroundStyle(Color.textSecondary)
+                } else if let rating = company.tier?.rating {
+                    Label("\(String(format: "%.1f", rating)) · \(company.tier?.reviewCount ?? 0) \(locale.t("shop_reviews_count"))",
+                          systemImage: "star.fill")
+                        .font(.footnote).foregroundStyle(Color.textSecondary)
+                }
+                if let description = company.description, !description.isEmpty {
+                    Text(description).font(.subheadline)
+                        .lineLimit(descOpen ? nil : 3)
+                    if description.count > 140 {
+                        Button(descOpen ? locale.t("shop_less") : locale.t("shop_more")) { descOpen.toggle() }
+                            .font(.subheadline).bold()
+                    }
+                }
+                if !stats.isEmpty {
+                    HStack(spacing: 8) {
+                        ForEach(Array(stats.enumerated()), id: \.offset) { _, st in statCell(st.0, st.1) }
+                    }
+                }
+                if let addressShort, !addressShort.isEmpty {
+                    infoRow(icon: "mappin.and.ellipse", label: locale.t("shop_address_label"), value: addressShort) {
+                        dialog = .address
+                    }
+                }
+                infoRow(
+                    icon: "shippingbox", label: locale.t("shop_delivery_label"), value: deliveryText(company),
+                    action: deliveryHasDetail(company) ? { dialog = .delivery } : nil
+                )
+                if !company.socialLinks.isEmpty {
+                    SocialLinksRow(links: company.socialLinks)
+                }
             }
-            if !company.socialLinks.isEmpty {
-                SocialLinksRow(links: company.socialLinks)
+            .padding(.horizontal, 16).padding(.bottom, 16)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.appCard)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Color.appBorder, lineWidth: 1))
+        .padding(.horizontal, 12)
+        .sheet(item: $dialog) { which in
+            ShopInfoSheet(
+                title: sheetTitle(which),
+                text: sheetText(which, company: company, address: addressFull),
+                copyText: which == .address ? addressFull : nil,
+                onCopied: { copiedToast = true }
+            )
+            .presentationDetents([.medium])
+        }
+        .alert(locale.t("shop_address_copied"), isPresented: $copiedToast) { Button("OK") {} }
+    }
+
+    private func sheetTitle(_ d: ShopDialog) -> String {
+        switch d {
+        case .verified: return locale.t("shop_verified_title")
+        case .address: return locale.t("shop_address_label")
+        case .delivery: return locale.t("shop_delivery_label")
+        }
+    }
+
+    private func sheetText(_ d: ShopDialog, company: Company, address: String?) -> String {
+        switch d {
+        case .verified: return locale.t("shop_verified_text")
+        case .address: return address ?? ""
+        case .delivery: return "\(deliveryText(company))\n\n\(locale.t("shop_delivery_note"))"
+        }
+    }
+
+    private var categories: [(slug: String, name: String)] {
+        var seen = Set<String>()
+        var out: [(String, String)] = []
+        for p in products {
+            guard let slug = p.categorySlug, !slug.isEmpty, seen.insert(slug).inserted else { continue }
+            out.append((slug, p.categoryName ?? slug))
+        }
+        return out
+    }
+
+    private var shownProducts: [Product] {
+        var list = products.filter { category.isEmpty || $0.categorySlug == category }
+        if sortMode != "default" {
+            list.sort { a, b in
+                guard let x = a.displayPricing?.finalPrice else { return false }
+                guard let y = b.displayPricing?.finalPrice else { return true }
+                return sortMode == "price_asc" ? x < y : x > y
             }
         }
-        .padding()
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.brandPrimary.opacity(0.15))
+        return list
     }
 
     private var productsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(locale.t("shop_products")).font(.headline).padding(.horizontal)
-            if products.isEmpty {
-                Text(locale.t("shop_no_products")).font(.caption).foregroundStyle(Color.textSecondary).padding(.horizontal)
+            HStack {
+                Text("\(locale.t("shop_products")) (\(shownProducts.count))").font(.headline)
+                Spacer()
+                Menu {
+                    Button(locale.t("shop_sort_default")) { sortMode = "default" }
+                    Button(locale.t("shop_sort_cheap")) { sortMode = "price_asc" }
+                    Button(locale.t("shop_sort_expensive")) { sortMode = "price_desc" }
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down").frame(width: 44, height: 44)
+                }
+            }
+            .padding(.horizontal)
+            if categories.count > 1 {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach([("", locale.t("shop_all"))] + categories.map { ($0.slug, $0.name) }, id: \.0) { slug, name in
+                            Button { category = slug } label: {
+                                Text(name).font(.subheadline).bold()
+                                    .padding(.horizontal, 14).frame(minHeight: 44)
+                                    .background(category == slug ? Color.brandDeep : Color.appCard)
+                                    .foregroundStyle(category == slug ? Color.brandPrimary : Color.textPrimary)
+                                    .clipShape(Capsule())
+                                    .overlay(Capsule().stroke(Color.appBorder, lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal)
+                }
+            }
+            if productsFailed {
+                VStack(spacing: 8) {
+                    Text(locale.t("shop_load_failed")).font(.caption).foregroundStyle(Color.textSecondary)
+                    Button(locale.t("shop_retry")) { Task { await loadProducts() } }
+                }
+                .frame(maxWidth: .infinity).padding()
+            } else if !productsLoaded {
+                ProgressView().frame(maxWidth: .infinity).padding()
+            } else if products.isEmpty {
+                Text(locale.t("shop_empty_store")).font(.caption).foregroundStyle(Color.textSecondary).padding(.horizontal)
+            } else if shownProducts.isEmpty {
+                VStack(spacing: 8) {
+                    Text(locale.t("shop_no_match")).font(.caption).foregroundStyle(Color.textSecondary)
+                    Button(locale.t("shop_clear_filter")) { category = "" }
+                }
+                .frame(maxWidth: .infinity).padding()
             } else {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())], spacing: 12) {
-                    ForEach(products) { product in
+                    ForEach(shownProducts) { product in
                         NavigationLink(destination: ProductDetailView(productId: product.id)) {
-                            VStack(alignment: .center, spacing: 4) {
-                                CachedAsyncImage(url: URL(string: product.cardImageUrl ?? "")) { phase in
-                                    if let image = phase.image {
-                                        image.resizable().aspectRatio(contentMode: .fill)
-                                    } else {
-                                        Color.brandPrimary.opacity(0.3)
-                                    }
-                                }
-                                .frame(height: 110)
-                                .clipShape(RoundedRectangle(cornerRadius: 10))
-                                Text(product.nameUz).font(.caption).bold().lineLimit(1)
-                                    .multilineTextAlignment(.center)
-                            }
-                            .padding(.leading, 4)
+                            ProductCardView(product: product, showCompany: false)
                         }
                         .buttonStyle(.plain)
                     }
@@ -278,20 +457,41 @@ struct CompanyShopView: View {
                 "/companies/\(companySlug)/", auth: auth.isAuthenticated,
                 onRefresh: { fresh in company = fresh }
             )
-            async let productsResult: Paginated<Product> = APIClient.shared.getCached(
-                "/products/?company=\(companySlug)", auth: auth.isAuthenticated,
-                onRefresh: { page in products = page.results }
-            )
             async let reviewsResult: Paginated<Review> = APIClient.shared.getCached(
                 "/reviews/?company=\(companySlug)", auth: auth.isAuthenticated,
                 onRefresh: { page in reviews = page.results }
             )
-            let (c, p, r) = try await (companyResult, productsResult, reviewsResult)
+            let (c, r) = try await (companyResult, reviewsResult)
             company = c
-            products = p.results
             reviews = r.results
         } catch {
             errorMessage = error.userMessage
+        }
+        await loadProducts()
+    }
+
+    /// Saralash butun natijaga qo'llanishi uchun barcha sahifalar yuklanadi
+    /// (do'konda mahsulotlar soni kichik; xavfsizlik uchun 10 sahifa chegarasi).
+    private func loadProducts() async {
+        productsFailed = false
+        do {
+            var all: [Product] = []
+            var path: String? = "/products/?company=\(companySlug)"
+            var guardCount = 0
+            while let current = path, guardCount < 10 {
+                let page: Paginated<Product> = try await APIClient.shared.get(current, auth: auth.isAuthenticated)
+                all.append(contentsOf: page.results)
+                if let next = page.next, let range = next.range(of: "/api/v1") {
+                    path = String(next[range.upperBound...])
+                } else {
+                    path = nil
+                }
+                guardCount += 1
+            }
+            products = all
+            productsLoaded = true
+        } catch {
+            productsFailed = true
         }
     }
 
@@ -310,6 +510,40 @@ struct CompanyShopView: View {
             submitMessage = error.userMessage
         }
         submitBusy = false
+    }
+}
+
+private struct ShopInfoSheet: View {
+    let title: String
+    let text: String
+    var copyText: String?
+    var onCopied: () -> Void = {}
+    @EnvironmentObject private var locale: LocaleStore
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(title).font(.title3).bold()
+                Text(text).font(.body).textSelection(.enabled)
+                HStack(spacing: 10) {
+                    if let copyText {
+                        Button {
+                            UIPasteboard.general.string = copyText
+                            dismiss()
+                            onCopied()
+                        } label: {
+                            Label(locale.t("shop_copy"), systemImage: "doc.on.doc")
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                    Button(locale.t("shop_understood")) { dismiss() }
+                        .buttonStyle(.borderedProminent)
+                }
+            }
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 }
 

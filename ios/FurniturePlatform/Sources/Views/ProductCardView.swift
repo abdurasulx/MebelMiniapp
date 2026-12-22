@@ -6,6 +6,8 @@ import SwiftUI
 struct ProductCardView: View {
     let product: Product
     var imageHeight: CGFloat = 140
+    /// Do'kon sahifasida sotuvchi nomi har kartada takrorlanmaydi.
+    var showCompany: Bool = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -24,6 +26,10 @@ struct ProductCardView: View {
                 .frame(height: imageHeight)
                 .background(Color.appBackgroundAlt)
                 .clipped()
+                .overlay(alignment: .topLeading) {
+                    DimensionBadgeView(badge: product.dimensionBadge, accuracy: product.accuracyPercent)
+                        .padding(8)
+                }
 
                 if let qty = product.availableQuantity, qty > 0 {
                     Text("\(qty) dona")
@@ -48,12 +54,14 @@ struct ProductCardView: View {
                         .foregroundStyle(Color.brandMuted)
                         .lineLimit(1)
                 }
-                HStack(spacing: 3) {
-                    Text(product.companyName)
-                        .font(.caption)
-                        .foregroundStyle(Color.textSecondary)
-                        .lineLimit(1)
-                    if product.isVerified { VerifiedBadgeView(compact: true) }
+                if showCompany {
+                    HStack(spacing: 3) {
+                        Text(product.companyName)
+                            .font(.caption)
+                            .foregroundStyle(Color.textSecondary)
+                            .lineLimit(1)
+                        if product.isVerified { VerifiedBadgeView(compact: true) }
+                    }
                 }
                 if let pricing = product.displayPricing {
                     PriceBlockView(pricing: pricing, fromSuffix: true).padding(.top, 3)

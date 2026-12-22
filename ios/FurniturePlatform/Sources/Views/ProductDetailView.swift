@@ -137,10 +137,21 @@ private var arScaleFactors: SIMD3<Float> {
                             .pickerStyle(.segmented)
 
                             // O'lcham chizmasi (quti: eni/bo'yi/chuqurligi + hajm)
-                            if let dims = DimensionBoxView.resolve(model: activeModel3d, variant: selectedVariant) {
-                                VStack(alignment: .leading, spacing: 6) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                if let dims = DimensionBoxView.resolve(model: activeModel3d, variant: selectedVariant) {
                                     Text(locale.t("dim_title")).font(.subheadline).fontWeight(.bold)
                                     DimensionBoxView(widthM: dims.w, heightM: dims.h, depthM: dims.d)
+                                }
+                                // Belgi o'lcham chizmasi bo'lmasa ham ko'rinadi (yoki "tasdiqlanmagan").
+                                if let badge = selectedVariant?.dimensionBadge {
+                                    DimensionBadgeView(
+                                        badge: badge,
+                                        accuracy: selectedVariant?.accuracyPercent,
+                                        modelIsAi: selectedVariant?.modelIsAi ?? false,
+                                        compact: false
+                                    )
+                                } else {
+                                    Text(locale.t("dim_unverified")).font(.caption).foregroundStyle(Color.textSecondary)
                                 }
                             }
 

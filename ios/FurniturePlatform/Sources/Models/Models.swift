@@ -114,6 +114,11 @@ struct Variant: Codable, Identifiable {
     let discountPercent: String?
     /// Backend `pricing` bloki (bo'lsa — yagona haqiqat manbai).
     let pricing: PricingInfo?
+    /// PRO / AI Generated o'lcham belgisi — SERVER hisoblaydi ("pro", "ai_generated" yoki nil).
+    /// Foiz faqat sinov tasdiqlangach keladi; klient o'zi qo'shmaydi.
+    let dimensionBadge: String?
+    let accuracyPercent: Double?
+    let modelIsAi: Bool?
 
     /// `pricing` bor bo'lsa shu, aks holda eski maydonlardan yig'iladi (orqaga moslik).
     var effectivePricing: PricingInfo {
@@ -194,6 +199,19 @@ struct Company: Codable, Identifiable {
     // backend CompanySerializer.get_can_review) — "Baho qoldirish" formasi
     // shunga qarab ko'rsatiladi/yashiriladi (CompanyShopView).
     let canReview: Bool?
+    // Do'kon sahifasi uchun serverdan hisoblanib keladigan ommaviy maydonlar
+    // (eski backend yubormasa nil — UI zaxira yo'lni tanlaydi).
+    let isVerified: Bool?
+    let delivery: DeliveryInfo?
+    let productCount: Int?
+    let joinedYear: Int?
+    let isNewSeller: Bool?
+    let publicAddress: PublicAddress?
+
+    struct PublicAddress: Codable {
+        let short: String?
+        let full: String?
+    }
 
     /// Do'kon sahifasida bosiladigan ikonkalar — bo'sh havolalar chiqarib
     /// tashlanadi, tartib doim bir xil (Instagram, Telegram, Facebook, sayt).
@@ -248,6 +266,8 @@ struct Product: Codable, Identifiable {
     let companyViloyatDisplay: String?
     let companyAddress: String?
     let category: String?
+    let categorySlug: String?
+    let categoryName: String?
     let nameUz: String
     let nameRu: String?
     let slug: String
@@ -276,6 +296,9 @@ struct Product: Codable, Identifiable {
     let categoryImageUrl: String?
     /// 3D modeldan server render qilgan rasmlar (variantlar bo'yicha); render tayyor bo'lmasa bo'sh.
     let renders: [RenderGroup]?
+    /// Karta uchun PRO/AI belgisi (server hisoblaydi): PRO faqat barcha variantlarga umumiy bo'lsa.
+    let dimensionBadge: String?
+    let accuracyPercent: Double?
 
     var liked: Bool { isLiked ?? false }
     var isVerified: Bool { companyIsVerified ?? false }
