@@ -442,21 +442,31 @@ class _CompanyDetailScreenState extends State<CompanyDetailScreen> {
             actionLabel: loc.t('shop_clear_filter'),
             onAction: () => setState(() => _cat = ''))
       else
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            // Katta matn masshtabida kartalar balandroq (matn kesilmasin).
-            crossAxisCount: MediaQuery.sizeOf(context).width >= 600 ? 3 : 2,
-            mainAxisSpacing: 14,
-            crossAxisSpacing: 14,
-            childAspectRatio:
-                0.62 / MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.6),
-          ),
-          itemCount: shown.length,
-          itemBuilder: (context, i) =>
-              ProductCard(product: shown[i], showCompany: false),
-        ),
+        Builder(builder: (context) {
+          // Katta matn masshtabida bitta ustun: narx va nom kesilmaydi.
+          final scale = MediaQuery.textScalerOf(context).scale(1);
+          final width = MediaQuery.sizeOf(context).width;
+          final oneColumn = scale >= 1.4 || width < 340;
+          return GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: oneColumn
+                ? SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 1,
+                    mainAxisSpacing: 14,
+                    mainAxisExtent: 260 + 110 * scale,
+                  )
+                : SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: width >= 600 ? 3 : 2,
+                    mainAxisSpacing: 14,
+                    crossAxisSpacing: 14,
+                    childAspectRatio: 0.62 / scale.clamp(1.0, 1.4),
+                  ),
+            itemCount: shown.length,
+            itemBuilder: (context, i) =>
+                ProductCard(product: shown[i], showCompany: false),
+          );
+        }),
     ];
   }
 
@@ -712,113 +722,103 @@ class _HeaderState extends State<_Header> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Muqova: to'q yashil gradient (matnsiz).
-          Container(
-            height: 84,
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xFF174B38), Color(0xFF0F3527)],
+          // Muqova + logotip (logotip muqovaning pastki chetini qisman yopadi).
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Container(
+                height: 84,
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFF174B38), Color(0xFF0F3527)],
+                  ),
+                ),
               ),
-            ),
+              Positioned(
+                left: 16,
+                bottom: -36,
+                child: Container(
+                  width: 72,
+                  height: 72,
+                  decoration: BoxDecoration(
+                    color: company.logoUrl != null
+                        ? Colors.white
+                        : const Color(0xFFDFF1E4),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: Colors.white, width: 4),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: company.logoUrl != null
+                      ? netImage(company.logoUrl!,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => const Icon(
+                              Icons.storefront_rounded,
+                              color: AppColors.textDisabled))
+                      : Center(
+                          child: Text(
+                            company.name.trim().isEmpty
+                                ? '?'
+                                : company.name
+                                    .trim()
+                                    .substring(0,
+                                        company.name.trim().length < 2 ? 1 : 2)
+                                    .toUpperCase(),
+                            style: const TextStyle(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.brand),
+                          ),
+                        ),
+                ),
+              ),
+            ],
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            padding: const EdgeInsets.fromLTRB(16, 44, 16, 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Transform.translate(
-                  offset: const Offset(0, -32),
-                  child: Container(
-                    width: 72,
-                    height: 72,
-                    decoration: BoxDecoration(
-                      color: company.logoUrl != null
-                          ? Colors.white
-                          : const Color(0xFFDFF1E4),
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: Colors.white, width: 4),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: company.logoUrl != null
-                        ? netImage(company.logoUrl!,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => const Icon(
-                                Icons.storefront_rounded,
-                                color: AppColors.textDisabled))
-                        : Center(
-                            child: Text(
-                              company.name.trim().isEmpty
-                                  ? '?'
-                                  : company.name
-                                      .trim()
-                                      .substring(
-                                          0,
-                                          company.name.trim().length < 2
-                                              ? 1
-                                              : 2)
-                                      .toUpperCase(),
-                              style: const TextStyle(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.brand),
-                            ),
-                          ),
-                  ),
-                ),
-                Transform.translate(
-                  offset: const Offset(0, -20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Wrap(
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 6,
-                        children: [
-                          Text(company.name,
-                              style: const TextStyle(
-                                  fontSize: 22, fontWeight: FontWeight.w800)),
-                          if (company.isVerified)
-                            InkWell(
-                              onTap: () => _info(loc.t('shop_verified_title'),
-                                  loc.t('shop_verified_text'), loc),
-                              child: const SizedBox(
-                                width: 48,
-                                height: 36,
-                                child: Center(
-                                    child: VerifiedBadge(compact: true)),
-                              ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 2),
-                      if (isNew)
-                        Text(loc.t('shop_new_seller'),
-                            style: const TextStyle(
-                                fontSize: 13, color: AppColors.textSecondary))
-                      else if (tier?.rating != null)
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.star_rounded,
-                                size: 16, color: AppColors.star),
-                            const SizedBox(width: 3),
-                            Text(
-                              '${tier!.rating!.toStringAsFixed(1)} · ${tier.reviewCount} ${loc.t('shop_reviews_count')}',
-                              style: const TextStyle(
-                                  fontSize: 13,
-                                  color: AppColors.textSecondary),
-                            ),
-                          ],
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(company.name,
+                        style: const TextStyle(
+                            fontSize: 22, fontWeight: FontWeight.w800)),
+                    if (company.isVerified)
+                      InkWell(
+                        onTap: () => _info(loc.t('shop_verified_title'),
+                            loc.t('shop_verified_text'), loc),
+                        child: const SizedBox(
+                          width: 40,
+                          height: 40,
+                          child: Center(child: VerifiedBadge(compact: true)),
                         ),
+                      ),
+                  ],
+                ),
+                if (isNew)
+                  Text(loc.t('shop_new_seller'),
+                      style: const TextStyle(
+                          fontSize: 13, color: AppColors.textSecondary))
+                else if (tier?.rating != null)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.star_rounded,
+                          size: 16, color: AppColors.star),
+                      const SizedBox(width: 3),
+                      Text(
+                        '${tier!.rating!.toStringAsFixed(1)} · ${tier.reviewCount} ${loc.t('shop_reviews_count')}',
+                        style: const TextStyle(
+                            fontSize: 13, color: AppColors.textSecondary),
+                      ),
                     ],
                   ),
-                ),
+                const SizedBox(height: 10),
                 if (desc?.isNotEmpty == true)
-                  Transform.translate(
-                    offset: const Offset(0, -10),
-                    child: Column(
+                  Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(desc!,
@@ -838,7 +838,6 @@ class _HeaderState extends State<_Header> {
                           ),
                       ],
                     ),
-                  ),
                 if (stats.isNotEmpty)
                   Row(
                     children: [
@@ -848,6 +847,7 @@ class _HeaderState extends State<_Header> {
                       ],
                     ],
                   ),
+                if (stats.isNotEmpty) const SizedBox(height: 10),
                 if (company.addressShort?.isNotEmpty == true)
                   _row(
                     Icons.location_on_outlined,
