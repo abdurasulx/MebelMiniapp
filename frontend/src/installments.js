@@ -27,7 +27,7 @@ export const FALLBACK_RATES = {
 };
 
 export const PROVIDERS = {
-  uzum: { name: "Uzum Nasiya", logo: "/providers/uzum.svg" },
+  uzum: { name: "Uzum Nasiya", logo: "/providers/uzum-nasiya.svg" },
   anor: { name: "Anorbank", logo: "/providers/anor.svg" },
 };
 
