@@ -149,7 +149,9 @@ class _ProfileBodyState extends State<_ProfileBody> {
                     child: Text(
                       (user.firstName?.isNotEmpty == true
                               ? user.firstName![0]
-                              : user.email[0])
+                              : (user.hasRealEmail
+                                  ? user.email[0]
+                                  : (user.phone?.replaceAll('+', '') ?? 'V')[0]))
                           .toUpperCase(),
                       style: const TextStyle(
                         color: AppColors.brand,
@@ -174,7 +176,9 @@ class _ProfileBodyState extends State<_ProfileBody> {
                           ? [user.firstName, user.lastName]
                               .where((s) => s != null && s.trim().isNotEmpty)
                               .join(' ')
-                          : user.email,
+                          : (user.hasRealEmail
+                              ? user.email
+                              : (user.phone?.isNotEmpty == true ? user.phone! : 'VIDA')),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -183,8 +187,7 @@ class _ProfileBodyState extends State<_ProfileBody> {
                         color: AppColors.textPrimary,
                       ),
                     ),
-                    if (user.email.isNotEmpty &&
-                        !user.email.endsWith('@telegram.local')) ...[
+                    if (user.hasRealEmail) ...[
                       const SizedBox(height: 3),
                       Row(
                         children: [
@@ -203,29 +206,6 @@ class _ProfileBodyState extends State<_ProfileBody> {
                                 fontWeight: FontWeight.w500,
                               ),
                               overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                    if (user.phone != null && user.phone!.isNotEmpty) ...[
-                      const SizedBox(height: 3),
-                      Row(
-                        children: [
-                          const Icon(
-                            Icons.phone_outlined,
-                            size: 13.5,
-                            color: AppColors.textSecondary,
-                          ),
-                          const SizedBox(width: 5),
-                          Text(
-                            user.phone!,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              color: AppColors.textSecondary,
-                              fontWeight: FontWeight.w500,
                             ),
                           ),
                         ],
@@ -276,14 +256,21 @@ class _ProfileBodyState extends State<_ProfileBody> {
                   Text(loc.t('profile_linked_accounts'),
                       style: const TextStyle(fontWeight: FontWeight.bold)),
                   const SizedBox(height: 8),
+                  if (user.phone != null && user.phone!.isNotEmpty) ...[
+                    _LinkedAccountRow(
+                      icon: Icons.phone_iphone_rounded,
+                      label: loc.t('profile_phone_label'),
+                      subtitle: user.phone,
+                      linked: true,
+                      loc: loc,
+                      onLink: () async {},
+                    ),
+                    const SizedBox(height: 8),
+                  ],
                   _LinkedAccountRow(
                     iconAsset: 'assets/icons/google_logo.png',
                     label: 'Google',
-                    subtitle: user.hasGoogle &&
-                            user.email.isNotEmpty &&
-                            !user.email.endsWith('@telegram.local')
-                        ? user.email
-                        : null,
+                    subtitle: user.hasGoogle && user.hasRealEmail ? user.email : null,
                     linked: user.hasGoogle,
                     loc: loc,
                     onLink: () async {
@@ -511,14 +498,16 @@ class _ProfileBodyState extends State<_ProfileBody> {
 /// bog'langan bo'lsa belgi, aks holda "Bog'lash" tugmasi (o'zining
 /// alohida `_busy` holati bilan, boshqa qatorga ta'sir qilmasligi uchun).
 class _LinkedAccountRow extends StatefulWidget {
-  final String iconAsset;
+  final String? iconAsset;
+  final IconData? icon;
   final String label;
   final String? subtitle;
   final bool linked;
   final LocaleStore loc;
   final Future<void> Function() onLink;
   const _LinkedAccountRow({
-    required this.iconAsset,
+    this.iconAsset,
+    this.icon,
     required this.label,
     this.subtitle,
     required this.linked,
@@ -537,7 +526,9 @@ class _LinkedAccountRowState extends State<_LinkedAccountRow> {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Image.asset(widget.iconAsset, width: 22, height: 22),
+        widget.iconAsset != null
+            ? Image.asset(widget.iconAsset!, width: 22, height: 22)
+            : Icon(widget.icon ?? Icons.link_rounded, size: 22, color: AppColors.brand),
         const SizedBox(width: 10),
         Expanded(
           child: Column(

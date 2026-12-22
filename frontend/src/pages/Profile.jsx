@@ -1,3 +1,4 @@
+import { displayName, realEmail } from "../userDisplay";
 import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, Trash2 } from "lucide-react";
 import { useAuth } from "../auth";
@@ -294,12 +295,12 @@ export default function Profile() {
           }}
           title={user.phone_verified ? t("profile_verified") : t("profile_verify_prompt")}
         >
-          {(user.first_name || user.email || "?").charAt(0).toUpperCase()}
+          {displayName(user).replace("+", "").charAt(0).toUpperCase()}
         </button>
         <div className="min-w-0">
-          <div className="truncate font-semibold">{user.first_name || user.email}</div>
+          <div className="truncate font-semibold">{displayName(user)}</div>
           <div className="truncate text-xs" style={{ color: "var(--muted)" }}>
-            {user.phone || user.email}
+            {user.first_name ? user.phone || realEmail(user) : realEmail(user)}
           </div>
         </div>
       </div>
