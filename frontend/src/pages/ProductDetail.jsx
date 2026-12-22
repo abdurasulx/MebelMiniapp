@@ -405,11 +405,13 @@ export default function ProductDetail() {
     );
 
   // Rasm/3D ustida pastki chap burchakda PRO / AI belgisi (server hisoblaydi).
-  const dimensionOverlay = variant?.dimension_badge ? (
+  // Server hali yangi maydonni bermasa (eski backend), AI-model belgisi eski `is_ai_generated`dan olinadi.
+  const overlayBadge = variant?.dimension_badge ?? (activeModel3d?.is_ai_generated ? "ai_generated" : null);
+  const dimensionOverlay = overlayBadge ? (
     <DimensionBadge
-      badge={variant.dimension_badge}
-      accuracy={variant.accuracy_percent}
-      modelIsAi={variant.model_is_ai}
+      badge={overlayBadge}
+      accuracy={variant?.accuracy_percent}
+      modelIsAi={variant?.model_is_ai}
       compact={false}
     />
   ) : null;
@@ -465,9 +467,7 @@ export default function ProductDetail() {
                 onReadyChange={setModelReady}
                 onArSupportedChange={setArSupported}
               />
-              {variant?.dimension_badge && (
-                <div className="absolute bottom-3 left-3 z-10">{dimensionOverlay}</div>
-              )}
+              {dimensionOverlay && <div className="absolute bottom-3 left-3 z-10">{dimensionOverlay}</div>}
             </div>
           )}
           {!(activeModel3d?.glb_url && viewMode === "3d") && (
@@ -480,7 +480,7 @@ export default function ProductDetail() {
                 alt={p.name_uz}
                 realLabel={t("product_real_photo")}
                 openLabel={t("gallery_open")}
-                overlay={variant?.dimension_badge ? dimensionOverlay : null}
+                overlay={dimensionOverlay}
               />
             ) : (
               <div
@@ -522,7 +522,6 @@ export default function ProductDetail() {
               className="mt-2 text-xs"
               style={{ color: activeModel3d.is_ai_generated ? "var(--text)" : "var(--muted)" }}
             >
-              {activeModel3d.is_ai_generated && <span className="badge mr-1.5">AI</span>}
               {t(activeModel3d.is_ai_generated ? "model_ai_note" : "model_maker_note")}
             </p>
           )}
