@@ -207,8 +207,21 @@ class ClickCallbackView(APIView):
     authentication_classes = ()
     throttle_classes = ()
 
+    def get(self, request):
+        """Brauzerda ochib tekshirish uchun: manzil to'g'ri backend'ga yetib kelganini ko'rsatadi."""
+        return Response({"ok": True, "service": "click-callback", "configured": payments.configured()})
+
     def post(self, request):
-        return Response(payments.handle(request.data))
+        import logging
+
+        data = request.data
+        result = payments.handle(data)
+        # Sinash/nosozlikni topish uchun: imzo/kalitlar logga YOZILMAYDI.
+        logging.getLogger(__name__).info(
+            "click action=%s trans=%s order=%s amount=%s -> error=%s",
+            data.get("action"), data.get("click_trans_id"), data.get("merchant_trans_id"), data.get("amount"), result.get("error"),
+        )
+        return Response(result)
 
 
 class AdminTestInvoicesView(APIView):
@@ -238,7 +251,12 @@ class AdminTestInvoicesView(APIView):
     def get(self, request):
         self._admin(request)
         qs = MarketInvoice.objects.filter(is_test=True, is_deleted=False).select_related("company").prefetch_related("payments")[:50]
-        return Response({"click_configured": payments.configured(), "items": [self._row(i) for i in qs]})
+        return Response({
+            "click_configured": payments.configured(),
+            # Click kabinetiga (Prepare va Complete) kiritiladigan manzil: aynan shu API domeni.
+            "callback_url": f"https://{request.get_host()}/api/v1/payments/click/",
+            "items": [self._row(i) for i in qs],
+        })
 
     def post(self, request):
         self._admin(request)

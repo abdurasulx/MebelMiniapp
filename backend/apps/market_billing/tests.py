@@ -424,3 +424,19 @@ class TestInvoiceTests(BillingBase):
         self.client.post("/api/v1/payments/click/", _prep(invoice, "5000.00", trans=777), format="multipart")
         self.client.force_authenticate(self.admin)
         self.assertEqual(self.client.delete(f"{self.url}?id={b}").status_code, 400)
+
+
+@override_settings(**CLICK)
+class ClickCallbackReachabilityTests(BillingBase):
+    def test_get_ping_and_urlencoded_post_without_app_headers(self):
+        r = self.client.get("/api/v1/payments/click/")
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.json()["ok"])
+        # Click aynan application/x-www-form-urlencoded yuboradi, hech qanday mobil/versiya headerisiz
+        self.sale(3_000_000, at(5))
+        inv, _ = services.close_period(self.company, PERIOD)
+        from urllib.parse import urlencode
+
+        r = self.client.post("/api/v1/payments/click/", urlencode(_prep(inv, "110000.00")), content_type="application/x-www-form-urlencoded")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["error"], 0, r.json())

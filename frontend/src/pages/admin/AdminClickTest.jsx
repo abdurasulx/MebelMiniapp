@@ -66,6 +66,15 @@ export default function AdminClickTest() {
           Tanlangan firma uchun kichik summali sinov hisobi yaratiladi. Firma egasi uni «Market tarifi» sahifasida
           «Click orqali to‘lash» bilan to‘laydi. Haqiqiy oy hisobi, aylanma va tarifga ta’sir qilmaydi.
         </p>
+        {data?.callback_url && (
+          <div className="rounded-xl p-3 text-sm" style={{ background: "var(--surface-muted)" }}>
+            Click kabinetida «Сервисы» → Prepare va Complete manzili (ikkalasiga bir xil):
+            <code className="mt-1 block break-all font-semibold">{data.callback_url}</code>
+            <a className="mt-1 inline-block underline" href={data.callback_url} target="_blank" rel="noopener noreferrer">
+              Brauzerda ochib tekshirish (ok: true chiqishi kerak)
+            </a>
+          </div>
+        )}
         {data && !data.click_configured && (
           <div className="error">Click kalitlari serverda kiritilmagan: to‘lov havolasi ochilmaydi (503). `.env` da CLICK_* qiymatlarini kiriting.</div>
         )}
