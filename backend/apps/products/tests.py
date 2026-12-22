@@ -463,3 +463,76 @@ class ImageSearchSelectionTests(SimpleTestCase):
     def test_match_level_marks_close_and_similar(self):
         self.assertEqual(self.view.match_level(0.90, 0.92), "close")
         self.assertEqual(self.view.match_level(0.83, 0.92), "similar")
+
+
+class DimensionBadgeTests(APITestCase):
+    """PRO / AI Generated o'lcham belgisi."""
+
+    def setUp(self):
+        from apps.assets.models import Model3D
+        from apps.companies.models import Company
+        from apps.users.models import User
+
+        self.owner = User.objects.create_user(email="d@t.uz", password="x", role=User.Role.COMPANY_OWNER)
+        self.other = User.objects.create_user(email="o@t.uz", password="x", role=User.Role.COMPANY_OWNER)
+        self.company = Company.objects.create(name="D", owner=self.owner)
+        Company.objects.create(name="Other", owner=self.other)
+        self.cat = Category.objects.create(name_uz="Stul")
+        self.p = Product.objects.create(company=self.company, category=self.cat, name_uz="Stul", is_published=True)
+        self.v = Variant.objects.create(product=self.p, name="A", base_price=1000, width=1, height=1, depth=1)
+        self.Model3D = Model3D
+        self.url = f"/api/v1/products/{self.p.id}/variants/{self.v.id}/confirm-dimensions/"
+
+    def badge(self):
+        return self.client.get(f"/api/v1/products/{self.p.id}/").data["variants"][0]["dimension_badge"]
+
+    def test_no_source_no_badge(self):
+        self.assertIsNone(self.badge())
+
+    def test_ai_source_gives_ai_badge_without_percent(self):
+        self.p.model_source = "ai"
+        self.p.save()
+        d = self.client.get(f"/api/v1/products/{self.p.id}/").data
+        self.assertEqual(d["dimension_badge"], "ai_generated")
+        self.assertIsNone(d["accuracy_percent"])  # sinov tasdiqlanmaguncha foiz yo'q
+
+    def test_confirm_requires_agree_and_owner(self):
+        self.client.force_authenticate(self.owner)
+        self.assertEqual(self.client.post(self.url, {}, format="json").status_code, 400)
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.client.post(self.url, {"agree": True}, format="json").status_code, 403)
+        self.client.force_authenticate(None)
+        self.assertIn(self.client.post(self.url, {"agree": True}, format="json").status_code, (401, 403))
+        self.assertIsNone(self.badge())
+
+    def test_confirm_gives_pro_and_dimension_change_cancels_it(self):
+        self.client.force_authenticate(self.owner)
+        r = self.client.post(self.url, {"agree": True}, format="json")
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(self.badge(), "pro")
+        self.v.width = 2
+        self.v.save()
+        self.assertIsNone(self.badge())  # eski tasdiq yangi o'lchamga o'tmaydi
+
+    def test_pro_overrides_ai_and_model_change_cancels(self):
+        self.p.model_source = "ai"
+        self.p.save()
+        self.client.force_authenticate(self.owner)
+        self.client.post(self.url, {"agree": True}, format="json")
+        self.assertEqual(self.badge(), "pro")
+        self.Model3D.objects.create(product=self.p, glb_file="assets/glb/new.glb")  # model almashdi
+        self.assertEqual(self.badge(), "ai_generated")
+
+    def test_revoke(self):
+        self.client.force_authenticate(self.owner)
+        self.client.post(self.url, {"agree": True}, format="json")
+        self.assertEqual(self.client.delete(self.url).status_code, 200)
+        self.assertIsNone(self.badge())
+
+    def test_product_badge_pro_only_if_all_variants_pro(self):
+        v2 = Variant.objects.create(product=self.p, name="B", base_price=1000, width=1, height=1, depth=1)
+        self.client.force_authenticate(self.owner)
+        self.client.post(self.url, {"agree": True}, format="json")
+        self.assertIsNone(self.client.get(f"/api/v1/products/{self.p.id}/").data["dimension_badge"])
+        self.client.post(f"/api/v1/products/{self.p.id}/variants/{v2.id}/confirm-dimensions/", {"agree": True}, format="json")
+        self.assertEqual(self.client.get(f"/api/v1/products/{self.p.id}/").data["dimension_badge"], "pro")

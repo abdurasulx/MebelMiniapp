@@ -37,11 +37,37 @@ class VariantSerializer(StorageStampMixin, serializers.ModelSerializer):
     available_quantity = serializers.SerializerMethodField()
     # Yagona narx bloki (backend hisoblaydi — frontend chegirmani hisoblamaydi).
     pricing = serializers.SerializerMethodField()
+    dimension_badge = serializers.SerializerMethodField()
+    dimension_confirmed_at = serializers.SerializerMethodField()
+    accuracy_percent = serializers.SerializerMethodField()
+
+    def get_dimension_badge(self, obj):
+        from .dimension_badge import variant_badge
+
+        return variant_badge(obj)
+
+    model_is_ai = serializers.SerializerMethodField()
+
+    def get_model_is_ai(self, obj):
+        from .dimension_badge import is_ai_model
+
+        return is_ai_model(obj)
+
+    def get_dimension_confirmed_at(self, obj):
+        from .dimension_badge import has_valid_confirmation
+
+        return (obj.dims_confirmation or {}).get("at") if has_valid_confirmation(obj) else None
+
+    def get_accuracy_percent(self, obj):
+        from .dimension_badge import AI, accuracy_percent, variant_badge
+
+        return accuracy_percent() if variant_badge(obj) == AI else None
 
     class Meta:
         model = Variant
         fields = (
             "id", "name", "is_primary", "base_price", "width", "height", "depth",
+            "dimension_badge", "dimension_confirmed_at", "accuracy_percent", "model_is_ai",
             "color_hex", "texture", "texture_url", "model3d",
             "cost_price", "discount_type", "discount_percent", "discount_fixed_amount",
             "discount_starts_at", "discount_ends_at", "discount_enabled",
@@ -140,6 +166,8 @@ class ProductImageSerializer(StorageStampMixin, serializers.ModelSerializer):
 class ProductSerializer(StorageStampMixin, serializers.ModelSerializer):
     file_fields = ("image",)
     variants = serializers.SerializerMethodField()
+    dimension_badge = serializers.SerializerMethodField()
+    accuracy_percent = serializers.SerializerMethodField()
     images = serializers.SerializerMethodField()
     image = serializers.ImageField(write_only=True, required=False, allow_null=True)
     image_url = serializers.SerializerMethodField()
@@ -185,6 +213,8 @@ class ProductSerializer(StorageStampMixin, serializers.ModelSerializer):
             "color_tag",
             "is_published",
             "variants",
+            "dimension_badge",
+            "accuracy_percent",
             "images",
             "is_liked",
             "model3d",
@@ -317,6 +347,16 @@ class ProductSerializer(StorageStampMixin, serializers.ModelSerializer):
         # joriy storage rejimiga mos bo'lmagan galereya rasmlari chiqarilmaydi
         visible = [img for img in obj.images.all() if not img.is_deleted and img.file_visible()]
         return ProductImageSerializer(visible, many=True, context=self.context).data
+
+    def get_dimension_badge(self, obj):
+        from .dimension_badge import product_badge
+
+        return product_badge(obj, list(obj.variants.all()))
+
+    def get_accuracy_percent(self, obj):
+        from .dimension_badge import AI, accuracy_percent
+
+        return accuracy_percent() if self.get_dimension_badge(obj) == AI else None
 
     def get_variants(self, obj):
         # `obj.variants` — filtrlanmagan teskari FK manager (BaseModel'da

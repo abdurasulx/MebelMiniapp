@@ -13,6 +13,7 @@ import { useAuth } from "../auth";
 import { useLocale } from "../locale";
 import PriceTag from "../components/PriceTag";
 import VerifiedCheck from "../components/VerifiedCheck";
+import DimensionBadge from "../components/DimensionBadge";
 import { PORTAL, portalForUser, portalURLFor } from "../portal";
 
 // Kartochkada nomdan keyin ko'rsatiladigan qisqa xususiyat qatori — masalan
@@ -437,6 +438,11 @@ export default function Catalog() {
               )}
             </div>
             <div className="relative overflow-hidden rounded-xl">
+              {p.dimension_badge && (
+                <div className="absolute left-2 top-2 z-10">
+                  <DimensionBadge badge={p.dimension_badge} accuracy={p.accuracy_percent} compact />
+                </div>
+              )}
               {(p.image_url || p.images?.[0]?.image_url) ? (
                 <img
                   src={p.image_url || p.images[0].image_url}

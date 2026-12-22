@@ -150,6 +150,9 @@ class Variant(BaseModel, StoredFileMixin):
     height = models.DecimalField(max_digits=6, decimal_places=2, default=1)
     depth = models.DecimalField(max_digits=6, decimal_places=2, default=1)
     color_hex = models.CharField(max_length=7, blank=True)  # masalan "#8B5A2B"
+    # PRO belgisi: sotuvchi o'lchamlarni tasdiqlagan (vaqt, xodim, o'lcham+model barmoq izi).
+    # Faqat `confirm-dimensions` endpointi yozadi; o'lcham yoki model o'zgarsa o'zi eskiradi.
+    dims_confirmation = models.JSONField(null=True, blank=True, editable=False)
     texture = models.ImageField(upload_to="variants/textures/", blank=True, null=True)
     # Tannarx (1 m³) — ixtiyoriy; berilgan bo'lsa, chegirma shu qiymatdan
     # pastga tushirilishi taqiqlanadi (qarang clean()/discount_percent).

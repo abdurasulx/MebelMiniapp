@@ -488,6 +488,24 @@ class VariantViewSet(viewsets.ModelViewSet):
 
         store.after_variant_removed(product, instance)
 
+    @action(detail=True, methods=["post", "delete"], url_path="confirm-dimensions")
+    def confirm_dimensions(self, request, product_pk=None, pk=None):
+        """PRO: sotuvchi shu variantning o'lchamlarini tasdiqlaydi (POST, `agree: true`) yoki
+        tasdiqni qaytarib oladi (DELETE). Tasdiq o'lcham va model barmoq izi bilan bog'lanadi."""
+        from . import dimension_badge as db
+
+        self._get_product()
+        variant = self.get_object()
+        if request.method == "DELETE":
+            db.revoke(variant)
+        else:
+            if request.data.get("agree") is not True:
+                raise ValidationError({"agree": "Mas'uliyatni o'z zimmangizga olishni tasdiqlang"})
+            if not all(float(x) > 0 for x in (variant.width, variant.height, variant.depth)):
+                raise ValidationError("Avval eni, bo'yi va chuqurligini kiriting")
+            db.confirm(variant, request.user)
+        return Response(VariantSerializer(variant, context={"request": request}).data)
+
     @action(detail=True, methods=["post"], url_path="set-primary")
     def set_primary(self, request, product_pk=None, pk=None):
         """Variantni asosiy qiladi: marketda birinchi turadi va rasmi katalogda ko'rinadi."""

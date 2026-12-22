@@ -14,6 +14,7 @@ import { portalURLFor } from "../../portal";
 import { POSITIONS } from "../../positions";
 import Ai3dFields, { ai3dError, ai3dForm, ai3dReady, emptyAi3d } from "../../components/Ai3dFields";
 import Model3DPartPicker from "../../components/Model3DPartPicker";
+import DimensionConfirm from "../../components/DimensionConfirm";
 
 // Bu sahifa avval o'zining alohida "enterprise" rang tizimidan
 // foydalanardi (--ent-* nomli mustaqil, qo'lda dark-mode moslashtirilgan
@@ -891,6 +892,7 @@ function VariantsTab({ product: p, onDone }) {
                   </Row>
                 )}
                 <Row label="O'lcham"><span style={{ color: ENT.text }}>{v.width} × {v.height} × {v.depth} m</span></Row>
+                <Row label="O'lcham belgisi"><DimensionConfirm productId={p.id} variant={v} onDone={onDone} /></Row>
                 <Row label="Rang / material"><span style={{ color: ENT.text }}>{v.color_hex || "Tanlanmagan"}</span></Row>
                 <Row label="3D model">
                   {v.model3d ? (

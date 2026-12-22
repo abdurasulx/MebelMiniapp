@@ -148,6 +148,7 @@ variant_detail = VariantViewSet.as_view(
     {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}
 )
 variant_set_primary = VariantViewSet.as_view({"post": "set_primary"})
+variant_confirm_dimensions = VariantViewSet.as_view({"post": "confirm_dimensions", "delete": "confirm_dimensions"})
 product_image_list = ProductImageViewSet.as_view({"get": "list", "post": "create"})
 product_image_detail = ProductImageViewSet.as_view(
     {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}
@@ -244,6 +245,7 @@ urlpatterns = [
     path("products/<uuid:product_pk>/variants/", variant_list, name="variant-list"),
     path("products/<uuid:product_pk>/variants/<uuid:pk>/", variant_detail, name="variant-detail"),
     path("products/<uuid:product_pk>/variants/<uuid:pk>/set-primary/", variant_set_primary, name="variant-set-primary"),
+    path("products/<uuid:product_pk>/variants/<uuid:pk>/confirm-dimensions/", variant_confirm_dimensions, name="variant-confirm-dimensions"),
     path("products/<uuid:product_pk>/images/", product_image_list, name="product-image-list"),
     path("products/<uuid:product_pk>/images/<uuid:pk>/", product_image_detail, name="product-image-detail"),
     path("products/<uuid:product_pk>/workflow-steps/", workflow_step_list, name="workflow-step-list"),

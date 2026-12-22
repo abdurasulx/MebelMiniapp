@@ -1,3 +1,4 @@
+import DimensionBadge from "../components/DimensionBadge";
 import InstallmentPreview from "../components/InstallmentPreview";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -576,6 +577,18 @@ export default function ProductDetail() {
                 )}
               </div>
               <DimensionBox dims={resolveDims(activeModel3d, variant)} t={t} />
+              {variant && (
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  {variant.dimension_badge ? (
+                    <DimensionBadge badge={variant.dimension_badge} accuracy={variant.accuracy_percent} modelIsAi={variant.model_is_ai} />
+                  ) : (
+                    <span style={{ color: "var(--muted)" }}>O‘lchamlar tasdiqlanmagan</span>
+                  )}
+                  {variant.dimension_badge === "ai_generated" && (
+                    <span className="text-xs" style={{ color: "var(--muted)" }}>Buyurtmadan oldin o‘lchamlarni sotuvchidan aniqlashtiring.</span>
+                  )}
+                </div>
+              )}
               {p.description && (
                 <div className="text-sm">
                   <p className={fullText ? "" : "line-clamp-3"}>{p.description}</p>

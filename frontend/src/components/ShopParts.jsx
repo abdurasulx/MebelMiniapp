@@ -1,50 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ChevronRight, Copy, Sofa, X, Check } from "lucide-react";
+import { ChevronRight, Copy, Sofa, Check } from "lucide-react";
+import DimensionBadge from "./DimensionBadge";
+import InfoDialog from "./InfoDialog";
+
+export { InfoDialog };
 
 const som = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
-
-/** Pastdan (mobil) / markazda (keng ekran) ochiladigan oyna. Escape yopadi, fokus qaytariladi. */
-export function InfoDialog({ title, onClose, children, actions }) {
-  const ref = useRef(null);
-  useEffect(() => {
-    const prev = document.activeElement;
-    ref.current?.focus();
-    const onKey = (e) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      prev?.focus?.();
-    };
-  }, [onClose]);
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4" onClick={onClose}>
-      <div
-        ref={ref}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className="flex max-h-[85vh] w-full max-w-md flex-col gap-3 overflow-auto rounded-t-3xl bg-white p-5 outline-none sm:rounded-3xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-lg font-bold">{title}</h3>
-          <button type="button" aria-label="Yopish" onClick={onClose} className="p-2">
-            <X size={18} />
-          </button>
-        </div>
-        <div className="text-sm" style={{ overflowWrap: "anywhere" }}>{children}</div>
-        <div className="flex flex-wrap gap-2">
-          {actions}
-          <button type="button" className="btn btn-brand" onClick={onClose}>
-            Tushunarli
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 export function CopyButton({ text }) {
   const [done, setDone] = useState(false);
@@ -121,13 +83,20 @@ export function ShopProductCard({ p }) {
       className="card group flex min-w-0 flex-col overflow-hidden p-2 transition hover:-translate-y-0.5 hover:shadow-lg"
       style={{ borderRadius: 18 }}
     >
-      {img ? (
-        <img src={img} alt={p.name_uz} loading="lazy" className="aspect-square w-full rounded-xl object-contain p-2" style={{ background: "#fff" }} />
-      ) : (
-        <div className="flex aspect-square w-full items-center justify-center rounded-xl" style={{ background: "#F4F5F2", color: "#53655C" }}>
-          <Sofa size={36} />
-        </div>
-      )}
+      <div className="relative">
+        {p.dimension_badge && (
+          <div className="absolute left-2 top-2 z-10">
+            <DimensionBadge badge={p.dimension_badge} accuracy={p.accuracy_percent} compact />
+          </div>
+        )}
+        {img ? (
+          <img src={img} alt={p.name_uz} loading="lazy" className="aspect-square w-full rounded-xl object-contain p-2" style={{ background: "#fff" }} />
+        ) : (
+          <div className="flex aspect-square w-full items-center justify-center rounded-xl" style={{ background: "#F4F5F2", color: "#53655C" }}>
+            <Sofa size={36} />
+          </div>
+        )}
+      </div>
       <div className="flex flex-1 flex-col gap-1 px-1 pb-1 pt-2">
         <span className="line-clamp-2 text-[15px] font-semibold leading-snug">{p.name_uz}</span>
         {(p.color_tag || dims || multi) && (
