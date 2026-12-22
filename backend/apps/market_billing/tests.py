@@ -190,3 +190,118 @@ class ApiTests(BillingBase):
         self.assertEqual(self.client.post("/api/v1/admin/market/tariff-versions/", past, format="json").status_code, 400)
         ok = {"effective_from": "2035-01-01", "tiers": [{"upper_limit": 100, "total_fee": 60000}, {"upper_limit": 200, "total_fee": 70000}]}
         self.assertEqual(self.client.post("/api/v1/admin/market/tariff-versions/", ok, format="json").status_code, 201)
+
+
+from django.test import override_settings  # noqa: E402
+
+from . import payments  # noqa: E402
+from .models import MarketPayment  # noqa: E402
+
+CLICK = dict(CLICK_SERVICE_ID="77", CLICK_MERCHANT_ID="55", CLICK_SECRET_KEY="test-secret", CLICK_RETURN_URL="https://vidamarket.uz/billing")
+
+
+def _prep(invoice, amount, trans=1001, **over):
+    d = {"click_trans_id": str(trans), "service_id": "77", "click_paydoc_id": "9", "merchant_trans_id": str(invoice.id),
+         "amount": str(amount), "action": "0", "error": "0", "error_note": "Success", "sign_time": "2026-04-02 10:00:00"}
+    d.update(over)
+    d["sign_string"] = payments.sign(d["click_trans_id"], d["service_id"], "test-secret", d["merchant_trans_id"], d["amount"], d["action"], d["sign_time"])
+    return d
+
+
+def _comp(invoice, amount, prepare_id, trans=1001, **over):
+    d = {"click_trans_id": str(trans), "service_id": "77", "click_paydoc_id": "9", "merchant_trans_id": str(invoice.id),
+         "merchant_prepare_id": str(prepare_id), "amount": str(amount), "action": "1", "error": "0", "error_note": "Success",
+         "sign_time": "2026-04-02 10:00:05"}
+    d.update(over)
+    d["sign_string"] = payments.sign(d["click_trans_id"], d["service_id"], "test-secret", d["merchant_trans_id"], d["merchant_prepare_id"], d["amount"], d["action"], d["sign_time"])
+    return d
+
+
+@override_settings(**CLICK)
+class ClickPaymentTests(BillingBase):
+    def setUp(self):
+        super().setUp()
+        self.sale(3_000_000, at(5))
+        self.invoice, _ = services.close_period(self.company, PERIOD)  # 110 000
+        self.url = "/api/v1/payments/click/"
+
+    def post(self, data):
+        return self.client.post(self.url, data, format="multipart").json()
+
+    def test_prepare_complete_happy_path(self):
+        r = self.post(_prep(self.invoice, "110000.00"))
+        self.assertEqual(r["error"], 0, r)
+        pid = r["merchant_prepare_id"]
+        c = self.post(_comp(self.invoice, "110000.00", pid))
+        self.assertEqual(c["error"], 0, c)
+        self.invoice.refresh_from_db()
+        self.assertIsNotNone(self.invoice.paid_at)
+        self.assertEqual(payments.due_amount(self.invoice), 0)
+        # qayta Complete: allaqachon to'langan
+        self.assertEqual(self.post(_comp(self.invoice, "110000.00", pid))["error"], -4)
+
+    def test_bad_signature_and_service(self):
+        d = _prep(self.invoice, "110000.00")
+        d["sign_string"] = "0" * 32
+        self.assertEqual(self.post(d)["error"], -1)
+        self.assertEqual(self.post(_prep(self.invoice, "110000.00", service_id="1"))["error"], -8)
+
+    def test_wrong_amount_and_unknown_order(self):
+        self.assertEqual(self.post(_prep(self.invoice, "109999.00"))["error"], -2)
+        other = MarketInvoice(id="00000000-0000-0000-0000-000000000001")
+        self.assertEqual(self.post(_prep(other, "110000.00"))["error"], -5)
+        bad = _prep(self.invoice, "110000.00", merchant_trans_id="not-a-uuid")
+        bad["sign_string"] = payments.sign(bad["click_trans_id"], bad["service_id"], "test-secret", "not-a-uuid", bad["amount"], bad["action"], bad["sign_time"])
+        self.assertEqual(self.post(bad)["error"], -5)
+
+    def test_prepare_is_idempotent(self):
+        a = self.post(_prep(self.invoice, "110000.00"))
+        b = self.post(_prep(self.invoice, "110000.00"))
+        self.assertEqual(a["merchant_prepare_id"], b["merchant_prepare_id"])
+        self.assertEqual(MarketPayment.objects.count(), 1)
+
+    def test_complete_unknown_prepare_and_amount_mismatch(self):
+        self.assertEqual(self.post(_comp(self.invoice, "110000.00", 999))["error"], -6)
+        pid = self.post(_prep(self.invoice, "110000.00"))["merchant_prepare_id"]
+        self.assertEqual(self.post(_comp(self.invoice, "50000.00", pid))["error"], -2)
+        self.invoice.refresh_from_db()
+        self.assertIsNone(self.invoice.paid_at)
+
+    def test_click_error_cancels_then_complete_returns_minus_nine(self):
+        pid = self.post(_prep(self.invoice, "110000.00"))["merchant_prepare_id"]
+        self.assertEqual(self.post(_comp(self.invoice, "110000.00", pid, error="-5017"))["error"], -9)
+        self.assertEqual(self.post(_comp(self.invoice, "110000.00", pid))["error"], -9)
+        self.invoice.refresh_from_db()
+        self.assertIsNone(self.invoice.paid_at)
+
+    def test_paid_invoice_cannot_be_paid_again(self):
+        pid = self.post(_prep(self.invoice, "110000.00"))["merchant_prepare_id"]
+        self.post(_comp(self.invoice, "110000.00", pid))
+        self.assertEqual(self.post(_prep(self.invoice, "110000.00", trans=2002))["error"], -4)
+
+    def test_credit_reduces_due_amount(self):
+        from .models import MarketAdjustment, MarketCredit
+
+        adj = MarketAdjustment.objects.create(company=self.company, sale_period=PERIOD, amount=1, reason="x")
+        MarketCredit.objects.create(company=self.company, invoice=self.invoice, adjustment=adj, amount=30_000, reason="x")
+        self.assertEqual(payments.due_amount(self.invoice), 80_000)
+        self.assertEqual(self.post(_prep(self.invoice, "110000.00"))["error"], -2)
+        self.assertEqual(self.post(_prep(self.invoice, "80000.00"))["error"], 0)
+
+    def test_payment_link_for_owner_only_and_server_amount(self):
+        self.client.force_authenticate(self.owner)
+        r = self.client.post(f"/api/v1/market/billing/invoices/{self.invoice.id}/payments/", {"amount": 1}, format="json")
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(r.data["amount"], 110_000)  # klient yuborgan 1 e'tiborga olinmaydi
+        self.assertIn("service_id=77", r.data["payment_url"])
+        self.assertIn("amount=110000.00", r.data["payment_url"])
+        self.assertIn(f"transaction_param={self.invoice.id}", r.data["payment_url"])
+        self.assertNotIn("test-secret", r.data["payment_url"])
+        self.client.force_authenticate(self.buyer)
+        self.assertEqual(self.client.post(f"/api/v1/market/billing/invoices/{self.invoice.id}/payments/").status_code, 403)
+
+    def test_not_configured_is_safe(self):
+        with override_settings(CLICK_SECRET_KEY=""):
+            self.assertEqual(self.post(_prep(self.invoice, "110000.00"))["error"], -8)
+            self.client.force_authenticate(self.owner)
+            self.assertEqual(self.client.post(f"/api/v1/market/billing/invoices/{self.invoice.id}/payments/").status_code, 503)

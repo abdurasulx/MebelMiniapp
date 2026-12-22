@@ -7,7 +7,7 @@ from rest_framework.views import APIView
 
 from apps.companies.models import Company
 
-from . import services
+from . import payments, services
 from .models import MarketInvoice, TariffTier, TariffVersion
 
 
@@ -25,7 +25,16 @@ class InvoiceSerializer(serializers.ModelSerializer):
     class Meta:
         model = MarketInvoice
         fields = ("id", "period", "status", "status_display", "turnover", "min_part", "extra_part", "total",
-                  "active_days", "days_in_month", "is_partial", "due_date")
+                  "active_days", "days_in_month", "is_partial", "due_date", "paid_at", "due_amount", "paid_amount")
+
+    due_amount = serializers.SerializerMethodField()
+    paid_amount = serializers.SerializerMethodField()
+
+    def get_due_amount(self, obj):
+        return payments.due_amount(obj)
+
+    def get_paid_amount(self, obj):
+        return payments.paid_amount(obj)
 
 
 class CurrentBillingView(APIView):
@@ -104,3 +113,32 @@ class TariffVersionsView(APIView):
         for t in tiers:
             TariffTier.objects.create(version=v, upper_limit=int(t["upper_limit"]), total_fee=int(t["total_fee"]))
         return Response({"id": v.id}, status=status.HTTP_201_CREATED)
+
+
+class InvoicePaymentView(APIView):
+    """`POST /market/billing/invoices/<id>/payments/` — Click to'lov havolasini beradi. Summa serverda
+    hisoblanadi (klient yuborgan summaga ishonilmaydi); to'lovni Click callback tasdiqlaydi."""
+
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def post(self, request, pk):
+        inv = MarketInvoice.objects.filter(pk=pk, company=_own_company(request.user), is_deleted=False).first()
+        if inv is None:
+            raise PermissionDenied("Hisob topilmadi")
+        if not payments.configured():
+            return Response({"detail": "Onlayn to'lov hali ulanmagan"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        due = payments.due_amount(inv)
+        if due <= 0:
+            raise ValidationError("Bu hisob bo'yicha to'lanadigan qoldiq yo'q")
+        return Response({"amount": due, "payment_url": payments.payment_url(inv, due)})
+
+
+class ClickCallbackView(APIView):
+    """Click Shop API: Prepare (action=0) va Complete (action=1). Ochiq endpoint — himoya imzo (MD5, SECRET_KEY)."""
+
+    permission_classes = (permissions.AllowAny,)
+    authentication_classes = ()
+    throttle_classes = ()
+
+    def post(self, request):
+        return Response(payments.handle(request.data))

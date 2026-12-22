@@ -41,6 +41,20 @@ export default function FirmaBilling() {
       .catch((e) => setError(e.message));
   }, []);
 
+  const [payBusy, setPayBusy] = useState("");
+  const pay = async (id) => {
+    setPayBusy(id);
+    setError("");
+    try {
+      const r = await api(`/market/billing/invoices/${id}/payments/`, { method: "POST", body: {} });
+      window.open(r.payment_url, "_blank", "noopener");
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setPayBusy("");
+    }
+  };
+
   const showDetail = async (id) => {
     if (open === id) return setOpen(null);
     setOpen(id);
@@ -81,6 +95,7 @@ export default function FirmaBilling() {
 
       <div className="card flex flex-col gap-2 p-6">
         <h3 className="text-base font-semibold">Oylik hisoblar</h3>
+        {error && <p className="text-sm text-red-600">{error}</p>}
         {invoices.length === 0 && <p className="text-sm" style={{ color: "var(--muted)" }}>Hali yopilgan oy yo‘q.</p>}
         {invoices.map((inv) => (
           <div key={inv.id}>
@@ -90,6 +105,22 @@ export default function FirmaBilling() {
               </span>
               <b>{fmt(inv.total)}</b>
             </button>
+            {inv.status === "due" && (
+              <div className="mb-1 flex items-center justify-between gap-3 text-sm">
+                {inv.due_amount > 0 ? (
+                  <>
+                    <span style={{ color: "var(--muted)" }}>
+                      To‘lanadigan qoldiq: <b>{fmt(inv.due_amount)}</b>{inv.due_date ? ` · muddat ${inv.due_date}` : ""}
+                    </span>
+                    <button type="button" className="btn btn-brand" disabled={payBusy === inv.id} onClick={() => pay(inv.id)}>
+                      {payBusy === inv.id ? "Ochilmoqda…" : "Click orqali to‘lash"}
+                    </button>
+                  </>
+                ) : (
+                  <span style={{ color: "#2f855a" }}>To‘langan{inv.paid_at ? ` · ${new Date(inv.paid_at).toLocaleDateString("uz-UZ")}` : ""}</span>
+                )}
+              </div>
+            )}
             {open === inv.id && (
               <div className="mb-2 rounded-xl p-3 text-sm" style={{ background: "#F4F5F2" }}>
                 {!detail ? (

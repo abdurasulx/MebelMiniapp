@@ -55,6 +55,7 @@ class MarketInvoice(BaseModel):
     due_date = models.DateField(null=True, blank=True)
     # Hisobga kirgan satrlar (buyurtma, sana, summa) — "Hisob tafsilotlari" uchun.
     lines = models.JSONField(default=list, blank=True)
+    paid_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ("-period",)
@@ -84,3 +85,23 @@ class MarketCredit(BaseModel):
     adjustment = models.OneToOneField(MarketAdjustment, on_delete=models.CASCADE, related_name="credit")
     amount = models.BigIntegerField()  # musbat: firma foydasiga
     reason = models.CharField(max_length=255)
+
+
+class MarketPayment(BaseModel):
+    """Click Shop API orqali to'lov urinishi. `id` — Click'ga `merchant_prepare_id` sifatida beriladi."""
+
+    class Status(models.TextChoices):
+        PREPARED = "prepared", "Tayyorlandi"
+        PAID = "paid", "To'landi"
+        CANCELLED = "cancelled", "Bekor qilindi"
+
+    # Click'ga beriladigan butun ID (merchant_prepare_id / merchant_confirm_id)
+    # Butun son ID (UUID emas): service qatlamida max+1 bilan beriladi, unique — to'qnashuvda qayta urinadi.
+    seq = models.PositiveBigIntegerField(unique=True)
+    invoice = models.ForeignKey(MarketInvoice, on_delete=models.PROTECT, related_name="payments")
+    company = models.ForeignKey("companies.Company", on_delete=models.PROTECT, related_name="market_payments")
+    amount = models.BigIntegerField()  # so'm
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PREPARED)
+    click_trans_id = models.BigIntegerField(unique=True)
+    click_paydoc_id = models.BigIntegerField(null=True, blank=True)
+    paid_at = models.DateTimeField(null=True, blank=True)

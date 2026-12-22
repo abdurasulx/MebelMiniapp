@@ -378,3 +378,10 @@ UZUM_NASIYA_BASE_URL = env("UZUM_NASIYA_BASE_URL", default="https://merchants-ap
 UZUM_NASIYA_TOKEN = env("UZUM_NASIYA_TOKEN", default="")
 UZUM_NASIYA_CATEGORY_ID = env.int("UZUM_NASIYA_CATEGORY_ID", default=0)
 UZUM_NASIYA_UNIT_ID = env.int("UZUM_NASIYA_UNIT_ID", default=0)
+
+# Click (Shop API) — Market oylik tarif to'lovi. Kalitlar FAQAT muhit o'zgaruvchilaridan (repoga yozilmaydi).
+# Bo'sh bo'lsa onlayn to'lov o'chiq (to'lov havolasi 503, callback xato qaytaradi).
+CLICK_SERVICE_ID = env("CLICK_SERVICE_ID", default="")
+CLICK_MERCHANT_ID = env("CLICK_MERCHANT_ID", default="")
+CLICK_SECRET_KEY = env("CLICK_SECRET_KEY", default="")
+CLICK_RETURN_URL = env("CLICK_RETURN_URL", default="")
