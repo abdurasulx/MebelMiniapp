@@ -94,13 +94,13 @@ class ProductCard extends StatelessWidget {
                                 Icon(
                                   Icons.view_in_ar_rounded,
                                   size: 12,
-                                  color: AppColors.onBrand,
+                                  color: Colors.white,
                                 ),
                                 SizedBox(width: 3),
                                 Text(
                                   '3D',
                                   style: TextStyle(
-                                    color: AppColors.onBrand,
+                                    color: Colors.white,
                                     fontSize: 11,
                                     fontWeight: FontWeight.w800,
                                   ),

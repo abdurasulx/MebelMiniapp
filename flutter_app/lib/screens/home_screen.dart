@@ -341,7 +341,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.deep,
-                      foregroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
@@ -510,7 +510,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 onPressed: onAction,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.deep,
-                  foregroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
                   padding:
                       const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
                   shape: RoundedRectangleBorder(
@@ -577,7 +577,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 borderRadius: BorderRadius.circular(AppRadius.md),
               ),
               child: const Icon(Icons.camera_alt_rounded,
-                  color: AppColors.onBrand),
+                  color: Colors.white),
             ),
           ),
         ],
@@ -598,12 +598,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               avatar: Icon(
                 Icons.trending_up_rounded,
                 size: 16,
-                color: _topOnly ? AppColors.primary : AppColors.deep,
+                color: _topOnly ? Colors.white : AppColors.deep,
               ),
               label: Text(
                 loc.t('home_top_products'),
                 style: TextStyle(
-                    color: _topOnly ? AppColors.primary : AppColors.deep),
+                    color: _topOnly ? Colors.white : AppColors.deep),
               ),
               selected: _topOnly,
               onSelected: (_) => _toggleTopOnly(),
@@ -779,7 +779,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               errorBuilder: (_, __, ___) => Icon(
                                 _categoryIcon(c),
                                 color: selected
-                                    ? AppColors.onBrand
+                                    ? Colors.white
                                     : AppColors.brand,
                                 size: 28,
                               ),
@@ -788,7 +788,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         : Icon(
                             _categoryIcon(c),
                             color:
-                                selected ? AppColors.onBrand : AppColors.brand,
+                                selected ? Colors.white : AppColors.brand,
                             size: 28,
                           ),
                   ),

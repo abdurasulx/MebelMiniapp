@@ -207,7 +207,7 @@ private var arScaleFactors: SIMD3<Float> {
                                     .frame(maxWidth: .infinity)
                                     .padding()
                                     .background(price == nil ? Color.disabledBackground : Color.brand)
-                                    .foregroundStyle(price == nil ? Color.textDisabled : Color.onBrand)
+                                    .foregroundStyle(price == nil ? Color.textDisabled : Color.white)
                                     .clipShape(RoundedRectangle(cornerRadius: 12))
                             }
                             .disabled(price == nil)

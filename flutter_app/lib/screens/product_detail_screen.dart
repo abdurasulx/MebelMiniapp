@@ -347,7 +347,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
           labelStyle: TextStyle(
             fontWeight: FontWeight.w600,
             fontSize: 13.5,
-            color: selected ? AppColors.onBrand : AppColors.textPrimary,
+            color: selected ? Colors.white : AppColors.textPrimary,
           ),
           onSelected: (_) {
             setState(() {
@@ -695,14 +695,14 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 const Icon(Icons.view_in_ar_rounded,
-                    size: 18, color: AppColors.onBrand),
+                    size: 18, color: Colors.white),
                 const SizedBox(width: 6),
                 Flexible(
                   child: Text(
                     loc.t('product_try_ar'),
                     textAlign: TextAlign.center,
                     style: const TextStyle(
-                      color: AppColors.onBrand,
+                      color: Colors.white,
                       fontWeight: FontWeight.w700,
                       fontSize: 12.5,
                     ),
@@ -715,7 +715,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
               '${loc.t('product_ar_coming_soon')} ✨',
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: AppColors.onBrand.withValues(alpha: 0.85),
+                color: Colors.white.withValues(alpha: 0.85),
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
               ),
@@ -739,12 +739,12 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
           mainAxisSize: MainAxisSize.min,
           children: [
             const Icon(Icons.view_in_ar_rounded,
-                size: 16, color: AppColors.onBrand),
+                size: 16, color: Colors.white),
             const SizedBox(width: 6),
             Text(
               loc.t('product_view_3d'),
               style: const TextStyle(
-                color: AppColors.onBrand,
+                color: Colors.white,
                 fontWeight: FontWeight.w700,
                 fontSize: 12.5,
               ),
@@ -1020,7 +1020,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
                     Text(
                       loc.t('cart_added_title'),
                       style: const TextStyle(
-                        color: AppColors.primary,
+                        color: Colors.white,
                         fontWeight: FontWeight.w800,
                         fontSize: 13,
                         letterSpacing: 0.2,

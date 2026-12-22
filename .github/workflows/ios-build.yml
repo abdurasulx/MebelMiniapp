@@ -4,7 +4,7 @@ name: iOS build
 
 on:
   push:
-    branches: [fix/map-default-responsive]
+    branches: [fix/mobile-white-on-brand]
   workflow_dispatch:
 
 jobs:

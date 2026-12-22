@@ -226,7 +226,7 @@ class _CartScreenState extends State<CartScreen> {
               onPressed: () => Navigator.of(context).maybePop(),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.deep,
-                foregroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
                 padding:
                     const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
                 shape: RoundedRectangleBorder(
@@ -786,7 +786,7 @@ class _CartScreenState extends State<CartScreen> {
               onPressed: _busy ? null : () => _checkout(cart),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.deep,
-                foregroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
@@ -799,7 +799,7 @@ class _CartScreenState extends State<CartScreen> {
                       height: 22,
                       child: CircularProgressIndicator(
                         strokeWidth: 2.2,
-                        color: AppColors.primary,
+                        color: Colors.white,
                       ),
                     )
                   : Row(

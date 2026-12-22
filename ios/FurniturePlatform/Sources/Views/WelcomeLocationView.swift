@@ -79,7 +79,7 @@ struct WelcomeLocationView: View {
                     Button(action: requestLocation) {
                         HStack(spacing: 8) {
                             if isRequestingLocation {
-                                ProgressView().tint(Color.onBrand)
+                                ProgressView().tint(Color.white)
                             } else {
                                 Image(systemName: "location.fill")
                             }

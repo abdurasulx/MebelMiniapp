@@ -355,7 +355,7 @@ struct HomeView: View {
                                     .frame(width: 76, height: 76)
                                 Image(systemName: categorySymbol(cat))
                                     .font(.system(size: 26))
-                                    .foregroundStyle(isSelected ? Color.brandPrimary : Color.brandDeep)
+                                    .foregroundStyle(isSelected ? Color.white : Color.brandDeep)
                             }
                             Text(cat.nameUz)
                                 .font(.caption).bold()

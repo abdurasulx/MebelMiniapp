@@ -249,7 +249,7 @@ struct CompanyShopView: View {
                                 Text(name).font(.subheadline).bold()
                                     .padding(.horizontal, 14).frame(minHeight: 44)
                                     .background(category == slug ? Color.brandDeep : Color.appCard)
-                                    .foregroundStyle(category == slug ? Color.brandPrimary : Color.textPrimary)
+                                    .foregroundStyle(category == slug ? Color.white : Color.textPrimary)
                                     .clipShape(Capsule())
                                     .overlay(Capsule().stroke(Color.appBorder, lineWidth: 1))
                             }
