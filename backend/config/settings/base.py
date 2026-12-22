@@ -44,6 +44,7 @@ INSTALLED_APPS = [
     "apps.products",
     "apps.orders",
     "apps.deliveries",
+    "apps.verification",
     "apps.assets",
     "apps.ai3d",
     "apps.filestore",
@@ -345,3 +346,6 @@ TOP_COMPANY_MIN_RATING = 4.5
 TOP_COMPANY_MIN_REVIEWS = 5
 LATE_RESPONSE_PENALTY = env.int("LATE_RESPONSE_PENALTY", default=5)
 ON_TIME_BONUS = env.int("ON_TIME_BONUS", default=1)
+
+# Yopiq hujjatlar (Verified arizalari): ommaviy URL YO'Q, faqat huquq tekshiriladigan yuklab olish orqali.
+PRIVATE_MEDIA_ROOT = env("PRIVATE_MEDIA_ROOT", default=str(BASE_DIR / "private_media"))

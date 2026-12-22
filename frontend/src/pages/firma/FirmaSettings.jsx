@@ -4,6 +4,7 @@ import { api } from "../../api";
 import { useAuth } from "../../auth";
 import LocationPicker from "../../components/LocationPicker";
 import { RegionField, RegionPickerModal } from "../../components/RegionPicker";
+import VerificationCard from "../../components/VerificationCard";
 
 export default function FirmaSettings() {
   const { user } = useAuth();
@@ -253,6 +254,7 @@ export default function FirmaSettings() {
           </button>
         )}
       </form>
+      {company && isOwner && <VerificationCard company={company} />}
       {company && isOwner && <TariffCard company={company} onChanged={load} />}
     </div>
   );

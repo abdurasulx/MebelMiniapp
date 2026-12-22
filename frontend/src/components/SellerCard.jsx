@@ -30,8 +30,12 @@ export function SellerFacts({ company, productCount, onDark = false }) {
   return (
     <ul className={`flex flex-wrap gap-x-4 gap-y-1.5 text-xs ${muted}`}>
       {company.is_verified && (
-        <li className="inline-flex items-center gap-1 font-semibold" style={{ color: "var(--info, #2563eb)" }}>
-          <BadgeCheck size={14} /> Tasdiqlangan sotuvchi
+        <li
+          className="inline-flex items-center gap-1 font-semibold"
+          style={{ color: "var(--info, #2563eb)" }}
+          title="Vida ushbu sotuvchining ro‘yxatdan o‘tganlik hujjatlarini tekshirgan. Belgi mahsulot sifati yoki nasiya kafolatini anglatmaydi."
+        >
+          <BadgeCheck size={14} /> Vida tekshirgan sotuvchi
         </li>
       )}
       {items.map(({ icon: Icon, text, accent }) => (

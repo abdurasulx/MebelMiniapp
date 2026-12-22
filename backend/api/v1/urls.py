@@ -44,6 +44,7 @@ from apps.inventory.views import (
 )
 from apps.cart.views import CartItemViewSet
 from apps.deliveries.views import DeliveryViewSet
+from apps.verification import views as verification_views
 from apps.likes.views import LikeViewSet
 from apps.notifications.views import NotificationViewSet
 from apps.orders.seller import SellerCatalogView, SellerOrdersView
@@ -293,6 +294,13 @@ urlpatterns = [
         name="ar-collection-item-detail",
     ),
     path("app/version/", AppVersionCheckView.as_view(), name="app-version-check"),
+    path("companies/<slug:slug>/verification/", verification_views.CompanyVerificationView.as_view(), name="company-verification"),
+    path("companies/<slug:slug>/verification/applications/", verification_views.CompanyVerificationApplyView.as_view(), name="company-verification-apply"),
+    path("admin/verifications/", verification_views.AdminVerificationListView.as_view(), name="admin-verifications"),
+    path("admin/verifications/<uuid:pk>/", verification_views.AdminVerificationDetailView.as_view(), name="admin-verification-detail"),
+    path("admin/verifications/<uuid:pk>/decision/", verification_views.AdminVerificationDecisionView.as_view(), name="admin-verification-decision"),
+    path("admin/verifications/<uuid:pk>/revoke/", verification_views.AdminVerificationRevokeView.as_view(), name="admin-verification-revoke"),
+    path("verification-documents/<uuid:pk>/download/", verification_views.VerificationDocumentDownloadView.as_view(), name="verification-document-download"),
     path("seller/catalog/", SellerCatalogView.as_view(), name="seller-catalog"),
     path("seller/orders/", SellerOrdersView.as_view(), name="seller-orders"),
     path("custom-orders/create/", CustomOrderCreateView.as_view(), name="custom-order-create"),

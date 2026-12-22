@@ -116,6 +116,21 @@ export async function api(path, { method = "GET", body, isForm = false } = {}) {
 }
 
 
+/** Himoyalangan faylni (Authorization bilan) ochish: `path` — API ildizidan ("/verification-documents/<id>/download/"). */
+export async function openProtectedFile(path) {
+  const get = (access) =>
+    fetch(`${BASE}${path}`, { headers: { ...versionHeaders(), ...(access ? { Authorization: `Bearer ${access}` } : {}) } });
+  let res = await get(getTokens()?.access);
+  if (res.status === 401 && getTokens()?.refresh) {
+    const access = await refreshAccess();
+    if (access) res = await get(access);
+  }
+  if (!res.ok) throw new Error("Hujjatni ochib bo'lmadi");
+  const url = URL.createObjectURL(await res.blob());
+  window.open(url, "_blank", "noopener");
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
 /**
  * Fayl yuklash — haqiqiy yuklanish foizi bilan (fetch progress bermaydi, shuning
  * uchun XMLHttpRequest). 401 bo'lsa bir marta token yangilab qayta urinadi.

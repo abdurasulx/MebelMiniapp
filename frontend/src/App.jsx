@@ -11,6 +11,7 @@ import { useTheme } from "./theme";
 import AdminCategories from "./pages/admin/AdminCategories";
 import AdminShowcase from "./pages/admin/AdminShowcase";
 import AdminCompanies from "./pages/admin/AdminCompanies";
+import AdminVerifications from "./pages/admin/AdminVerifications";
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import AdminDeletionRequests from "./pages/admin/AdminDeletionRequests";
 import AdminFinance from "./pages/admin/AdminFinance";
@@ -78,12 +79,14 @@ import {
   Smartphone,
   UserX,
   Store,
+  BadgeCheck,
 } from "lucide-react";
 
 const ADMIN_MENU = [
   { to: "/", icon: LayoutDashboard, label: "Dashboard", end: true, group: "Asosiy" },
   { to: "/stats", icon: TrendingUp, label: "Statistika", group: "Asosiy" },
   { to: "/companies", icon: Factory, label: "Kompaniyalar", group: "Boshqaruv" },
+  { to: "/verifications", icon: BadgeCheck, label: "Tasdiqlash arizalari", group: "Boshqaruv" },
   { to: "/users", icon: Users, label: "Foydalanuvchilar", group: "Boshqaruv" },
   { to: "/deletion-requests", icon: UserX, label: "Hisob o'chirish so'rovlari", group: "Boshqaruv" },
   { to: "/categories", icon: FolderTree, label: "Kategoriyalar", group: "Boshqaruv" },
@@ -383,6 +386,7 @@ export default function App() {
           <Route path="/" element={<AdminDashboard />} />
           <Route path="/stats" element={<AdminUserStats />} />
           <Route path="/companies" element={<AdminCompanies />} />
+          <Route path="/verifications" element={<AdminVerifications />} />
           <Route path="/users" element={<AdminUsers />} />
           <Route path="/deletion-requests" element={<AdminDeletionRequests />} />
           <Route path="/categories" element={<AdminCategories />} />
