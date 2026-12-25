@@ -18,7 +18,7 @@ struct ImageSearchButton: View {
             showSourceDialog = true
         } label: {
             Image(systemName: "camera.fill")
-                .foregroundStyle(Color.brandPrimary)
+                .foregroundStyle(.white)
                 .frame(width: 44, height: 44)
                 .background(Color.brandDeep)
                 .clipShape(RoundedRectangle(cornerRadius: 14))
