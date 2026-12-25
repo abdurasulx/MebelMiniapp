@@ -1,0 +1,375 @@
+import SwiftUI
+
+/// Sotuvchi paneli (lavozim `sotuvchi`): bozordagi barcha sotuvdagi mebellar va
+/// omborda qolgan miqdori, mijoz nomidan naqd yoki nasiyaga buyurtma kiritish
+/// (backend: `/seller/catalog/`, `/seller/orders/`). Buyurtmani mijoz o'z
+/// ilovasida tasdiqlaydi, keyin firma qabul qiladi; nasiyada shartnomani ham
+/// mijozning o'zi imzolaydi (ombor chiqimini sotuvchi qila olmaydi).
+
+struct SellerCatalogItem: Decodable, Identifiable {
+    struct Variant: Decodable, Identifiable {
+        let id: String
+        let name: String
+        let basePrice: String
+        let width: String
+        let height: String
+        let depth: String
+        let inStock: Int
+        var price: Double { Double(basePrice) ?? 0 }
+    }
+    let id: String
+    let name: String
+    let companyId: String
+    let companyName: String
+    let image: String?
+    let variants: [Variant]
+    let inStockTotal: Int?
+
+    var stock: Int { inStockTotal ?? variants.reduce(0) { $0 + $1.inStock } }
+    var minPrice: Double { variants.map(\.price).filter { $0 > 0 }.min() ?? 0 }
+}
+
+struct SellerHomeView: View {
+    @EnvironmentObject private var locale: LocaleStore
+    @EnvironmentObject private var auth: AuthStore
+
+    @State private var items: [SellerCatalogItem] = []
+    @State private var query = ""
+    @State private var inStockOnly = false
+    @State private var isLoading = false
+    @State private var errorMessage: String?
+    @State private var saleProduct: SellerCatalogItem?
+    @State private var sentBanner = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Toggle(locale.t("sel_in_stock_only"), isOn: $inStockOnly)
+                        .tint(Color.brand)
+                }
+                Section {
+                    if isLoading && items.isEmpty {
+                        ProgressView().frame(maxWidth: .infinity)
+                    } else if items.isEmpty {
+                        Text(locale.t("sel_empty")).foregroundStyle(Color.textSecondary)
+                    }
+                    ForEach(items) { item in
+                        Button { saleProduct = item } label: { row(item) }
+                            .buttonStyle(.plain)
+                    }
+                }
+            }
+            .navigationTitle(locale.t("sel_panel_tab"))
+            .searchable(text: $query, prompt: locale.t("sel_search"))
+            .onSubmit(of: .search) { Task { await load() } }
+            .onChange(of: inStockOnly) { _, _ in Task { await load() } }
+            .onChange(of: query) { _, new in if new.isEmpty { Task { await load() } } }
+            .task { await load() }
+            .refreshable { await load() }
+            .errorAlert(message: $errorMessage, title: locale.t("error_title"))
+            .sheet(item: $saleProduct) { product in
+                SellerSaleSheet(product: product) {
+                    saleProduct = nil
+                    sentBanner = true
+                }
+                .environmentObject(locale)
+            }
+            .alert(locale.t("sel_sent"), isPresented: $sentBanner) {
+                Button("OK", role: .cancel) {}
+            }
+        }
+    }
+
+    private func row(_ item: SellerCatalogItem) -> some View {
+        HStack(spacing: 12) {
+            CachedAsyncImage(url: item.image.flatMap(URL.init(string:))) { phase in
+                if let image = phase.image {
+                    image.resizable().scaledToFill()
+                } else {
+                    Color.appBackgroundAlt
+                }
+            }
+            .frame(width: 64, height: 64)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(item.name).font(.subheadline.bold()).foregroundStyle(Color.textPrimary).lineLimit(2)
+                Text(item.companyName).font(.caption).foregroundStyle(Color.textSecondary)
+                Text(item.stock > 0 ? locale.tf("sel_in_stock", item.stock) : locale.t("sel_made_to_order"))
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(item.stock > 0 ? Color.appSuccess : Color.textSecondary)
+                if item.minPrice > 0 {
+                    Text(locale.tf("sel_price_from", String(format: "%.0f", item.minPrice).formattedSom))
+                        .font(.footnote.weight(.semibold)).foregroundStyle(Color.textPrimary)
+                }
+            }
+            Spacer(minLength: 0)
+            Text(locale.t("sel_sell"))
+                .font(.footnote.bold())
+                .padding(.horizontal, 14).padding(.vertical, 8)
+                .background(Color.brand)
+                .foregroundStyle(.white)
+                .clipShape(Capsule())
+        }
+        .contentShape(Rectangle())
+    }
+
+    private func load() async {
+        isLoading = true
+        defer { isLoading = false }
+        var path = "/seller/catalog/?"
+        let q = query.trimmingCharacters(in: .whitespaces)
+        if !q.isEmpty, let enc = q.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
+            path += "search=\(enc)&"
+        }
+        if inStockOnly { path += "in_stock=1" }
+        do {
+            items = try await APIClient.shared.get(path, auth: true)
+        } catch {
+            errorMessage = error.userMessage
+        }
+    }
+}
+
+// MARK: - Sotuv (buyurtma kiritish) varag'i
+
+struct SellerSaleSheet: View {
+    @EnvironmentObject private var locale: LocaleStore
+    @Environment(\.dismiss) private var dismiss
+
+    let product: SellerCatalogItem
+    let onSent: () -> Void
+
+    @State private var variantId: String
+    @State private var quantity = 1
+    @State private var phone = ""
+    @State private var pickup = false
+    @State private var payment = Payment.cash
+    @State private var months = 6
+    @State private var rates = InstallmentRates.empty
+    @State private var busy = false
+    @State private var errorMessage: String?
+
+    enum Payment { case cash, installment }
+
+    init(product: SellerCatalogItem, onSent: @escaping () -> Void) {
+        self.product = product
+        self.onSent = onSent
+        _variantId = State(initialValue: product.variants.first?.id ?? "")
+    }
+
+    private var variant: SellerCatalogItem.Variant? { product.variants.first { $0.id == variantId } }
+    private var unitPrice: Double { variant?.price ?? 0 }
+    private var cashTotal: Double { unitPrice * Double(quantity) }
+    private var uzum: ProviderRates? { rates.uzum }
+    private var installmentOK: Bool { rates.uzumAvailable && (uzum?.terms[months] != nil) }
+    private var quote: InstallmentQuote? { uzum?.quote(price: cashTotal, months: months) }
+    private var canSubmit: Bool {
+        !busy && variant != nil && phone.filter(\.isNumber).count >= 9
+            && (payment == .cash || installmentOK)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Text(product.name).font(.headline)
+                    Text(product.companyName).font(.caption).foregroundStyle(Color.textSecondary)
+                }
+                Section(locale.t("sel_variant")) {
+                    Picker(locale.t("sel_variant"), selection: $variantId) {
+                        ForEach(product.variants) { v in
+                            Text("\(v.name) · \(String(format: "%.0f", v.price).formattedSom) so'm · \(locale.tf("sel_in_stock", v.inStock))")
+                                .tag(v.id)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    Stepper("\(locale.t("sel_quantity")): \(quantity)", value: $quantity, in: 1...99)
+                }
+                Section(locale.t("sel_customer_phone")) {
+                    TextField("+998 90 123 45 67", text: $phone)
+                        .keyboardType(.phonePad)
+                        .textContentType(.telephoneNumber)
+                    Toggle(locale.t("sel_pickup"), isOn: $pickup).tint(Color.brand)
+                }
+                Section(locale.t("sel_payment")) {
+                    Picker(locale.t("sel_payment"), selection: $payment) {
+                        Text(locale.t("sel_cash")).tag(Payment.cash)
+                        Text(locale.t("sel_installment")).tag(Payment.installment)
+                    }
+                    .pickerStyle(.segmented)
+
+                    HStack {
+                        Text(locale.t("sel_total")).foregroundStyle(Color.textSecondary)
+                        Spacer()
+                        Text("\(String(format: "%.0f", cashTotal).formattedSom) so'm").bold()
+                    }
+                    if payment == .installment {
+                        if installmentOK {
+                            Picker(locale.t("sel_months"), selection: $months) {
+                                ForEach(uzum?.months ?? [], id: \.self) { Text("\($0)").tag($0) }
+                            }
+                            .pickerStyle(.segmented)
+                            if let q = quote {
+                                HStack {
+                                    Text(locale.t("sel_est_total")).foregroundStyle(Color.textSecondary)
+                                    Spacer()
+                                    Text("\(String(q.total).formattedSom) so'm").bold()
+                                }
+                                HStack {
+                                    Text(locale.t("sel_est_monthly")).foregroundStyle(Color.textSecondary)
+                                    Spacer()
+                                    Text("\(String(q.monthly).formattedSom) so'm").bold()
+                                }
+                            }
+                        } else {
+                            Text(locale.t("sel_installment_unavailable")).foregroundStyle(Color.textSecondary)
+                        }
+                    }
+                }
+                Section {
+                    Text(locale.t("sel_confirm_note")).font(.footnote).foregroundStyle(Color.textSecondary)
+                }
+                Section {
+                    Button(action: submit) {
+                        if busy { ProgressView().frame(maxWidth: .infinity) }
+                        else { Text(locale.t("sel_submit")).bold().frame(maxWidth: .infinity) }
+                    }
+                    .disabled(!canSubmit)
+                    .listRowBackground(canSubmit ? Color.brand : Color.disabledBackground)
+                    .foregroundStyle(canSubmit ? Color.white : Color.textDisabled)
+                }
+            }
+            .navigationTitle(locale.t("sel_sell"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(locale.t("sel_cancel")) { dismiss() }
+                }
+            }
+            .errorAlert(message: $errorMessage, title: locale.t("error_title"))
+            .task {
+                if let r = await InstallmentRates.load() {
+                    rates = r
+                    if let first = r.uzum?.months.first, r.uzum?.terms[months] == nil { months = first }
+                }
+            }
+        }
+    }
+
+    private func submit() {
+        guard let v = variant else { return }
+        busy = true
+        struct Item: Encodable {
+            let variant: String; let width: String; let height: String; let depth: String; let quantity: Int
+        }
+        struct Body: Encodable {
+            let customerPhone: String
+            let pickup: Bool
+            let items: [Item]
+            let paymentMethod: String
+            let installmentProvider: String?
+            let installmentMonths: Int?
+        }
+        struct Created: Decodable { let id: String }
+        let body = Body(
+            customerPhone: phone.trimmingCharacters(in: .whitespaces),
+            pickup: pickup,
+            items: [Item(variant: v.id, width: v.width, height: v.height, depth: v.depth, quantity: quantity)],
+            paymentMethod: payment == .cash ? "cash" : "installment",
+            installmentProvider: payment == .installment ? "uzum" : nil,
+            installmentMonths: payment == .installment ? months : nil
+        )
+        Task {
+            do {
+                let _: Created = try await APIClient.shared.post("/seller/orders/", body: body, auth: true)
+                busy = false
+                onSent()
+            } catch {
+                busy = false
+                errorMessage = error.userMessage
+            }
+        }
+    }
+}
+
+// MARK: - Sotuvlarim
+
+struct SellerOrder: Decodable, Identifiable {
+    struct Item: Decodable, Identifiable {
+        let id: String
+        let productName: String
+        let variantName: String?
+        let quantity: Int
+    }
+    let id: String
+    let companyName: String
+    let status: String
+    let statusDisplay: String
+    let totalPrice: String
+    let customerConfirmed: Bool?
+    let createdAt: String?
+    let saleType: String?
+    let items: [Item]
+}
+
+struct SellerOrdersView: View {
+    @EnvironmentObject private var locale: LocaleStore
+    @State private var orders: [SellerOrder] = []
+    @State private var isLoading = false
+    @State private var errorMessage: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if orders.isEmpty && !isLoading {
+                    Text(locale.t("sel_no_orders")).foregroundStyle(Color.textSecondary)
+                }
+                ForEach(orders) { order in
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("#\(order.id.prefix(8))").font(.subheadline.bold())
+                            Spacer()
+                            Text(locale.display("os", order.status, fallback: order.statusDisplay))
+                                .font(.caption.weight(.semibold))
+                                .padding(.horizontal, 8).padding(.vertical, 3)
+                                .background(Color.appBackgroundAlt)
+                                .clipShape(Capsule())
+                        }
+                        Text(order.companyName).font(.caption).foregroundStyle(Color.textSecondary)
+                        ForEach(order.items) { it in
+                            Text("\(it.productName)\(it.variantName.map { " (\($0))" } ?? "") ×\(it.quantity)")
+                                .font(.footnote)
+                        }
+                        if order.customerConfirmed == false && order.status == "new" {
+                            Label(locale.t("sel_awaiting_customer"), systemImage: "clock")
+                                .font(.caption).foregroundStyle(Color.appWarning)
+                        }
+                        if order.saleType == "vida_resale" {
+                            Label(locale.t("sel_installment"), systemImage: "calendar.badge.clock")
+                                .font(.caption).foregroundStyle(Color.textSecondary)
+                        }
+                        Text("\((Double(order.totalPrice).map { String(format: "%.0f", $0) } ?? order.totalPrice).formattedSom) so'm")
+                            .font(.headline)
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+            .navigationTitle(locale.t("sel_sales_tab"))
+            .task { await load() }
+            .refreshable { await load() }
+            .errorAlert(message: $errorMessage, title: locale.t("error_title"))
+        }
+    }
+
+    private func load() async {
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            orders = try await APIClient.shared.get("/seller/orders/", auth: true)
+        } catch {
+            errorMessage = error.userMessage
+        }
+    }
+}

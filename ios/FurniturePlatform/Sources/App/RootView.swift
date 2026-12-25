@@ -65,7 +65,16 @@ struct RootView: View {
 
     private var mainTabs: some View {
         TabView {
-            if auth.appMode == .worker, let slug = auth.user?.company?.slug {
+            if auth.appMode == .worker, auth.activePosition == "sotuvchi" {
+                // Sotuvchi roli: "Usta paneli" EMAS — sotuvdagi mebellar katalogi va sotuvlari.
+                SellerHomeView()
+                    .appScreenBackground()
+                    .tabItem { Label(locale.t("sel_panel_tab"), systemImage: "cart.fill") }
+
+                SellerOrdersView()
+                    .appScreenBackground()
+                    .tabItem { Label(locale.t("sel_sales_tab"), systemImage: "list.bullet.rectangle.fill") }
+            } else if auth.appMode == .worker, let slug = auth.user?.company?.slug {
                 WorkerHomeView()
                     .appScreenBackground()
                     .tabItem { Label(locale.t("worker_panel_tab"), systemImage: "hammer.fill") }

@@ -157,14 +157,15 @@ class OrderCreateSerializer(serializers.Serializer):
     def _validate_installment(self, data):
         from apps.installments import services as installment_services
 
-        if self.context.get("source") == "seller":
-            raise serializers.ValidationError({"detail": "Sotuvchi nomidan nasiya buyurtma kiritib bo'lmaydi"})
         provider, months = data.get("installment_provider"), data.get("installment_months")
         if not provider or months not in installment_services.ALLOWED_MONTHS:
             raise serializers.ValidationError({"detail": "Nasiya uchun xizmat (Uzum/Anor) va muddat (3, 6 yoki 12 oy) tanlang"})
         if any(i.get("is_custom_size") for i in data["items"]):
             raise serializers.ValidationError({"detail": "Maxsus o'lchamli tovar nasiyaga sotilmaydi (narx aniq emas)"})
-        user = self.context["request"].user
+        # Sotuvchi mijoz nomidan kiritganda nasiya imkoniyati MIJOZNING o'z
+        # telefoni bo'yicha provayderda tekshiriladi (sotuvchining emas); shartnomani
+        # keyin mijoz o'z ilovasida buyurtmani tasdiqlab, imzolaydi.
+        user = self.context["customer"] if self.context.get("source") == "seller" else self.context["request"].user
         data["_buyer"] = installment_services.check_buyer_or_raise(provider, user)
 
     def validate(self, data):

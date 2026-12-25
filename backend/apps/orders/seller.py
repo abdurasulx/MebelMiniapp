@@ -58,8 +58,9 @@ class SellerCatalogView(APIView):
         company = request.query_params.get("company")
         if company:
             qs = qs.filter(company_id=company)
+        only_in_stock = request.query_params.get("in_stock") in ("1", "true", "True")
         out = []
-        for p in qs.order_by("name_uz")[:100]:
+        for p in qs.order_by("name_uz")[:200]:
             first_image = p.images.filter(is_deleted=False).first()
             out.append({
                 "id": str(p.id),
@@ -77,6 +78,9 @@ class SellerCatalogView(APIView):
                     for v in p.variants.filter(is_deleted=False)
                 ],
             })
+            out[-1]["in_stock_total"] = sum(v["in_stock"] for v in out[-1]["variants"])
+            if only_in_stock and out[-1]["in_stock_total"] <= 0:
+                out.pop()
         return Response(out)
 
 

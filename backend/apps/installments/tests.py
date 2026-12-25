@@ -147,6 +147,34 @@ class InstallmentFlowTests(APITestCase):
         self.client.force_authenticate(self.customer)
         self.assertEqual(self.client.post("/api/v1/orders/", body, format="json").status_code, 400)
 
+    # --- sotuvchi mijoz nomidan nasiya kiritadi ---
+    def _seller(self):
+        from apps.companies.models import Employee
+
+        seller_user = User.objects.create_user(email="sl@n.uz", password="x12345678", role=User.Role.EMPLOYEE)
+        Employee.objects.create(company=self.company, user=seller_user, positions=["sotuvchi"])
+        return seller_user
+
+    def _seller_post(self, customer, **extra):
+        self.client.force_authenticate(self._seller())
+        body = self.order_body(**extra)
+        body["customer_phone"] = customer.phone
+        return self.client.post("/api/v1/seller/orders/", body, format="json")
+
+    def test_seller_can_create_installment_order_for_verified_customer(self):
+        resp = self._seller_post(self.customer)
+        self.assertEqual(resp.status_code, 201, resp.data)
+        order = Order.objects.get(pk=resp.data["id"])
+        self.assertEqual(order.sale_type, Order.SaleType.VIDA_RESALE)
+        self.assertEqual(order.customer_id, self.customer.id)  # mijoz — haqiqiy xaridor, sotuvchi emas
+        self.assertFalse(order.customer_confirmed)
+        self.assertTrue(hasattr(order, "installment"))
+
+    def test_seller_installment_checks_customer_not_seller(self):
+        # Mijoz provayderda rad etilgan -> sotuvchi nomidan ham nasiya bo'lmaydi.
+        self.assertEqual(self._seller_post(self.refused).status_code, 400)
+        self.assertEqual(Order.objects.count(), 0)
+
     def test_eligibility_endpoint_states(self):
         self.client.force_authenticate(self.customer)
         self.assertEqual(self.client.get("/api/v1/installments/eligibility/?provider=uzum").data["state"], "verified")
