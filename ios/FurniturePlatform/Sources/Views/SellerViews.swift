@@ -15,7 +15,13 @@ struct SellerCatalogItem: Decodable, Identifiable {
         let height: String
         let depth: String
         let inStock: Int
-        var price: Double { Double(basePrice) ?? 0 }
+        let unitPrice: String?
+        /// 1 dona narxi (standart o'lchamda, chegirma bilan) — backend hisoblaydi; bo'lmasa
+        /// narx(m³) x en x bo'y x chuqurlik formulasi bilan taxminan.
+        var price: Double {
+            if let u = unitPrice, let v = Double(u) { return v }
+            return (Double(basePrice) ?? 0) * (Double(width) ?? 1) * (Double(height) ?? 1) * (Double(depth) ?? 1)
+        }
     }
     let id: String
     let name: String

@@ -50,6 +50,17 @@ class SellerOrderTests(APITestCase):
         self.assertEqual(names, {"Stul", "Divan"})
         self.assertNotIn("cost", str(resp.data).lower())
 
+    def test_catalog_variants_have_unit_price_and_stock_filter(self):
+        self.variant.width, self.variant.height, self.variant.depth = Decimal("0.5"), Decimal("2"), Decimal("1")
+        self.variant.save()
+        resp = self.client.get("/api/v1/seller/catalog/")
+        stul = next(p for p in resp.data if p["name"] == "Stul")
+        # narx(m³) 100000 x 0.5 x 2 x 1
+        self.assertEqual(Decimal(stul["variants"][0]["unit_price"]), Decimal("100000"))
+        self.assertEqual(stul["in_stock_total"], 0)
+        # omborda borlari filtri: ombor bo'sh -> ro'yxat bo'sh
+        self.assertEqual(self.client.get("/api/v1/seller/catalog/?in_stock=1").data, [])
+
     def test_seller_creates_order_for_verified_customer(self):
         resp = self.client.post("/api/v1/seller/orders/", self._body(), format="json")
         self.assertEqual(resp.status_code, 201, resp.data)

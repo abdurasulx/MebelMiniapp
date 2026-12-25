@@ -15,6 +15,7 @@ from rest_framework.views import APIView
 from apps.companies.models import Employee
 from apps.notifications.services import notify_order_needs_confirmation
 from apps.products.models import Product
+from apps.products.pricing import line_snapshot
 from common.serializers import visible_file_url
 
 from .models import Order
@@ -79,6 +80,9 @@ class SellerCatalogView(APIView):
                     {
                         "id": str(v.id), "name": v.name, "base_price": str(v.base_price),
                         "width": str(v.width), "height": str(v.height), "depth": str(v.depth),
+                        # Standart o'lchamdagi 1 dona narxi (chegirma hisobga olingan) — buyurtma
+                        # jami shu bilan bir xil formulada: narx(m³) x en x bo'y x chuqurlik.
+                        "unit_price": str(line_snapshot(v, v.width, v.height, v.depth, 1)["subtotal"]),
                         "in_stock": v.manufactured_units.filter(status="in_stock", is_deleted=False).count()
                         if hasattr(v, "manufactured_units") else 0,
                     }

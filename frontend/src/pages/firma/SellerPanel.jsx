@@ -1,7 +1,16 @@
 import { useEffect, useState } from "react";
-import { Search, ShoppingCart } from "lucide-react";
+import { ExternalLink, Search, ShoppingCart } from "lucide-react";
 import { api } from "../../api";
+import { quote, useInstallmentRates } from "../../installments";
 import { StatusBadge } from "../../orderStatus";
+import { portalURLFor } from "../../portal";
+
+const som = (n) => Math.round(Number(n) || 0).toLocaleString("uz-UZ");
+/** 1 dona narxi (standart o'lchamda, chegirma bilan) — backend `unit_price`. */
+const unitPrice = (v) =>
+  v.unit_price != null ? Number(v.unit_price) : Number(v.base_price) * Number(v.width) * Number(v.height) * Number(v.depth);
+/** Mijozga ko'rsatish uchun marketplace'dagi to'liq mahsulot sahifasi (yangi oynada). */
+const marketUrl = (id) => `${portalURLFor("market") || ""}/products/${id}${portalURLFor("market") ? "" : "?portal=market"}`;
 
 /// Sotuvchi paneli (web): butun bozor katalogi, mijoz nomidan buyurtma kiritish,
 /// o'z sotuvlari. Buyurtmani mijoz o'z ilovasida tasdiqlaydi, firma qabul qiladi —
@@ -13,14 +22,19 @@ export function SellerCatalog() {
   const [sale, setSale] = useState(null);
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
+  const [inStock, setInStock] = useState(false);
 
-  const load = (search = q) =>
-    api(`/seller/catalog/${search.trim() ? `?search=${encodeURIComponent(search.trim())}` : ""}`)
+  const load = (search = q, stockOnly = inStock) => {
+    const params = [];
+    if (search.trim()) params.push(`search=${encodeURIComponent(search.trim())}`);
+    if (stockOnly) params.push("in_stock=1");
+    return api(`/seller/catalog/${params.length ? `?${params.join("&")}` : ""}`)
       .then((d) => {
         setItems(d);
         setError("");
       })
       .catch((e) => setError(e.message));
+  };
 
   useEffect(() => {
     load("");
@@ -44,13 +58,24 @@ export function SellerCatalog() {
         </div>
         <button className="btn">Qidirish</button>
       </form>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={inStock}
+          onChange={(e) => {
+            setInStock(e.target.checked);
+            load(q, e.target.checked);
+          }}
+        />{" "}
+        Faqat omborda borlari
+      </label>
       {error && <div className="error">{error}</div>}
       {done && <div className="card p-3 text-sm" style={{ color: "#27ae60" }}>{done}</div>}
       {items.length === 0 && !error && <p className="text-sm" style={{ color: "var(--muted)" }}>Mahsulot topilmadi.</p>}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {items.map((p) => (
           <div key={p.id} className="card flex flex-col gap-2 p-4">
-            <div className="flex gap-3">
+            <a className="flex gap-3" href={marketUrl(p.id)} target="_blank" rel="noreferrer">
               {p.image ? (
                 <img src={p.image} alt="" className="h-16 w-16 rounded-lg object-cover" />
               ) : (
@@ -63,17 +88,28 @@ export function SellerCatalog() {
                   {stock(p) > 0 ? `Omborda: ${stock(p)}` : "Buyurtma asosida tayyorlanadi"}
                 </div>
               </div>
+            </a>
+            <div className="flex gap-2">
+              <a
+                className="btn-ghost inline-flex flex-1 items-center justify-center gap-1 !py-1.5 text-xs"
+                href={marketUrl(p.id)}
+                target="_blank"
+                rel="noreferrer"
+                title="Mijozga to'liq sahifani ko'rsatish (3D, galereya, narx, nasiya)"
+              >
+                <ExternalLink size={13} /> Ko'rsatish
+              </a>
+              <button
+                className="btn inline-flex flex-1 items-center justify-center gap-1 !py-1.5 text-xs"
+                disabled={p.variants.length === 0}
+                onClick={() => {
+                  setDone("");
+                  setSale(p);
+                }}
+              >
+                <ShoppingCart size={13} /> Sotish
+              </button>
             </div>
-            <button
-              className="btn inline-flex items-center justify-center gap-1 !py-1.5 text-xs"
-              disabled={p.variants.length === 0}
-              onClick={() => {
-                setDone("");
-                setSale(p);
-              }}
-            >
-              <ShoppingCart size={13} /> Sotish
-            </button>
           </div>
         ))}
       </div>
@@ -98,7 +134,16 @@ function SaleModal({ product, onClose, onDone }) {
   const [pickup, setPickup] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [installment, setInstallment] = useState(false);
+  const rates = useInstallmentRates();
+  const uzum = rates.providers?.uzum;
+  const monthsList = Object.keys(uzum?.terms || {}).map(Number).sort((a, b) => a - b);
+  const [months, setMonths] = useState(6);
   const variant = product.variants.find((v) => v.id === variantId);
+  const total = variant ? unitPrice(variant) * (Number(qty) || 1) : 0;
+  const term = uzum?.terms?.[months];
+  const installmentOk = !!uzum?.available && !!term;
+  const q = term ? quote(total, term, months) : null;
 
   const submit = async (e) => {
     e.preventDefault();
@@ -110,6 +155,8 @@ function SaleModal({ product, onClose, onDone }) {
         body: {
           customer_phone: phone.trim(),
           pickup,
+          payment_method: installment ? "installment" : "cash",
+          ...(installment ? { installment_provider: "uzum", installment_months: months } : {}),
           items: [
             {
               variant: variantId,
@@ -139,7 +186,7 @@ function SaleModal({ product, onClose, onDone }) {
           <select className="input" value={variantId} onChange={(e) => setVariantId(e.target.value)}>
             {product.variants.map((v) => (
               <option key={v.id} value={v.id}>
-                {v.name} · {v.width}×{v.height}×{v.depth} m
+                {v.name} · {som(unitPrice(v))} so'm · omborda: {v.in_stock || 0}
               </option>
             ))}
           </select>
@@ -155,13 +202,54 @@ function SaleModal({ product, onClose, onDone }) {
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={pickup} onChange={(e) => setPickup(e.target.checked)} /> Mijoz o'zi olib ketadi
         </label>
+        <div className="flex flex-col gap-2 text-sm">
+          <div className="flex gap-2">
+            <button type="button" className={installment ? "btn-ghost flex-1" : "btn flex-1"} onClick={() => setInstallment(false)}>
+              Naqd
+            </button>
+            <button type="button" className={installment ? "btn flex-1" : "btn-ghost flex-1"} onClick={() => setInstallment(true)}>
+              Nasiya
+            </button>
+          </div>
+          <div className="flex justify-between">
+            <span style={{ color: "var(--muted)" }}>Jami</span>
+            <b>{som(total)} so'm</b>
+          </div>
+          {installment &&
+            (installmentOk ? (
+              <>
+                <div className="flex gap-2">
+                  {monthsList.map((m) => (
+                    <button key={m} type="button" className={m === months ? "btn flex-1" : "btn-ghost flex-1"} onClick={() => setMonths(m)}>
+                      {m} oy
+                    </button>
+                  ))}
+                </div>
+                {q && (
+                  <>
+                    <div className="flex justify-between">
+                      <span style={{ color: "var(--muted)" }}>Jami (taxminiy)</span>
+                      <b>{som(q.total)} so'm</b>
+                    </div>
+                    <div className="flex justify-between">
+                      <span style={{ color: "var(--muted)" }}>Oyiga (taxminiy)</span>
+                      <b>{som(q.monthly)} so'm</b>
+                    </div>
+                  </>
+                )}
+              </>
+            ) : (
+              <p className="text-xs" style={{ color: "var(--muted)" }}>Nasiya hozircha mavjud emas.</p>
+            ))}
+        </div>
         <p className="text-xs" style={{ color: "var(--muted)" }}>
           Buyurtmani mijoz o'z ilovasida tasdiqlaydi (yetkazish manzili ham o'sha paytda olinadi), keyin firma qabul qiladi.
+          {installment && " Nasiyada shartnomani ham mijozning o'zi imzolaydi."}
         </p>
         {error && <div className="error">{error}</div>}
         <div className="flex justify-end gap-2">
           <button type="button" className="btn-ghost" onClick={onClose}>Bekor qilish</button>
-          <button className="btn" disabled={busy || !phone.trim()}>{busy ? "Yuborilmoqda…" : "Buyurtmani yuborish"}</button>
+          <button className="btn" disabled={busy || !phone.trim() || (installment && !installmentOk)}>{busy ? "Yuborilmoqda…" : "Buyurtmani yuborish"}</button>
         </div>
       </form>
     </div>

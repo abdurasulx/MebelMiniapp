@@ -32,7 +32,11 @@ import '../net_image.dart';
 /// (marketplace uslubi, `IZHAR`/`Uzum` kabi ilovalarga mos).
 class ProductDetailScreen extends StatefulWidget {
   final String productId;
-  const ProductDetailScreen({super.key, required this.productId});
+
+  /// Sotuvchi rejimi: sahifa mijozga to'liq ko'rsatiladi, lekin "Savatga" o'rniga
+  /// "Sotish" tugmasi chiqadi (tanlangan variant va miqdor bilan).
+  final void Function(String? variantId, int quantity)? sellerSale;
+  const ProductDetailScreen({super.key, required this.productId, this.sellerSale});
 
   @override
   State<ProductDetailScreen> createState() => _ProductDetailScreenState();
@@ -1154,9 +1158,23 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
               _qtyStepper(),
               const SizedBox(width: AppSpacing.md),
               Expanded(
-                child: _installment && _rates.providers.isNotEmpty
-                    ? _installmentOrderButton(p, v, loc)
-                    : _addToCartButton(p, loc, total),
+                child: widget.sellerSale != null
+                    ? SizedBox(
+                        height: 52,
+                        child: ElevatedButton.icon(
+                          onPressed: () => widget.sellerSale!(_selectedVariant?.id, _qty),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.brand,
+                            foregroundColor: Colors.white,
+                          ),
+                          icon: const Icon(Icons.shopping_cart_rounded),
+                          label: Text(loc.t('seller_sell'),
+                              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                        ),
+                      )
+                    : _installment && _rates.providers.isNotEmpty
+                        ? _installmentOrderButton(p, v, loc)
+                        : _addToCartButton(p, loc, total),
               ),
             ],
           ),
