@@ -39,6 +39,8 @@ struct SellerHomeView: View {
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var saleProduct: SellerCatalogItem?
+    @State private var saleVariantId: String?
+    @State private var saleQuantity = 1
     @State private var sentBanner = false
     // AR: bitta yoki bir nechta mahsulotni xonada ko'rsatish
     @State private var selecting = false
@@ -61,7 +63,20 @@ struct SellerHomeView: View {
                         Text(locale.t("sel_empty")).foregroundStyle(Color.textSecondary)
                     }
                     ForEach(items) { item in
-                        row(item)
+                        if selecting {
+                            row(item)
+                        } else {
+                            // Marketplace'dagi kabi to'liq mahsulot sahifasi (mijozga ko'rsatish uchun).
+                            NavigationLink {
+                                ProductDetailView(productId: item.id) { variantId, qty in
+                                    saleVariantId = variantId
+                                    saleQuantity = qty
+                                    saleProduct = item
+                                }
+                            } label: {
+                                row(item)
+                            }
+                        }
                     }
                 }
             }
@@ -103,8 +118,10 @@ struct SellerHomeView: View {
             .refreshable { await load() }
             .errorAlert(message: $errorMessage, title: locale.t("error_title"))
             .sheet(item: $saleProduct) { product in
-                SellerSaleSheet(product: product) {
+                SellerSaleSheet(product: product, initialVariantId: saleVariantId, initialQuantity: saleQuantity) {
                     saleProduct = nil
+                    saleVariantId = nil
+                    saleQuantity = 1
                     sentBanner = true
                 }
                 .environmentObject(locale)
@@ -150,7 +167,7 @@ struct SellerHomeView: View {
             Spacer(minLength: 0)
             if !selecting {
                 VStack(spacing: 8) {
-                    Button { saleProduct = item } label: {
+                    Button { saleVariantId = nil; saleQuantity = 1; saleProduct = item } label: {
                         Text(locale.t("sel_sell"))
                             .font(.footnote.bold())
                             .padding(.horizontal, 14).padding(.vertical, 7)
@@ -173,8 +190,6 @@ struct SellerHomeView: View {
         .onTapGesture {
             if selecting {
                 if selectedIds.contains(item.id) { selectedIds.remove(item.id) } else { selectedIds.insert(item.id) }
-            } else {
-                saleProduct = item
             }
         }
     }
@@ -232,7 +247,7 @@ struct SellerSaleSheet: View {
     let onSent: () -> Void
 
     @State private var variantId: String
-    @State private var quantity = 1
+    @State private var quantity: Int
     @State private var phone = ""
     @State private var pickup = false
     @State private var payment = Payment.cash
@@ -243,10 +258,12 @@ struct SellerSaleSheet: View {
 
     enum Payment { case cash, installment }
 
-    init(product: SellerCatalogItem, onSent: @escaping () -> Void) {
+    init(product: SellerCatalogItem, initialVariantId: String? = nil, initialQuantity: Int = 1, onSent: @escaping () -> Void) {
         self.product = product
         self.onSent = onSent
-        _variantId = State(initialValue: product.variants.first?.id ?? "")
+        let start = product.variants.first { $0.id == initialVariantId }?.id ?? product.variants.first?.id ?? ""
+        _variantId = State(initialValue: start)
+        _quantity = State(initialValue: max(1, min(99, initialQuantity)))
     }
 
     private var variant: SellerCatalogItem.Variant? { product.variants.first { $0.id == variantId } }

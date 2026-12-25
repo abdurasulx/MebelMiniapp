@@ -3,6 +3,10 @@ import SwiftUI
 
 struct ProductDetailView: View {
     let productId: String
+    /// Sotuvchi rejimi: mijozga to'liq ko'rsatish uchun sahifa o'zgarmaydi (3D, galereya,
+    /// o'lchamlar, narx, nasiya taqqoslash, AR), lekin "Buyurtma berish / Savatga" o'rniga
+    /// bitta "Sotish" tugmasi chiqadi (tanlangan variant va miqdor bilan).
+    var sellerSale: ((_ variantId: String?, _ quantity: Int) -> Void)? = nil
 
     @EnvironmentObject private var auth: AuthStore
     @EnvironmentObject private var cart: CartStore
@@ -214,7 +218,17 @@ private var arScaleFactors: SIMD3<Float> {
                                 }
                             }
 
-                            if installment && !rates.providers.isEmpty {
+                            if let sellerSale {
+                                Button { sellerSale(selectedVariant?.id, quantity) } label: {
+                                    Label(locale.t("sel_sell"), systemImage: "cart.fill")
+                                        .font(.headline)
+                                        .frame(maxWidth: .infinity)
+                                        .padding()
+                                        .background(Color.brand)
+                                        .foregroundStyle(Color.white)
+                                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                                }
+                            } else if installment && !rates.providers.isEmpty {
                                 installmentOrderButton
                             } else {
                             Button {
