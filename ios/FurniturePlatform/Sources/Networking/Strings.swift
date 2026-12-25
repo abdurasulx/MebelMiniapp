@@ -28,6 +28,9 @@ func systemAppLocaleCode() -> String {
 
 private let stringsTable: [String: [String: String]] = [
     "uz": [
+        "sel_select": "Tanlash",
+        "sel_show_ar_n": "AR'da ko'rsatish (%d)",
+        "sel_ar_unavailable": "Tanlangan mahsulotlarda AR model yo'q",
         "sel_panel_tab": "Sotuvchi paneli",
         "sel_sales_tab": "Sotuvlarim",
         "sel_search": "Mahsulot yoki firma qidirish",
@@ -499,6 +502,9 @@ private let stringsTable: [String: [String: String]] = [
         "shop_review_locked": "Faqat shu firmadan yakunlangan buyurtmangiz bo'lsa baho qoldira olasiz.",
     ],
     "en": [
+        "sel_select": "Select",
+        "sel_show_ar_n": "Show in AR (%d)",
+        "sel_ar_unavailable": "The selected products have no AR model",
         "sel_panel_tab": "Seller panel",
         "sel_sales_tab": "My sales",
         "sel_search": "Search product or company",
@@ -1019,6 +1025,9 @@ private let stringsTable: [String: [String: String]] = [
         "shop_review_locked": "You can leave a review only after completing an order with this company.",
     ],
     "ru": [
+        "sel_select": "Выбрать",
+        "sel_show_ar_n": "Показать в AR (%d)",
+        "sel_ar_unavailable": "У выбранных товаров нет AR-модели",
         "sel_panel_tab": "Панель продавца",
         "sel_sales_tab": "Мои продажи",
         "sel_search": "Поиск товара или фирмы",
@@ -1539,6 +1548,9 @@ private let stringsTable: [String: [String: String]] = [
         "shop_review_locked": "Оставить отзыв можно только после завершённого заказа у этой компании.",
     ],
     "tg": [
+        "sel_select": "Интихоб",
+        "sel_show_ar_n": "Нишон додан дар AR (%d)",
+        "sel_ar_unavailable": "Маҳсулотҳои интихобшуда модели AR надоранд",
         "sel_panel_tab": "Панели фурӯшанда",
         "sel_sales_tab": "Фурӯшҳои ман",
         "sel_search": "Ҷустуҷӯи маҳсулот ё ширкат",
@@ -2007,6 +2019,9 @@ private let stringsTable: [String: [String: String]] = [
         "shop_review_locked": "Шумо танҳо пас аз фармоиши анҷомёфта аз ин ширкат метавонед баҳо гузоред.",
     ],
     "tr": [
+        "sel_select": "Seç",
+        "sel_show_ar_n": "AR'da göster (%d)",
+        "sel_ar_unavailable": "Seçilen ürünlerde AR modeli yok",
         "sel_panel_tab": "Satıcı paneli",
         "sel_sales_tab": "Satışlarım",
         "sel_search": "Ürün veya firma ara",
@@ -2475,6 +2490,9 @@ private let stringsTable: [String: [String: String]] = [
         "shop_review_locked": "Yalnızca bu firmadan tamamlanmış bir siparişiniz varsa yorum bırakabilirsiniz.",
     ],
     "ky": [
+        "sel_select": "Тандоо",
+        "sel_show_ar_n": "AR'да көрсөтүү (%d)",
+        "sel_ar_unavailable": "Тандалган товарларда AR модель жок",
         "sel_panel_tab": "Сатуучу панели",
         "sel_sales_tab": "Менин сатууларым",
         "sel_search": "Товар же фирма издөө",
@@ -2943,6 +2961,9 @@ private let stringsTable: [String: [String: String]] = [
         "shop_review_locked": "Бул компаниядан аяктаган буйрутмаңыз болсо гана баа калтыра аласыз.",
     ],
     "kk": [
+        "sel_select": "Таңдау",
+        "sel_show_ar_n": "AR-да көрсету (%d)",
+        "sel_ar_unavailable": "Таңдалған тауарларда AR модель жоқ",
         "sel_panel_tab": "Сатушы тақтасы",
         "sel_sales_tab": "Менің сатуларым",
         "sel_search": "Тауар немесе фирма іздеу",
@@ -3411,6 +3432,9 @@ private let stringsTable: [String: [String: String]] = [
         "shop_review_locked": "Бұл компаниядан аяқталған тапсырысыңыз болса ғана пікір қалдыра аласыз.",
     ],
     "de": [
+        "sel_select": "Auswählen",
+        "sel_show_ar_n": "In AR zeigen (%d)",
+        "sel_ar_unavailable": "Die ausgewählten Produkte haben kein AR-Modell",
         "sel_panel_tab": "Verkäufer-Panel",
         "sel_sales_tab": "Meine Verkäufe",
         "sel_search": "Produkt oder Firma suchen",
@@ -3879,6 +3903,9 @@ private let stringsTable: [String: [String: String]] = [
         "shop_review_locked": "Sie können erst nach einer abgeschlossenen Bestellung bei dieser Firma eine Bewertung abgeben.",
     ],
     "az": [
+        "sel_select": "Seç",
+        "sel_show_ar_n": "AR-da göstər (%d)",
+        "sel_ar_unavailable": "Seçilmiş məhsullarda AR model yoxdur",
         "sel_panel_tab": "Satıcı paneli",
         "sel_sales_tab": "Satışlarım",
         "sel_search": "Məhsul və ya firma axtar",

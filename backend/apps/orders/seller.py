@@ -15,6 +15,7 @@ from rest_framework.views import APIView
 from apps.companies.models import Employee
 from apps.notifications.services import notify_order_needs_confirmation
 from apps.products.models import Product
+from common.serializers import visible_file_url
 
 from .models import Order
 from .serializers import OrderCreateSerializer, OrderSerializer
@@ -61,13 +62,19 @@ class SellerCatalogView(APIView):
         only_in_stock = request.query_params.get("in_stock") in ("1", "true", "True")
         out = []
         for p in qs.order_by("name_uz")[:200]:
-            first_image = p.images.filter(is_deleted=False).first()
+            # Asosiy rasm (Product.image) birinchi o'rinda — galereya bo'sh bo'lgan
+            # (render/skrindan olingan) mahsulotlarda ham rasm ko'rinsin; URL esa
+            # mijoz ilovalari ishlatadigan helper bilan (https, saqlash rejimi).
+            image_url = visible_file_url(p, "image", request)
+            if not image_url:
+                first_image = p.images.filter(is_deleted=False).first()
+                image_url = visible_file_url(first_image, "image", request) if first_image else None
             out.append({
                 "id": str(p.id),
                 "name": p.name_uz,
                 "company_id": str(p.company_id),
                 "company_name": p.company.name,
-                "image": request.build_absolute_uri(first_image.image.url) if first_image and first_image.image else None,
+                "image": image_url,
                 "variants": [
                     {
                         "id": str(v.id), "name": v.name, "base_price": str(v.base_price),

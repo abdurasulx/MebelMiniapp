@@ -40,6 +40,12 @@ struct SellerHomeView: View {
     @State private var errorMessage: String?
     @State private var saleProduct: SellerCatalogItem?
     @State private var sentBanner = false
+    // AR: bitta yoki bir nechta mahsulotni xonada ko'rsatish
+    @State private var selecting = false
+    @State private var selectedIds: Set<String> = []
+    @State private var arModels: [ARModelItem] = []
+    @State private var showAR = false
+    @State private var arBusy = false
 
     var body: some View {
         NavigationStack {
@@ -55,12 +61,40 @@ struct SellerHomeView: View {
                         Text(locale.t("sel_empty")).foregroundStyle(Color.textSecondary)
                     }
                     ForEach(items) { item in
-                        Button { saleProduct = item } label: { row(item) }
-                            .buttonStyle(.plain)
+                        row(item)
                     }
                 }
             }
             .navigationTitle(locale.t("sel_panel_tab"))
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(selecting ? locale.t("sel_cancel") : locale.t("sel_select")) {
+                        selecting.toggle()
+                        selectedIds.removeAll()
+                    }
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                if selecting && !selectedIds.isEmpty {
+                    Button { Task { await openAR(ids: Array(selectedIds)) } } label: {
+                        HStack {
+                            if arBusy { ProgressView().tint(.white) }
+                            Image(systemName: "arkit")
+                            Text(locale.tf("sel_show_ar_n", selectedIds.count)).bold()
+                        }
+                        .frame(maxWidth: .infinity).padding()
+                        .background(Color.brand).foregroundStyle(.white)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                    }
+                    .disabled(arBusy)
+                    .padding(.horizontal).padding(.bottom, 8)
+                    .background(.bar)
+                }
+            }
+            .fullScreenCover(isPresented: $showAR) {
+                MultiARPlacementView(models: arModels)
+                    .environmentObject(locale)
+            }
             .searchable(text: $query, prompt: locale.t("sel_search"))
             .onSubmit(of: .search) { Task { await load() } }
             .onChange(of: inStockOnly) { _, _ in Task { await load() } }
@@ -83,11 +117,19 @@ struct SellerHomeView: View {
 
     private func row(_ item: SellerCatalogItem) -> some View {
         HStack(spacing: 12) {
+            if selecting {
+                Image(systemName: selectedIds.contains(item.id) ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(selectedIds.contains(item.id) ? Color.brand : Color.textDisabled)
+            }
             CachedAsyncImage(url: item.image.flatMap(URL.init(string:))) { phase in
                 if let image = phase.image {
                     image.resizable().scaledToFill()
                 } else {
-                    Color.appBackgroundAlt
+                    ZStack {
+                        Color.appBackgroundAlt
+                        Image(systemName: "chair.lounge").foregroundStyle(Color.textDisabled)
+                    }
                 }
             }
             .frame(width: 64, height: 64)
@@ -104,15 +146,63 @@ struct SellerHomeView: View {
                         .font(.footnote.weight(.semibold)).foregroundStyle(Color.textPrimary)
                 }
             }
+            .contentShape(Rectangle())
             Spacer(minLength: 0)
-            Text(locale.t("sel_sell"))
-                .font(.footnote.bold())
-                .padding(.horizontal, 14).padding(.vertical, 8)
-                .background(Color.brand)
-                .foregroundStyle(.white)
-                .clipShape(Capsule())
+            if !selecting {
+                VStack(spacing: 8) {
+                    Button { saleProduct = item } label: {
+                        Text(locale.t("sel_sell"))
+                            .font(.footnote.bold())
+                            .padding(.horizontal, 14).padding(.vertical, 7)
+                            .background(Color.brand).foregroundStyle(.white)
+                            .clipShape(Capsule())
+                    }
+                    .buttonStyle(.borderless)
+                    Button { Task { await openAR(ids: [item.id]) } } label: {
+                        Label("AR", systemImage: "arkit")
+                            .font(.footnote.bold())
+                            .padding(.horizontal, 14).padding(.vertical, 7)
+                            .background(Color.appBackgroundAlt).foregroundStyle(Color.brand)
+                            .clipShape(Capsule())
+                    }
+                    .buttonStyle(.borderless)
+                }
+            }
         }
         .contentShape(Rectangle())
+        .onTapGesture {
+            if selecting {
+                if selectedIds.contains(item.id) { selectedIds.remove(item.id) } else { selectedIds.insert(item.id) }
+            } else {
+                saleProduct = item
+            }
+        }
+    }
+
+    /// Tanlangan mahsulotlarning to'liq ma'lumotini olib, tayyor USDZ modeli borlarini AR'ga beradi.
+    private func openAR(ids: [String]) async {
+        arBusy = true
+        defer { arBusy = false }
+        var models: [ARModelItem] = []
+        for id in ids {
+            guard let product: Product = try? await APIClient.shared.get("/products/\(id)/", auth: true) else { continue }
+            let variant = product.variants.first { $0.model3d?.status == "ready" && $0.model3d?.usdzUrl != nil } ?? product.variants.first
+            let model = (variant?.model3d?.status == "ready" ? variant?.model3d : nil)
+                ?? product.model3d
+                ?? product.variants.compactMap { $0.model3d }.first { $0.usdzUrl != nil }
+            guard let urlString = model?.usdzUrl, let url = URL(string: urlString) else { continue }
+            models.append(ARModelItem(
+                id: product.id, title: product.nameUz, usdzURL: url,
+                colorHex: variant?.colorHex,
+                textureURL: variant?.textureUrl.flatMap(URL.init(string:))
+            ))
+        }
+        if models.isEmpty {
+            errorMessage = locale.t("sel_ar_unavailable")
+            return
+        }
+        arModels = models
+        showAR = true
     }
 
     private func load() async {
