@@ -255,6 +255,12 @@ private struct TileSettingsSheet: View {
                             .font(.caption).foregroundStyle(Color.textSecondary)
                     }
                     Spacer()
+                    Button { Task {
+                        if let r = await projects.addToCart(p) {
+                            saveNote = r.added.isEmpty ? locale.t("tls_cart_skipped") : locale.t("tls_cart_added")
+                                + (r.skipped.isEmpty ? "" : " · " + locale.t("tls_cart_skipped"))
+                        } else { saveNote = projects.errorText }
+                    } } label: { Image(systemName: "cart.badge.plus") }.buttonStyle(.bordered)
                     Button(locale.t("tls_load")) {
                         model.openProject(p.data)
                         saveNote = locale.t("tls_rescan_hint")

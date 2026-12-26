@@ -28,6 +28,9 @@ func systemAppLocaleCode() -> String {
 
 private let stringsTable: [String: [String: String]] = [
     "uz": [
+        "tls_add_cart": "Savatga qo'shish",
+        "tls_cart_added": "Savatga qo'shildi",
+        "tls_cart_skipped": "Bu materiallar do'konda yo'q (savatga qo'shilmadi)",
         "tls_hint_start": "Boshlanish joyini devorda belgilang",
         "tls_hint_ghost": "Strelkalar 10 mm siljitadi. Joyni tasdiqlang",
         "tls_hint_invalid": "Bu nuqta devorda emas yoki eshik/deraza ustida",
@@ -613,6 +616,9 @@ private let stringsTable: [String: [String: String]] = [
         "shop_review_locked": "Faqat shu firmadan yakunlangan buyurtmangiz bo'lsa baho qoldira olasiz.",
     ],
     "en": [
+        "tls_add_cart": "Add to cart",
+        "tls_cart_added": "Added to cart",
+        "tls_cart_skipped": "Not sold in the store (not added)",
         "tls_hint_start": "Tap the wall to mark the start point",
         "tls_hint_ghost": "Arrows move 10 mm. Confirm the position",
         "tls_hint_invalid": "This point is off the wall or on a door/window",
@@ -1247,6 +1253,9 @@ private let stringsTable: [String: [String: String]] = [
         "shop_review_locked": "You can leave a review only after completing an order with this company.",
     ],
     "ru": [
+        "tls_add_cart": "В корзину",
+        "tls_cart_added": "Добавлено в корзину",
+        "tls_cart_skipped": "Нет в магазине (не добавлено)",
         "tls_hint_start": "Отметьте точку старта на стене",
         "tls_hint_ghost": "Стрелки двигают на 10 мм. Подтвердите место",
         "tls_hint_invalid": "Точка вне стены или на двери/окне",
@@ -1881,6 +1890,9 @@ private let stringsTable: [String: [String: String]] = [
         "shop_review_locked": "Оставить отзыв можно только после завершённого заказа у этой компании.",
     ],
     "tg": [
+        "tls_add_cart": "Ба сабад",
+        "tls_cart_added": "Ба сабад илова шуд",
+        "tls_cart_skipped": "Дар мағоза нест (илова нашуд)",
         "tls_hint_start": "Нуқтаи оғозро дар девор қайд кунед",
         "tls_hint_ghost": "Тирчаҳо 10 мм ҷобаҷо мекунанд. Ҷойро тасдиқ кунед",
         "tls_hint_invalid": "Ин нуқта берун аз девор ё болои дар/тиреза аст",
@@ -2463,6 +2475,9 @@ private let stringsTable: [String: [String: String]] = [
         "shop_review_locked": "Шумо танҳо пас аз фармоиши анҷомёфта аз ин ширкат метавонед баҳо гузоред.",
     ],
     "tr": [
+        "tls_add_cart": "Sepete ekle",
+        "tls_cart_added": "Sepete eklendi",
+        "tls_cart_skipped": "Mağazada yok (eklenmedi)",
         "tls_hint_start": "Duvarda başlangıç noktasını işaretleyin",
         "tls_hint_ghost": "Oklar 10 mm kaydırır. Konumu onaylayın",
         "tls_hint_invalid": "Nokta duvar dışında veya kapı/pencere üzerinde",
@@ -3045,6 +3060,9 @@ private let stringsTable: [String: [String: String]] = [
         "shop_review_locked": "Yalnızca bu firmadan tamamlanmış bir siparişiniz varsa yorum bırakabilirsiniz.",
     ],
     "ky": [
+        "tls_add_cart": "Себетке кошуу",
+        "tls_cart_added": "Себетке кошулду",
+        "tls_cart_skipped": "Дүкөндө жок (кошулган жок)",
         "tls_hint_start": "Дубалда баштоо жерин белгилеңиз",
         "tls_hint_ghost": "Жебелер 10 мм жылдырат. Ордун ырастаңыз",
         "tls_hint_invalid": "Бул чекит дубалда эмес же эшик/терезеде",
@@ -3627,6 +3645,9 @@ private let stringsTable: [String: [String: String]] = [
         "shop_review_locked": "Бул компаниядан аяктаган буйрутмаңыз болсо гана баа калтыра аласыз.",
     ],
     "kk": [
+        "tls_add_cart": "Себетке қосу",
+        "tls_cart_added": "Себетке қосылды",
+        "tls_cart_skipped": "Дүкенде жоқ (қосылмады)",
         "tls_hint_start": "Қабырғада бастау нүктесін белгілеңіз",
         "tls_hint_ghost": "Көрсеткілер 10 мм жылжытады. Орынды растаңыз",
         "tls_hint_invalid": "Бұл нүкте қабырғада емес немесе есік/терезеде",
@@ -4209,6 +4230,9 @@ private let stringsTable: [String: [String: String]] = [
         "shop_review_locked": "Бұл компаниядан аяқталған тапсырысыңыз болса ғана пікір қалдыра аласыз.",
     ],
     "de": [
+        "tls_add_cart": "In den Warenkorb",
+        "tls_cart_added": "Zum Warenkorb hinzugefügt",
+        "tls_cart_skipped": "Nicht im Shop (nicht hinzugefügt)",
         "tls_hint_start": "Startpunkt an der Wand markieren",
         "tls_hint_ghost": "Pfeile verschieben um 10 mm. Position bestätigen",
         "tls_hint_invalid": "Punkt liegt außerhalb der Wand oder auf Tür/Fenster",
@@ -4791,6 +4815,9 @@ private let stringsTable: [String: [String: String]] = [
         "shop_review_locked": "Sie können erst nach einer abgeschlossenen Bestellung bei dieser Firma eine Bewertung abgeben.",
     ],
     "az": [
+        "tls_add_cart": "Səbətə əlavə et",
+        "tls_cart_added": "Səbətə əlavə edildi",
+        "tls_cart_skipped": "Mağazada yoxdur (əlavə edilmədi)",
         "tls_hint_start": "Divarda başlanğıc nöqtəsini qeyd edin",
         "tls_hint_ghost": "Oxlar 10 mm sürüşdürür. Yeri təsdiqləyin",
         "tls_hint_invalid": "Bu nöqtə divarda deyil və ya qapı/pəncərədədir",

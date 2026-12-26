@@ -13,7 +13,7 @@ from rest_framework.views import APIView
 
 from . import billing, services
 from .models import ARMaterial, ARPlan, ARProject, ARSession, ARSubscription
-from .permissions import HasARPro, IsPlatformAdmin
+from .permissions import HasARPro, IsPlatformAdmin, ProjectsAccess
 from .serializers import (
     ARMaterialAdminSerializer,
     ARProjectSerializer,
@@ -210,6 +210,9 @@ class ARSubscriptionAdminViewSet(viewsets.ReadOnlyModelViewSet):
                 "free": current.filter(is_free=True).values("user").distinct().count(),
                 "paid": current.filter(is_free=False).values("user").distinct().count(),
                 "expiring_7d": soon,
+                "projects": ARProject.objects.filter(is_deleted=False).count(),
+                "sessions_24h": ARSession.objects.filter(started_at__gte=now - timedelta(days=1)).count(),
+                "ai_gpu_ms_24h": sum(ARSession.objects.filter(started_at__gte=now - timedelta(days=1)).values_list("gpu_ms", flat=True)),
             }
         )
 
@@ -269,7 +272,7 @@ class SessionCreateView(APIView):
 class ARProjectViewSet(viewsets.ModelViewSet):
     """`/ar/projects/` — foydalanuvchining o'z loyihalari (PRO). Soni tarif limitiga (`limits.projects`, default 50) ko'ra."""
 
-    permission_classes = (HasARPro,)
+    permission_classes = (ProjectsAccess,)
     serializer_class = ARProjectSerializer
     pagination_class = None
 
@@ -285,3 +288,41 @@ class ARProjectViewSet(viewsets.ModelViewSet):
     def perform_destroy(self, instance):
         instance.is_deleted = True
         instance.save(update_fields=["is_deleted", "updated_at"])
+
+    @action(detail=True, methods=["post"], url_path="add-to-cart")
+    def add_to_cart(self, request, pk=None):
+        """Smetadagi VIDA Market mahsulotlarini savatga qo'shadi (qatlam materiali `product` ga bog'langan bo'lsa).
+        Sinov katalogi materiallari mahsulotga bog'lanmagan — ular `skipped` ro'yxatida qaytadi."""
+        from decimal import Decimal
+
+        from apps.cart.models import CartItem
+
+        project = self.get_object()
+        layers = (project.data or {}).get("layers", [])
+        lines = (project.estimate or {}).get("lines", [])
+        added, skipped = [], []
+        for i, layer in enumerate(layers):
+            line = lines[i] if i < len(lines) else {}
+            title = line.get("title") or layer.get("material_id") or f"#{i + 1}"
+            qty = int(line.get("qty") or 0)
+            mat = ARMaterial.objects.filter(pk=layer.get("material_id")).select_related("product").first() \
+                if _is_uuid(layer.get("material_id")) else None
+            product = mat.product if mat else None
+            variant = None
+            if product and product.is_published and not product.is_deleted:
+                variant = product.variants.filter(is_deleted=False).order_by("-is_primary", "created_at").first()
+            if qty <= 0 or variant is None:
+                skipped.append(title)
+                continue
+            item = CartItem.objects.filter(
+                user=request.user, is_deleted=False, product=product, variant=variant,
+                width=variant.width, height=variant.height, depth=variant.depth,
+            ).first()
+            if item:
+                item.quantity += qty
+                item.save(update_fields=["quantity"])
+            else:
+                CartItem.objects.create(user=request.user, product=product, variant=variant, width=variant.width,
+                                        height=variant.height, depth=variant.depth, quantity=qty)
+            added.append({"title": title, "quantity": qty, "product": str(product.id)})
+        return Response({"added": added, "skipped": skipped})

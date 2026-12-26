@@ -26,3 +26,18 @@ class IsPlatformAdmin(permissions.BasePermission):
     def has_permission(self, request, view):
         user = request.user
         return bool(user and user.is_authenticated and user.role == "platform_admin")
+
+
+class ProjectsAccess(permissions.BasePermission):
+    """Loyihalar: muddati tugagan foydalanuvchi ham o'z loyihalarini KO'RADI (o'chirilmaydi, qayta obunada tiklanadi);
+    yaratish/tahrirlash/o'chirish esa faol PRO talab qiladi."""
+
+    def has_permission(self, request, view):
+        user = request.user
+        if not (user and user.is_authenticated):
+            return False
+        if request.method in permissions.SAFE_METHODS or getattr(view, "action", None) == "add_to_cart":
+            return True
+        if services.has_pro(user):
+            return True
+        raise ARProRequired()

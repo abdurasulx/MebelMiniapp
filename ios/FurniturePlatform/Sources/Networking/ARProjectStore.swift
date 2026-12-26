@@ -75,6 +75,15 @@ final class ARProjectStore: ObservableObject {
         }
     }
 
+    struct CartResult: Decodable { let added: [CartLine]; let skipped: [String]
+        struct CartLine: Decodable { let title: String; let quantity: Int } }
+
+    /// Smetadagi VIDA Market mahsulotlarini savatga qo'shadi; do'konda yo'q (sinov) materiallar `skipped` bo'ladi.
+    func addToCart(_ p: ARProject) async -> CartResult? {
+        do { return try await APIClient.shared.post("/ar/projects/\(p.id)/add-to-cart/", auth: true) }
+        catch { errorText = error.userMessage; return nil }
+    }
+
     func delete(_ p: ARProject) async {
         if (try? await APIClient.shared.delete("/ar/projects/\(p.id)/")) != nil { projects.removeAll { $0.id == p.id } }
     }

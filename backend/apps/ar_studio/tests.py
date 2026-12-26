@@ -403,7 +403,7 @@ class ProjectTests(APITestCase):
     def test_requires_pro(self):
         u = mk("nopro@ar.uz")
         self.client.force_authenticate(u)
-        self.assertEqual(self.client.get("/api/v1/ar/projects/").status_code, 403)
+        self.assertEqual(self.client.get("/api/v1/ar/projects/").data, [])   # ko'rish ochiq (loyihalar saqlanadi), lekin bo'sh
         self.assertEqual(self.client.post("/api/v1/ar/projects/", self._payload(), format="json").status_code, 403)
 
     def test_limit_and_size_validation(self):
@@ -433,3 +433,72 @@ class FreeForAllTests(APITestCase):
             self.assertIn("tile", ent["features"])
             self.assertEqual(self.client.get("/api/v1/ar/materials/").status_code, 200)
         self.assertEqual(self.client.get("/api/v1/ar/materials/").status_code, 403)
+
+
+class Stage5Tests(APITestCase):
+    def setUp(self):
+        self.user = mk("s5@ar.uz")
+
+    def _project(self, user, material=None, qty=3):
+        from .models import ARProject
+
+        return ARProject.objects.create(
+            user=user, name="Hammom", kind="tile", material=material,
+            data={"layers": [{"material_id": str(material.id) if material else None, "mode": "tile"}]},
+            estimate={"net_area_m2": 7.2, "lines": [{"title": "Plitka", "qty": qty, "unit": "pcs"}]},
+        )
+
+    def test_expired_user_keeps_and_lists_projects_but_cannot_edit(self):
+        sub = services.grant(self.user, days=3)
+        self.client.force_authenticate(self.user)
+        pid = self._project(self.user, ARMaterial.objects.filter(kind="tile").first()).id
+        services.cancel(sub, immediately=True)
+        self.assertFalse(services.has_pro(self.user))
+        r = self.client.get("/api/v1/ar/projects/")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(len(r.data), 1)                         # o'chirilmagan
+        self.assertEqual(self.client.get(f"/api/v1/ar/projects/{pid}/").status_code, 200)
+        self.assertEqual(self.client.patch(f"/api/v1/ar/projects/{pid}/", {"name": "x"}, format="json").status_code, 403)
+        self.assertEqual(self.client.delete(f"/api/v1/ar/projects/{pid}/").status_code, 403)
+        services.grant(self.user, days=3)                        # qayta obuna — tahrirlash tiklanadi
+        self.assertEqual(self.client.patch(f"/api/v1/ar/projects/{pid}/", {"name": "x"}, format="json").status_code, 200)
+
+    def test_add_to_cart_skips_test_materials(self):
+        services.grant(self.user, days=3)
+        self.client.force_authenticate(self.user)
+        p = self._project(self.user, ARMaterial.objects.filter(kind="tile").first())
+        r = self.client.post(f"/api/v1/ar/projects/{p.id}/add-to-cart/")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.data["added"], [])
+        self.assertEqual(r.data["skipped"], ["Plitka"])
+
+    def test_add_to_cart_adds_linked_market_product(self):
+        from apps.cart.models import CartItem
+        from apps.products.models import Category, Product, Variant
+
+        from apps.companies.models import Company
+
+        services.grant(self.user, days=3)
+        self.client.force_authenticate(self.user)
+        company = Company.objects.create(name="Co", owner=mk("owner@ar.uz"))
+        prod = Product.objects.create(company=company, category=Category.objects.create(name_uz="Plitka", slug="s5-plitka"), name_uz="Market plitka", is_published=True)
+        var = Variant.objects.create(product=prod, name="Oq", base_price=1000, is_primary=True)
+        mat = ARMaterial.objects.create(kind="tile", name="Market", source="market", width_mm=300, height_mm=600, product=prod)
+        p = self._project(self.user, mat, qty=7)
+        r = self.client.post(f"/api/v1/ar/projects/{p.id}/add-to-cart/")
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(len(r.data["added"]), 1)
+        self.client.post(f"/api/v1/ar/projects/{p.id}/add-to-cart/")        # takror — miqdor qo'shiladi, qator ko'paymaydi
+        item = CartItem.objects.get(user=self.user, product=prod)
+        self.assertEqual(item.quantity, 14)
+        self.assertEqual(item.variant_id, var.id)
+        other = mk("other@ar.uz")
+        self.client.force_authenticate(other)
+        self.assertEqual(self.client.post(f"/api/v1/ar/projects/{p.id}/add-to-cart/").status_code, 404)  # boshqa egasi
+
+    def test_stats_include_projects_and_sessions(self):
+        admin = mk("s5admin@ar.uz", role=User.Role.PLATFORM_ADMIN)
+        self.client.force_authenticate(admin)
+        d = self.client.get("/api/v1/admin/ar/subscriptions/stats/").data
+        for k in ("projects", "sessions_24h", "ai_gpu_ms_24h"):
+            self.assertIn(k, d)

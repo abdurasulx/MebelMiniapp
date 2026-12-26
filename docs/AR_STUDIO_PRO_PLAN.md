@@ -122,5 +122,14 @@ tekstura UV yo'nalishi/masshtabi qurilmada vizual tekshirilishi kerak; `ar_mater
 - **Sinov rejimi:** `AR_PRO_FREE_FOR_ALL=True` (backend `.env`) hammaga PRO ochadi; sinovdan keyin o'chiring.
 - Qilinmagan: devor poligonini foydalanuvchi tuzatishi (kontur tahriri), Android ARCore, qurilmada vizual tekshiruv, oldingi qatlam maskasi (gitara/truba) — AI/occlusion bosqichida.
 
+## 5d. 5-bosqich — savat, admin, obuna tugaganda loyihalar
+
+- **Obuna tugaganda:** loyihalar o'chirilmaydi va ro'yxati ko'rinadi (GET ochiq); yaratish/tahrirlash/o'chirish faol PRO talab qiladi; qayta obunada tiklanadi (test bor).
+- **Savat:** `POST /ar/projects/<id>/add-to-cart/` — qatlam materiali VIDA Market mahsulotiga bog'langan bo'lsa (`ARMaterial.product`) savatga
+  smeta miqdori bilan qo'shiladi (mavjud qator bo'lsa miqdor oshadi). Sinov materiallari bog'lanmagan — `skipped` qaytadi. iOS va Android'da tugma bor.
+- **Admin (web):** "Materiallar" tabi (CRUD, narx, mahsulotga bog'lash), statistikaga loyihalar, 24 soatlik sessiyalar va AI GPU daqiqalari.
+- **Billing:** arxitektura tayyor, ulash uchun sizdan kerak bo'lgan narsalar `docs/AR_BILLING_SETUP.md` da. Hozir 501.
+- Qilinmagan: redo (faqat undo), mijoz nomi maydoni, ko'p devor (bitta yuza/sessiya), billing.
+
 ## 6. Ochiq qarorlar (hujjat §15)
 Yakuniy narx va sinov muddati, GPU limitlari, do'kon billing, material asset jarayoni, qo'llab-quvvatlanadigan qurilmalar ro'yxati.

@@ -23,8 +23,9 @@ export default function AdminARStudio() {
       <div className="flex gap-2">
         <button className={tab === "plans" ? "btn" : "btn-ghost"} onClick={() => setTab("plans")}>Tariflar</button>
         <button className={tab === "subs" ? "btn" : "btn-ghost"} onClick={() => setTab("subs")}>Obunalar</button>
+        <button className={tab === "mats" ? "btn" : "btn-ghost"} onClick={() => setTab("mats")}>Materiallar</button>
       </div>
-      {tab === "plans" ? <Plans /> : <Subscriptions />}
+      {tab === "plans" ? <Plans /> : tab === "mats" ? <Materials /> : <Subscriptions />}
     </div>
   );
 }
@@ -204,7 +205,7 @@ function Subscriptions() {
       {error && <div className="error">{error}</div>}
       {stats && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {[["Faol PRO", stats.active], ["Bepul", stats.free], ["Pullik", stats.paid], ["7 kunda tugaydi", stats.expiring_7d]].map(([a, b]) => (
+          {[["Faol PRO", stats.active], ["Bepul", stats.free], ["Pullik", stats.paid], ["7 kunda tugaydi", stats.expiring_7d], ["Loyihalar", stats.projects], ["Sessiya (24 soat)", stats.sessions_24h], ["AI GPU (daq, 24 soat)", Math.round((stats.ai_gpu_ms_24h || 0) / 60000)]].map(([a, b]) => (
             <div key={a} className="card p-4"><div className="text-xs" style={{ color: "var(--muted)" }}>{a}</div><div className="text-2xl font-bold">{b}</div></div>
           ))}
         </div>
@@ -317,6 +318,114 @@ function GrantModal({ onClose, onDone }) {
           <button className="btn" disabled={busy || !user.trim()}>{busy ? "…" : "Berish"}</button>
         </div>
       </form>
+    </div>
+  );
+}
+
+
+/** Material katalogi (plitka/oboy). `source=test` — sinov; VIDA Market mahsulotiga bog'lash: `product` maydoniga mahsulot ID'si. */
+function Materials() {
+  const [rows, setRows] = useState([]);
+  const [kind, setKind] = useState("");
+  const [error, setError] = useState("");
+  const [editing, setEditing] = useState(null);
+
+  const load = () =>
+    api(`/admin/ar/materials/${kind ? `?kind=${kind}` : ""}`).then((d) => setRows(d.results || d)).catch((e) => setError(e.message));
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kind]);
+
+  const save = async (m) => {
+    setError("");
+    const body = {
+      kind: m.kind, name: m.name, brand: m.brand || "", source: m.source || "catalog",
+      width_mm: Number(m.width_mm) || 0, height_mm: Number(m.height_mm) || 0,
+      roll_length_mm: Number(m.roll_length_mm) || 0, pattern_repeat_mm: Number(m.pattern_repeat_mm) || 0,
+      match_type: m.match_type || "", grout_default_mm: Number(m.grout_default_mm) || 2,
+      pack_qty: Number(m.pack_qty) || 1, price_unit: Number(m.price_unit) || 0,
+      finish: m.finish || "", is_active: m.is_active !== false, product: m.product || null,
+    };
+    try {
+      if (m.id) await api(`/admin/ar/materials/${m.id}/`, { method: "PATCH", body });
+      else await api("/admin/ar/materials/", { method: "POST", body });
+      setEditing(null);
+      load();
+    } catch (e) {
+      setError(e.message);
+    }
+  };
+  const remove = async (m) => {
+    if (!confirm(`"${m.name}" o'chirilsinmi?`)) return;
+    await api(`/admin/ar/materials/${m.id}/`, { method: "DELETE" }).catch((e) => setError(e.message));
+    load();
+  };
+  const F = (label, key, type = "text") => (
+    <label className="flex flex-col gap-1 text-sm">
+      {label}
+      <input className="input" type={type} value={editing[key] ?? ""} onChange={(e) => setEditing({ ...editing, [key]: e.target.value })} />
+    </label>
+  );
+
+  return (
+    <div className="flex flex-col gap-3">
+      {error && <div className="error">{error}</div>}
+      <div className="flex items-center gap-2">
+        <select className="input !w-auto" value={kind} onChange={(e) => setKind(e.target.value)}>
+          <option value="">Hammasi</option>
+          <option value="tile">Plitka</option>
+          <option value="wallpaper">Oboy</option>
+        </select>
+        <button className="btn ml-auto" onClick={() => setEditing({ kind: "tile", source: "market", is_active: true })}>+ Material</button>
+      </div>
+      <div className="table-wrap">
+        <table className="table">
+          <thead><tr><th>Nom</th><th>Tur</th><th>Manba</th><th>O'lcham (mm)</th><th>Narx (so'm)</th><th>Mahsulot</th><th></th></tr></thead>
+          <tbody>
+            {rows.map((m) => (
+              <tr key={m.id}>
+                <td>{m.name}</td>
+                <td>{m.kind === "tile" ? "Plitka" : "Oboy"}</td>
+                <td>{m.source}</td>
+                <td>{m.kind === "tile" ? `${m.width_mm}×${m.height_mm}` : `${m.width_mm}×${m.roll_length_mm}`}</td>
+                <td>{som(m.price_unit)}</td>
+                <td>{m.product ? String(m.product).slice(0, 8) : "—"}</td>
+                <td className="flex gap-1">
+                  <button className="btn-ghost" onClick={() => setEditing(m)}>Tahrirlash</button>
+                  <button className="btn-ghost" onClick={() => remove(m)}>O'chirish</button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {editing && (
+        <div className="modal-backdrop" onClick={() => setEditing(null)}>
+          <div className="card flex w-full max-w-lg flex-col gap-3 p-5" onClick={(e) => e.stopPropagation()}>
+            <h3 className="font-semibold">{editing.id ? "Materialni tahrirlash" : "Yangi material"}</h3>
+            <label className="flex flex-col gap-1 text-sm">Tur
+              <select className="input" value={editing.kind} onChange={(e) => setEditing({ ...editing, kind: e.target.value })}>
+                <option value="tile">Plitka</option><option value="wallpaper">Oboy</option>
+              </select>
+            </label>
+            {F("Nomi", "name")}
+            {F("Brend", "brand")}
+            <div className="grid grid-cols-2 gap-3">
+              {F(editing.kind === "tile" ? "Eni (mm)" : "Rulon eni (mm)", "width_mm", "number")}
+              {editing.kind === "tile" ? F("Bo'yi (mm)", "height_mm", "number") : F("Rulon uzunligi (mm)", "roll_length_mm", "number")}
+              {editing.kind === "tile" ? F("Chok (mm)", "grout_default_mm", "number") : F("Naqsh qadami (mm)", "pattern_repeat_mm", "number")}
+              {F(editing.kind === "tile" ? "Qadoqda (dona)" : "Rulon (dona)", "pack_qty", "number")}
+              {F(editing.kind === "tile" ? "Narx (1 dona, so'm)" : "Narx (1 rulon, so'm)", "price_unit", "number")}
+            </div>
+            {F("VIDA Market mahsulot ID (savatga qo'shish uchun)", "product")}
+            <div className="flex justify-end gap-2">
+              <button className="btn-ghost" onClick={() => setEditing(null)}>Bekor</button>
+              <button className="btn" onClick={() => save(editing)}>Saqlash</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

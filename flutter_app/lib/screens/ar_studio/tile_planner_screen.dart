@@ -205,6 +205,21 @@ class _TilePlannerScreenState extends State<TilePlannerScreen> {
     }
   }
 
+  Future<void> _projectToCart(Map<String, dynamic> p, LocaleStore loc) async {
+    try {
+      final r = await ApiClient.instance.post(
+          '/ar/projects/${p['id']}/add-to-cart/',
+          (j) => Map<String, dynamic>.from(j as Map));
+      final added = (r['added'] as List).isNotEmpty;
+      final skipped = (r['skipped'] as List).isNotEmpty;
+      setState(() => projectNote = added
+          ? '${loc.t('tls_cart_added')}${skipped ? ' · ${loc.t('tls_cart_skipped')}' : ''}'
+          : loc.t('tls_cart_skipped'));
+    } catch (e) {
+      setState(() => projectNote = friendlyError(e));
+    }
+  }
+
   Future<void> _deleteProject(Map<String, dynamic> p) async {
     try {
       await ApiClient.instance.delete('/ar/projects/${p['id']}/', (j) => j);
@@ -904,6 +919,11 @@ class _TilePlannerScreenState extends State<TilePlannerScreen> {
               subtitle:
                   Text('${(p['estimate'] as Map?)?['net_area_m2'] ?? 0} m²'),
               onTap: () => _openProject(p),
+              leading: IconButton(
+                  key: Key('cart-${p['id']}'),
+                  icon: const Icon(Icons.add_shopping_cart),
+                  onPressed: () =>
+                      _projectToCart(p, context.read<LocaleStore>())),
               trailing: IconButton(
                   icon: const Icon(Icons.delete_outline),
                   onPressed: () => _deleteProject(p)),
