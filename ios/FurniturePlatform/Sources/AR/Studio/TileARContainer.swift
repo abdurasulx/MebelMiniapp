@@ -41,9 +41,7 @@ final class TileARViewController: UIViewController, ARSessionDelegate {
         arView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(handleTap(_:))))
 
         // Occlusion: LiDAR bo'lsa sahna mesh'i, aks holda odam segmentatsiyasi (oldindagi obyekt/odam plitkani yopadi).
-        if ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh) {
-            arView.environment.sceneUnderstanding.options.insert(.occlusion)
-        }
+        // Occlusion faqat devor TASDIQLANGANDAN keyin yoqiladi (nuqta belgilashda kerak emas — Metal render xatosini oldini oladi).
 
         model.$renderToken
             .receive(on: DispatchQueue.main)
@@ -71,10 +69,12 @@ final class TileARViewController: UIViewController, ARSessionDelegate {
         arView.session.pause()
     }
 
-    private func runSession(reset: Bool = false) {
+    private func runSession(reset: Bool = false, occlusion: Bool = false) {
         let config = ARWorldTrackingConfiguration()
         // Devorni avtomatik aniqlash KERAK EMAS: usta burchaklarni o'zi nuqta bilan belgilaydi.
-        if ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh) {
+        if !occlusion {
+            // belgilash rejimi: faqat kamera tracking
+        } else if ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh) {
             config.sceneReconstruction = .mesh
         } else if ARWorldTrackingConfiguration.supportsFrameSemantics(.personSegmentationWithDepth) {
             config.frameSemantics.insert(.personSegmentationWithDepth)
@@ -99,6 +99,11 @@ final class TileARViewController: UIViewController, ARSessionDelegate {
             markContent?.removeFromParent()
             markContent = nil
             for v in planeVisuals.values { v.isEnabled = false }
+            // Devor tasdiqlandi: endi occlusion (LiDAR mesh yoki odam segmentatsiyasi). Sessiya qayta boshlanmaydi (anchor/tracking saqlanadi).
+            if ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh) {
+                arView.environment.sceneUnderstanding.options.insert(.occlusion)
+            }
+            runSession(occlusion: true)
         }
     }
 
@@ -314,7 +319,7 @@ final class TileARViewController: UIViewController, ARSessionDelegate {
     }
 
     func sessionWasInterrupted(_ session: ARSession) { DispatchQueue.main.async { self.model.trackingLimited = true } }
-    func sessionInterruptionEnded(_ session: ARSession) { runSession() }
+    func sessionInterruptionEnded(_ session: ARSession) { runSession(occlusion: model.phase == .confirmed) }
 
     // MARK: - Chizish (tasdiqlangan qatlamlar + ghost)
 
