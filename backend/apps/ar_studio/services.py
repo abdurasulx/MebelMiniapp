@@ -3,6 +3,7 @@ Mijoz ilovalari, WebSocket va PRO API'lar hammasi shu yerdan o'qiydi."""
 
 from datetime import timedelta
 
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
@@ -53,6 +54,11 @@ def entitlement(user, now=None) -> dict:
     """`GET /ar/entitlements/` javobi. PRO bo'lmasa features bo'sh — mijoz hech narsa ko'rsatmaydi."""
     now = now or timezone.now()
     sub = current_subscription(user, now)
+    if sub is None and _free_for_all(user):
+        return {
+            "active": True, "plan": None, "expires_at": None, "features": list(DEFAULT_PRO_FEATURES),
+            "limits": {}, "source": "free_test", "auto_renew": False, "server_time": now.isoformat(),
+        }
     if sub is None:
         return {
             "active": False,
@@ -78,8 +84,12 @@ def entitlement(user, now=None) -> dict:
     }
 
 
+def _free_for_all(user) -> bool:
+    return bool(getattr(settings, "AR_PRO_FREE_FOR_ALL", False)) and getattr(user, "is_authenticated", False)
+
+
 def has_pro(user) -> bool:
-    return current_subscription(user) is not None
+    return current_subscription(user) is not None or _free_for_all(user)
 
 
 def period_delta(plan: ARPlan) -> timedelta:

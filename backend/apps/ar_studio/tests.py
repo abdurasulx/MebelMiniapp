@@ -366,3 +366,70 @@ class AISessionWebSocketTests(TransactionTestCase):
             await comm.disconnect()
 
         asyncio.run(run())
+
+
+class ProjectTests(APITestCase):
+    def setUp(self):
+        self.user = mk("proj@ar.uz")
+        self.other = mk("proj2@ar.uz")
+        services.grant(self.user, days=3)
+        services.grant(self.other, days=3)
+        self.mat = ARMaterial.objects.filter(kind="tile").first()
+
+    def _payload(self, **kw):
+        d = {"name": "Hammom", "kind": "tile", "material": str(self.mat.id),
+             "data": {"surface": [[0, 0], [3000, 0], [3000, 2400], [0, 2400]], "tile": {"w": 300, "h": 600}},
+             "estimate": {"net_area_m2": 7.2, "order_qty": 48}}
+        d.update(kw)
+        return d
+
+    def test_crud_and_owner_isolation(self):
+        self.client.force_authenticate(self.user)
+        r = self.client.post("/api/v1/ar/projects/", self._payload(), format="json")
+        self.assertEqual(r.status_code, 201, r.data)
+        pid = r.data["id"]
+        self.assertEqual(r.data["material_name"], self.mat.name)
+        r = self.client.patch(f"/api/v1/ar/projects/{pid}/", {"name": "Oshxona"}, format="json")
+        self.assertEqual(r.data["name"], "Oshxona")
+        self.assertEqual(len(self.client.get("/api/v1/ar/projects/").data), 1)
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.client.get("/api/v1/ar/projects/").data, [])
+        self.assertEqual(self.client.get(f"/api/v1/ar/projects/{pid}/").status_code, 404)
+        self.assertEqual(self.client.delete(f"/api/v1/ar/projects/{pid}/").status_code, 404)
+        self.client.force_authenticate(self.user)
+        self.assertEqual(self.client.delete(f"/api/v1/ar/projects/{pid}/").status_code, 204)
+        self.assertEqual(self.client.get("/api/v1/ar/projects/").data, [])
+
+    def test_requires_pro(self):
+        u = mk("nopro@ar.uz")
+        self.client.force_authenticate(u)
+        self.assertEqual(self.client.get("/api/v1/ar/projects/").status_code, 403)
+        self.assertEqual(self.client.post("/api/v1/ar/projects/", self._payload(), format="json").status_code, 403)
+
+    def test_limit_and_size_validation(self):
+        u = mk("lim@ar.uz")
+        plan = ARPlan.objects.create(code="lim-plan", name="Lim", price=1, features=["tile"], limits={"projects": 2})
+        services.grant(u, plan=plan, days=3)
+        self.client.force_authenticate(u)
+        for _ in range(2):
+            self.assertEqual(self.client.post("/api/v1/ar/projects/", self._payload(), format="json").status_code, 201)
+        r = self.client.post("/api/v1/ar/projects/", self._payload(), format="json")
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(r.data["code"][0] if isinstance(r.data["code"], list) else r.data["code"], "AR_PROJECT_LIMIT")
+        self.client.force_authenticate(self.user)
+        big = self._payload(data={"x": "a" * 200_000})
+        self.assertEqual(self.client.post("/api/v1/ar/projects/", big, format="json").status_code, 400)
+        self.assertEqual(self.client.post("/api/v1/ar/projects/", self._payload(kind="paint"), format="json").status_code, 400)
+
+
+class FreeForAllTests(APITestCase):
+    def test_flag_gives_pro_to_everyone_and_off_by_default(self):
+        u = mk("free@ar.uz")
+        self.client.force_authenticate(u)
+        self.assertFalse(self.client.get("/api/v1/ar/entitlements/").data["active"])
+        with self.settings(AR_PRO_FREE_FOR_ALL=True):
+            ent = self.client.get("/api/v1/ar/entitlements/").data
+            self.assertTrue(ent["active"])
+            self.assertIn("tile", ent["features"])
+            self.assertEqual(self.client.get("/api/v1/ar/materials/").status_code, 200)
+        self.assertEqual(self.client.get("/api/v1/ar/materials/").status_code, 403)

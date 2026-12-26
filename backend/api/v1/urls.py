@@ -59,6 +59,7 @@ from apps.notifications.views import NotificationViewSet
 from apps.orders.seller import SellerCatalogView, SellerOrdersView
 from apps.ar_studio.views import (
     ARMaterialAdminViewSet,
+    ARProjectViewSet,
     ARPlanAdminViewSet,
     ARSubscriptionAdminViewSet,
     BillingWebhookView,
@@ -161,6 +162,7 @@ router.register("attendance/workplaces", WorkplaceViewSet, basename="workplace")
 router.register("attendance/records", AttendanceRecordViewSet, basename="attendance-record")
 router.register("admin/app-versions", AppVersionViewSet, basename="app-version")
 router.register("admin/ar/plans", ARPlanAdminViewSet, basename="ar-plan-admin")
+router.register("ar/projects", ARProjectViewSet, basename="ar-project")
 router.register("admin/ar/materials", ARMaterialAdminViewSet, basename="ar-material-admin")
 router.register("admin/ar/subscriptions", ARSubscriptionAdminViewSet, basename="ar-subscription-admin")
 router.register("designs", DesignViewSet, basename="design")

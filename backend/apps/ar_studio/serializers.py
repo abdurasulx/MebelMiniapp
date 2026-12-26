@@ -2,7 +2,7 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 from rest_framework import serializers
 
-from .models import ARMaterial, ARPlan, ARSubscription
+from .models import ARProject, ARMaterial, ARPlan, ARSubscription
 
 User = get_user_model()
 
@@ -92,3 +92,32 @@ class ARMaterialAdminSerializer(ARMaterialSerializer):
         if kind == "wallpaper" and not (data.get("width_mm", getattr(self.instance, "width_mm", 0)) and data.get("roll_length_mm", getattr(self.instance, "roll_length_mm", 0))):
             raise serializers.ValidationError("Oboy uchun rulon eni va uzunligi (mm) kerak")
         return data
+
+
+MAX_PROJECT_JSON = 100_000  # bayt
+
+
+class ARProjectSerializer(serializers.ModelSerializer):
+    material_name = serializers.CharField(source="material.name", read_only=True, default=None)
+    unit_price = serializers.IntegerField(source="material.price_unit", read_only=True, default=None)
+
+    class Meta:
+        model = ARProject
+        fields = ("id", "name", "kind", "material", "material_name", "unit_price", "data", "estimate", "created_at", "updated_at")
+        read_only_fields = ("id", "created_at", "updated_at")
+
+    def validate_kind(self, v):
+        if v not in ("tile", "wallpaper"):
+            raise serializers.ValidationError("kind: tile yoki wallpaper")
+        return v
+
+    def validate(self, attrs):
+        import json
+
+        for key in ("data", "estimate"):
+            if key in attrs:
+                if not isinstance(attrs[key], dict):
+                    raise serializers.ValidationError({key: "obyekt bo'lishi kerak"})
+                if len(json.dumps(attrs[key])) > MAX_PROJECT_JSON:
+                    raise serializers.ValidationError({key: "juda katta"})
+        return attrs

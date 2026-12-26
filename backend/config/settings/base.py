@@ -17,6 +17,10 @@ TESTING = "test" in sys.argv
 
 SECRET_KEY = env("SECRET_KEY", default="insecure-dev-key-change-me")
 DEBUG = env.bool("DEBUG", default=False)
+
+# VIDA AR Studio PRO sinov rejimi: True bo'lsa HAMMA kirgan foydalanuvchi PRO hisoblanadi (obunasiz). FAQAT sinov uchun —
+# tugagach .env da AR_PRO_FREE_FOR_ALL=False (yoki o'chiring) va servisni qayta ishga tushiring.
+AR_PRO_FREE_FOR_ALL = env.bool("AR_PRO_FREE_FOR_ALL", default=False)
 ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=["localhost", "127.0.0.1"])
 # Django admin/HTTPS formalar uchun (masalan https://api.vidamarket.uz).
 CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])

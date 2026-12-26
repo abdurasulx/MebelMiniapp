@@ -180,3 +180,19 @@ class ARSession(BaseModel):
 
     class Meta:
         ordering = ("-started_at",)
+
+
+class ARProject(BaseModel):
+    """Saqlangan AR Studio loyihasi (plitka/oboy sozlamalari + smeta snapshot'i). Faqat egasi ko'radi.
+    `data` — mijoz sozlamalari (material, o'lchamlar, teshiklar, yuza poligoni mm da); `estimate` — hisob natijasi snapshot'i.
+    Server hisoblamaydi: engine mijozda (ikkala platformada bir xil), server faqat saqlaydi va hajmini cheklaydi."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="ar_projects")
+    name = models.CharField(max_length=120)
+    kind = models.CharField(max_length=20, default="tile")  # tile | wallpaper
+    material = models.ForeignKey(ARMaterial, null=True, blank=True, on_delete=models.SET_NULL, related_name="projects")
+    data = models.JSONField(default=dict)
+    estimate = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ("-updated_at",)

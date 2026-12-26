@@ -12,10 +12,11 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from . import billing, services
-from .models import ARMaterial, ARPlan, ARSession, ARSubscription
+from .models import ARMaterial, ARPlan, ARProject, ARSession, ARSubscription
 from .permissions import HasARPro, IsPlatformAdmin
 from .serializers import (
     ARMaterialAdminSerializer,
+    ARProjectSerializer,
     ARMaterialSerializer,
     ARPlanAdminSerializer,
     ARPlanPublicSerializer,
@@ -263,3 +264,24 @@ class SessionCreateView(APIView):
             return Response({"code": "AR_DAILY_LIMIT", "detail": "Kunlik sessiya limiti"}, status=429)
         session = ARSession.objects.create(user=request.user)
         return Response({"id": str(session.id), "ws_path": f"/ws/ar/sessions/{session.id}/"}, status=status.HTTP_201_CREATED)
+
+
+class ARProjectViewSet(viewsets.ModelViewSet):
+    """`/ar/projects/` — foydalanuvchining o'z loyihalari (PRO). Soni tarif limitiga (`limits.projects`, default 50) ko'ra."""
+
+    permission_classes = (HasARPro,)
+    serializer_class = ARProjectSerializer
+    pagination_class = None
+
+    def get_queryset(self):
+        return ARProject.objects.filter(user=self.request.user, is_deleted=False).select_related("material")
+
+    def perform_create(self, serializer):
+        limit = int(services.entitlement(self.request.user).get("limits", {}).get("projects", 50))
+        if self.get_queryset().count() >= limit:
+            raise ValidationError({"code": "AR_PROJECT_LIMIT", "detail": f"Loyihalar limiti: {limit}"})
+        serializer.save(user=self.request.user)
+
+    def perform_destroy(self, instance):
+        instance.is_deleted = True
+        instance.save(update_fields=["is_deleted", "updated_at"])
