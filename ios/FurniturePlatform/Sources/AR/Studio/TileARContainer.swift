@@ -359,7 +359,8 @@ final class TileARViewController: UIViewController, ARSessionDelegate {
         let texture = r.material.flatMap { textureResource(for: $0) }
         let photo = r.material?.style?.texture != nil
         // Kvadrat foto tekstura: plitka nisbatiga (masalan 1:2) mos UV bo'lagi olinadi — cho'zilmaydi.
-        let crop: (Double, Double) = photo ? (t.footprintW < t.footprintH ? t.footprintW / t.footprintH : 1,
+        let fullUV = r.material?.style?.uv == "full"
+        let crop: (Double, Double) = (photo && !fullUV) ? (t.footprintW < t.footprintH ? t.footprintW / t.footprintH : 1,
                                               t.footprintH < t.footprintW ? t.footprintH / t.footprintW : 1) : (1, 1)
         for (i, g) in groups.enumerated() where !g.isEmpty {
             guard let mesh = buildMesh(g.map { ($0.polygon, $0.origin, $0.shade) }, y: 0.0012 + lift, uv: texture != nil,

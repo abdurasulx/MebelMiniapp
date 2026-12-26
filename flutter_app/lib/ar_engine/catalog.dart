@@ -4,7 +4,8 @@ import '../api_client.dart';
 /// AR Studio materiallar katalogi (plitka/oboy). Backend `GET /ar/materials/` (faqat PRO). iOS `ARCatalogMaterial` bilan bir xil maydonlar.
 class ARCatalogMaterial {
   final String id, kind, name, source;
-  final String? brand, pattern, matchType, finish, texture;
+  final String? brand, pattern, matchType, finish, texture, uv;
+  bool get uvFull => uv == 'full';
   final Color base, accent;
   final double width, height, rollLength, repeat, groutDefault;
   final int packQty, priceUnit;
@@ -16,6 +17,7 @@ class ARCatalogMaterial {
         brand = j['brand'] as String?,
         pattern = (j['style'] as Map?)?['pattern'] as String?,
         texture = (j['style'] as Map?)?['texture'] as String?,
+        uv = (j['style'] as Map?)?['uv'] as String?,
         base = _hex(
             (j['style'] as Map?)?['base'] as String?, Colors.grey.shade300),
         accent = _hex((j['style'] as Map?)?['accent'] as String?, Colors.grey),

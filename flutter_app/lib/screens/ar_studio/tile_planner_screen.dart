@@ -1264,10 +1264,11 @@ class _LayoutPainter extends CustomPainter {
             // Foto tekstura: tekstura bo'lagi plitka nisbatiga mos (1:2), UV katakka nisbatan — qirqilganda cho'zilmaydi.
             final ox = lay.origin.x + p.col * t.pitchX,
                 oy = lay.origin.y + p.row * t.pitchY;
-            final cw = t.footprintW < t.footprintH
+            final full = l.material?.uvFull ?? false; // rasm allaqachon namuna bo'lagi
+            final cw = !full && t.footprintW < t.footprintH
                 ? tex.width * t.footprintW / t.footprintH
                 : tex.width.toDouble();
-            final ch = t.footprintH < t.footprintW
+            final ch = !full && t.footprintH < t.footprintW
                 ? tex.height * t.footprintH / t.footprintW
                 : tex.height.toDouble();
             canvas.save();

@@ -502,3 +502,18 @@ class Stage5Tests(APITestCase):
         d = self.client.get("/api/v1/admin/ar/subscriptions/stats/").data
         for k in ("projects", "sessions_24h", "ai_gpu_ms_24h"):
             self.assertIn(k, d)
+
+
+class PhotoCatalogTests(APITestCase):
+    def test_catalog_photos_seeded_with_license_flag_and_sizes(self):
+        u = mk("photo@ar.uz")
+        services.grant(u, days=3)
+        self.client.force_authenticate(u)
+        data = self.client.get("/api/v1/ar/materials/").data
+        photos = [m for m in data if m["style"].get("license") == "unverified_photo_test_only"]
+        self.assertEqual(len(photos), 10)
+        self.assertEqual(len([m for m in photos if m["kind"] == "tile"]), 3)
+        self.assertTrue(all((m["width_mm"], m["height_mm"]) == (600, 1200) for m in photos if m["kind"] == "tile"))
+        walls = [m for m in photos if m["kind"] == "wallpaper"]
+        self.assertTrue(all(m["width_mm"] == 530 and m["pattern_repeat_mm"] > 0 and m["style"]["uv"] == "full" for m in walls))
+        self.assertTrue(all(m["price_unit"] == 0 for m in photos))     # narx o'ylab topilmagan

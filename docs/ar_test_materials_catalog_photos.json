@@ -1,0 +1,152 @@
+[
+  {
+    "name": "ZHIFA N906",
+    "file": "ZHIFA_N906.webp",
+    "type": "tile",
+    "source": "https://glotr.uz/keramogranitnaya-plitka-zhifa-ceramics-n906-6001200-mm-svetlo-bejevaya-glyantsevaya-pod-naturalniy-mramor-p-1183225/",
+    "sourceRectPx": [
+      276,
+      182,
+      169,
+      338
+    ],
+    "displayWidthMm": 600,
+    "displayHeightMm": 1200,
+    "estimatedRepeat": false
+  },
+  {
+    "name": "ZHIFA ZF612026F",
+    "file": "ZHIFA_ZF612026F.webp",
+    "type": "tile",
+    "source": "https://glotr.uz/uz/zhifa-ceramics-zf612026f-6001200-mm-olchamli-mat-keramik-granit-plitka-p-1183172/",
+    "sourceRectPx": [
+      281,
+      184,
+      172,
+      344
+    ],
+    "displayWidthMm": 600,
+    "displayHeightMm": 1200,
+    "estimatedRepeat": false
+  },
+  {
+    "name": "ZHIFA N912",
+    "file": "ZHIFA_N912.webp",
+    "type": "tile",
+    "source": "https://glotr.uz/keramogranitnaya-plitka-zhifa-ceramics-n912-6001200-mm-belaya-pod-mramor-glyantsevaya-p-1183237/",
+    "sourceRectPx": [
+      279,
+      185,
+      171,
+      342
+    ],
+    "displayWidthMm": 600,
+    "displayHeightMm": 1200,
+    "estimatedRepeat": false
+  },
+  {
+    "name": "ParI 9055-12",
+    "file": "ParI_9055-12.jpg",
+    "type": "wallpaper",
+    "source": "https://dastyorbozor.uz/p/0367241c-7a99-4432-8658-474acb1be9a1",
+    "sourceRectPx": [
+      177,
+      160,
+      245,
+      279
+    ],
+    "displayWidthMm": 530,
+    "displayHeightMm": 604,
+    "estimatedRepeat": true
+  },
+  {
+    "name": "ParI 9055-1",
+    "file": "ParI_9055-1.jpg",
+    "type": "wallpaper",
+    "source": "https://dastyorbozor.uz/p/ec341b9c-b095-402e-835c-e894e1a778ec",
+    "sourceRectPx": [
+      148,
+      139,
+      303,
+      322
+    ],
+    "displayWidthMm": 530,
+    "displayHeightMm": 563,
+    "estimatedRepeat": true
+  },
+  {
+    "name": "ParI 9055-13",
+    "file": "ParI_9055-13.jpg",
+    "type": "wallpaper",
+    "source": "https://dastyorbozor.uz/p/51e67558-36fb-4052-8416-fe475e93f03b",
+    "sourceRectPx": [
+      135,
+      125,
+      329,
+      350
+    ],
+    "displayWidthMm": 530,
+    "displayHeightMm": 564,
+    "estimatedRepeat": true
+  },
+  {
+    "name": "ParI 290713",
+    "file": "ParI_290713.jpg",
+    "type": "wallpaper",
+    "source": "https://dastyorbozor.uz/p/d34abbe3-2d38-434b-ad11-68a18358af8a",
+    "sourceRectPx": [
+      146,
+      127,
+      307,
+      346
+    ],
+    "displayWidthMm": 530,
+    "displayHeightMm": 597,
+    "estimatedRepeat": true
+  },
+  {
+    "name": "ParI 9056-1",
+    "file": "ParI_9056-1.jpg",
+    "type": "wallpaper",
+    "source": "https://dastyorbozor.uz/p/aaed5e32-7462-4e4c-8999-78588fecc0de",
+    "sourceRectPx": [
+      135,
+      111,
+      330,
+      377
+    ],
+    "displayWidthMm": 530,
+    "displayHeightMm": 605,
+    "estimatedRepeat": true
+  },
+  {
+    "name": "ParI 9056-2",
+    "file": "ParI_9056-2.jpg",
+    "type": "wallpaper",
+    "source": "https://dastyorbozor.uz/p/6e7adb36-4dda-440b-9fd4-d586dae52bf4",
+    "sourceRectPx": [
+      137,
+      111,
+      325,
+      378
+    ],
+    "displayWidthMm": 530,
+    "displayHeightMm": 616,
+    "estimatedRepeat": true
+  },
+  {
+    "name": "ParI 9056-7",
+    "file": "ParI_9056-7.jpg",
+    "type": "wallpaper",
+    "source": "https://dastyorbozor.uz/p/b77a7b7c-497a-49c5-8c9c-4eaba1326966",
+    "sourceRectPx": [
+      172,
+      152,
+      255,
+      295
+    ],
+    "displayWidthMm": 530,
+    "displayHeightMm": 613,
+    "estimatedRepeat": true
+  }
+]
