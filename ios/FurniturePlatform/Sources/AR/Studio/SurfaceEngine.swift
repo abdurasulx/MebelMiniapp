@@ -85,6 +85,19 @@ struct TileEstimate {
 enum SurfaceEngine {
     // MARK: - Geometriya yordamchilari
 
+    /// Nuqta ko'pburchak ichidami (ray casting). Chegaradagi nuqta ham ichida hisoblanadi.
+    static func contains(_ poly: [P2], _ p: P2) -> Bool {
+        guard poly.count >= 3 else { return false }
+        var inside = false
+        var j = poly.count - 1
+        for i in 0..<poly.count {
+            let a = poly[i], b = poly[j]
+            if (a.y > p.y) != (b.y > p.y), p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x { inside.toggle() }
+            j = i
+        }
+        return inside
+    }
+
     static func area(_ poly: [P2]) -> Double {
         guard poly.count >= 3 else { return 0 }
         var s = 0.0

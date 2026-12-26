@@ -16,6 +16,29 @@ struct SurfaceFrame {
     }
 }
 
+/// Bitta chizish "kesimi": qatlam shu qiymatlar bilan chiziladi (ghost ham, tasdiqlangan qatlam ham — bir xil geometriya).
+struct LayerRender {
+    var mode: TileStudioModel.Mode
+    var tile: TileSpec
+    var layout: TileLayout
+    var wall: WallpaperLayout?
+    var material: ARCatalogMaterial?
+    var tileColor: UIColor
+    var groutColor: UIColor
+    var glossy: Bool
+    var rollW: Double
+    var repeatMM: Double
+    var originX: Double
+}
+
+struct PlacedLayer: Identifiable {
+    let id = UUID()
+    let render: LayerRender
+    let title: String
+    let netAreaM2: Double
+    let summary: String
+}
+
 /// AR Studio PRO — plitka rejimi holati va hisob-kitobi. UI va AR ko'rinish shu modelga qaraydi.
 @MainActor
 final class TileStudioModel: ObservableObject {
@@ -47,7 +70,15 @@ final class TileStudioModel: ObservableObject {
     ]
 
     enum Mode: String { case tile, wallpaper }
-    @Published var mode: Mode = .tile { didSet { recompute() } }
+    enum Direction: String, CaseIterable { case vertical, horizontal, full }
+    @Published var mode: Mode = .tile { didSet { start = nil; recompute() } }
+    @Published var direction: Direction = .vertical { didSet { recompute() } }
+    /// Foydalanuvchi devorda belgilagan nuqta = birinchi plitka markazi (mm, yuza koordinatalarida). nil = hali belgilanmagan.
+    @Published private(set) var start: P2?
+    @Published private(set) var layers: [PlacedLayer] = []
+    @Published private(set) var planeID: UUID?
+    /// Tap rad etilganda oshadi (UI qisqa ogohlantirish ko'rsatadi).
+    @Published private(set) var rejectToken = 0
     /// Katalogdan tanlangan material (tekstura/ko'rinish uchun). nil = oddiy rang rejimi.
     @Published var tileMaterial: ARCatalogMaterial?
     @Published var wallMaterial: ARCatalogMaterial?
@@ -104,7 +135,10 @@ final class TileStudioModel: ObservableObject {
         return (surface.map(\.x).min()!, surface.map(\.y).min()!, surface.map(\.x).max()!, surface.map(\.y).max()!)
     }
 
-    func confirmSurface(frame: SurfaceFrame, polygon: [P2], hit: P2) {
+    func confirmSurface(frame: SurfaceFrame, polygon: [P2], hit: P2, planeID: UUID? = nil) {
+        self.planeID = planeID
+        start = nil
+        layers = []
         self.frame = frame
         surface = polygon
         hitPoint = hit
@@ -115,6 +149,9 @@ final class TileStudioModel: ObservableObject {
     }
 
     func resetSurface() {
+        start = nil
+        layers = []
+        planeID = nil
         phase = .scanning
         frame = nil
         surface = []
@@ -170,34 +207,106 @@ final class TileStudioModel: ObservableObject {
         return r.polygon
     }
 
+    // MARK: - Boshlanish nuqtasi (ghost)
+
+    /// Nuqta devor poligoni ichida va hech bir eshik/deraza teshigida emasmi.
+    func isValidStart(_ p: P2) -> Bool {
+        guard SurfaceEngine.contains(surface, p) else { return false }
+        return !holes.contains { $0.rect.x0 <= p.x && p.x <= $0.rect.x1 && $0.rect.y0 <= p.y && p.y <= $0.rect.y1 }
+    }
+
+    func uv(forWorld w: SIMD3<Float>) -> P2? {
+        guard let f = frame else { return nil }
+        let rel = w - f.origin
+        return P2(x: Double(simd_dot(rel, f.right)) * 1000, y: Double(simd_dot(rel, f.up)) * 1000)
+    }
+
+    /// Tap: yangi/ko'chirilgan vaqtinchalik belgi. Tracking uzilgan yoki noto'g'ri nuqta qabul qilinmaydi.
+    @discardableResult
+    func setStart(_ p: P2) -> Bool {
+        guard phase == .confirmed, !trackingLimited, isValidStart(p) else { rejectToken &+= 1; return false }
+        start = p
+        recompute()
+        return true
+    }
+
+    func rejectTap() { rejectToken &+= 1 }
+
+    /// Strelkalar: devor bo'ylab 10 mm (kamera burilsa ham yuza o'qlariga bog'liq).
+    func nudge(dx: Double, dy: Double) {
+        guard let s = start else { return }
+        let n = P2(x: s.x + dx, y: s.y + dy)
+        guard isValidStart(n) else { return }
+        start = n
+        recompute()
+    }
+
+    func cancelPending() { start = nil; recompute() }
+
+    var canCommit: Bool {
+        guard start != nil, !trackingLimited else { return false }
+        return mode == .wallpaper ? (wallLayout?.pieces.isEmpty == false) : !layout.pieces.isEmpty
+    }
+
+    /// "Qo'yish": ghost aynan shu geometriya bilan qatlamga aylanadi.
+    func commit() {
+        guard canCommit, let r = currentRender() else { return }
+        let name = (mode == .wallpaper ? wallMaterial?.name : tileMaterial?.name) ?? (mode == .wallpaper ? "Oboy" : "Plitka")
+        if mode == .wallpaper, let w = wallLayout {
+            layers.append(PlacedLayer(render: r, title: name, netAreaM2: w.netAreaMM2 / 1_000_000,
+                                      summary: "\(w.stripCount) / \(w.rolls)"))
+        } else {
+            let e = SurfaceEngine.estimate(layout, tile: tile, wastePercent: wastePercent, packQty: packQty)
+            layers.append(PlacedLayer(render: r, title: name, netAreaM2: e.netAreaM2,
+                                      summary: "\(layout.totalTiles) / \(e.orderTiles)"))
+        }
+        start = nil
+        recompute()
+    }
+
+    /// "Ortga": oxirgi TASDIQLANGAN qatlamni olib tashlaydi.
+    func undoLayer() {
+        guard !layers.isEmpty else { return }
+        layers.removeLast()
+        bump()
+    }
+
+    func currentRender() -> LayerRender? {
+        guard phase == .confirmed, start != nil else { return nil }
+        return LayerRender(mode: mode, tile: tile, layout: layout, wall: wallLayout,
+                           material: mode == .wallpaper ? wallMaterial : tileMaterial,
+                           tileColor: tileColor, groutColor: groutColor, glossy: glossy,
+                           rollW: rollW, repeatMM: repeatMM, originX: wallOriginX)
+    }
+
+    private var wallOriginX: Double { (start?.x ?? 0) - rollW / 2 }
+
     func recompute() {
-        guard phase == .confirmed, let b = bounds else { bump(); return }
+        let empty = TileLayout(pieces: [], fullTiles: 0, cutTiles: 0, netAreaMM2: 0, tileAreaMM2: 0)
+        guard phase == .confirmed, let b = bounds, let st = start else {
+            layout = empty; wallLayout = nil; estimate = nil
+            bump(); return
+        }
         if mode == .wallpaper {
             let spec = WallpaperSpec(rollWidthMM: rollW, rollLengthMM: rollLen, repeatMM: repeatMM, match: match)
-            let originX = centered ? (b.minX + b.maxX) / 2 - rollW / 2 : b.minX
-            let wl = SurfaceEngine.wallpaperLayout(surface: surface, holes: holes.map(\.rect), spec: spec, originX: originX + shiftX)
-            wallLayout = wl
-            bump()
-            return
+            // Vertikal: faqat bitta polosa (nuqta markazida); gorizontal/to'liq: butun devor.
+            let region: [P2]? = direction == .vertical
+                ? Rect2(x0: wallOriginX, y0: b.minY - 1, x1: wallOriginX + rollW, y1: b.maxY + 1).polygon : nil
+            wallLayout = SurfaceEngine.wallpaperLayout(surface: surface, holes: holes.map(\.rect), spec: spec,
+                                                       originX: wallOriginX, region: region)
+            layout = empty; estimate = nil
+            bump(); return
         }
         wallLayout = nil
         let t = tile
         let cov: TileCoverage
-        switch coverage {
-        case .full: cov = regionPolygon().map { .region($0) } ?? .full
-        case .rowH: cov = .rowsHorizontal(count: 1)
-        case .rowV: cov = .rowsVertical(count: 1)
-        case .rows: cov = .rowsHorizontal(count: max(rowCount, 1))
+        switch direction {
+        case .vertical: cov = .rowsVertical(count: 1)      // i = 0, barcha j (manfiylar ham)
+        case .horizontal: cov = .rowsHorizontal(count: 1)  // j = 0, barcha i (manfiylar ham)
+        case .full: cov = .full
         }
-        var origin: P2
-        if let region = regionPolygon(), coverage == .full {
-            origin = P2(x: region.map(\.x).min() ?? b.minX, y: region.map(\.y).min() ?? b.minY)
-        } else if centered {
-            origin = P2(x: (b.minX + b.maxX) / 2 - t.footprintW / 2, y: b.minY)
-        } else {
-            origin = P2(x: b.minX, y: b.minY)
-        }
-        origin.x += shiftX; origin.y += shiftY
+        // Katak markazi (x0 + i*(W+chok), y0 + j*(H+chok)): nuqta = (0,0) katak markazi.
+        let origin = P2(x: st.x - t.footprintW / 2, y: st.y - t.footprintH / 2)
         let l = SurfaceEngine.layout(surface: surface, holes: holes.map(\.rect), tile: t, origin: origin, coverage: cov)
         layout = l
         estimate = SurfaceEngine.estimate(l, tile: t, wastePercent: wastePercent, packQty: packQty)

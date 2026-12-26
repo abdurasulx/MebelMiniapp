@@ -1,0 +1,106 @@
+[
+  {
+    "id": "Marble006",
+    "source": "https://ambientcg.com/view?id=Marble006",
+    "maps": {
+      "Color": "Marble006_1K-JPG_Color.jpg",
+      "NormalGL": "Marble006_1K-JPG_NormalGL.jpg",
+      "Roughness": "Marble006_1K-JPG_Roughness.jpg"
+    },
+    "type": "tile",
+    "width_mm": 600,
+    "height_mm": 1200,
+    "grout_mm": 3
+  },
+  {
+    "id": "Marble012",
+    "source": "https://ambientcg.com/view?id=Marble012",
+    "maps": {
+      "Color": "Marble012_1K-JPG_Color.jpg",
+      "NormalGL": "Marble012_1K-JPG_NormalGL.jpg",
+      "Roughness": "Marble012_1K-JPG_Roughness.jpg"
+    },
+    "type": "tile",
+    "width_mm": 600,
+    "height_mm": 1200,
+    "grout_mm": 3
+  },
+  {
+    "id": "Wallpaper001A",
+    "source": "https://ambientcg.com/view?id=Wallpaper001A",
+    "maps": {
+      "Color": "Wallpaper001A_1K-JPG_Color.jpg",
+      "NormalGL": "Wallpaper001A_1K-JPG_NormalGL.jpg",
+      "Roughness": "Wallpaper001A_1K-JPG_Roughness.jpg"
+    },
+    "type": "wallpaper",
+    "width_mm": 1060,
+    "roll_length_mm": 10050,
+    "pattern_repeat_mm": 1060
+  },
+  {
+    "id": "Wallpaper001B",
+    "source": "https://ambientcg.com/view?id=Wallpaper001B",
+    "maps": {
+      "Color": "Wallpaper001B_1K-JPG_Color.jpg",
+      "NormalGL": "Wallpaper001B_1K-JPG_NormalGL.jpg",
+      "Roughness": "Wallpaper001B_1K-JPG_Roughness.jpg"
+    },
+    "type": "wallpaper",
+    "width_mm": 1060,
+    "roll_length_mm": 10050,
+    "pattern_repeat_mm": 1060
+  },
+  {
+    "id": "Wallpaper001C",
+    "source": "https://ambientcg.com/view?id=Wallpaper001C",
+    "maps": {
+      "Color": "Wallpaper001C_1K-JPG_Color.jpg",
+      "NormalGL": "Wallpaper001C_1K-JPG_NormalGL.jpg",
+      "Roughness": "Wallpaper001C_1K-JPG_Roughness.jpg"
+    },
+    "type": "wallpaper",
+    "width_mm": 1060,
+    "roll_length_mm": 10050,
+    "pattern_repeat_mm": 1060
+  },
+  {
+    "id": "Wallpaper002A",
+    "source": "https://ambientcg.com/view?id=Wallpaper002A",
+    "maps": {
+      "Color": "Wallpaper002A_1K-JPG_Color.jpg",
+      "NormalGL": "Wallpaper002A_1K-JPG_NormalGL.jpg",
+      "Roughness": "Wallpaper002A_1K-JPG_Roughness.jpg"
+    },
+    "type": "wallpaper",
+    "width_mm": 1060,
+    "roll_length_mm": 10050,
+    "pattern_repeat_mm": 1060
+  },
+  {
+    "id": "Wallpaper002B",
+    "source": "https://ambientcg.com/view?id=Wallpaper002B",
+    "maps": {
+      "Color": "Wallpaper002B_1K-JPG_Color.jpg",
+      "NormalGL": "Wallpaper002B_1K-JPG_NormalGL.jpg",
+      "Roughness": "Wallpaper002B_1K-JPG_Roughness.jpg"
+    },
+    "type": "wallpaper",
+    "width_mm": 1060,
+    "roll_length_mm": 10050,
+    "pattern_repeat_mm": 1060
+  },
+  {
+    "id": "Wallpaper002C",
+    "source": "https://ambientcg.com/view?id=Wallpaper002C",
+    "maps": {
+      "Color": "Wallpaper002C_1K-JPG_Color.jpg",
+      "NormalGL": "Wallpaper002C_1K-JPG_NormalGL.jpg",
+      "Roughness": "Wallpaper002C_1K-JPG_Roughness.jpg"
+    },
+    "type": "wallpaper",
+    "width_mm": 1060,
+    "roll_length_mm": 10050,
+    "pattern_repeat_mm": 1060
+  }
+]

@@ -9,6 +9,8 @@ struct ARCatalogMaterial: Decodable, Identifiable, Equatable {
         var base: String?
         var accent: String?
         var seed: Int?
+        /// Ilovaga biriktirilgan foto tekstura nomi (ambientCG CC0), masalan "Marble012".
+        var texture: String?
     }
     let id: String
     let kind: String

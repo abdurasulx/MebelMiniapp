@@ -4,7 +4,7 @@ import '../api_client.dart';
 /// AR Studio materiallar katalogi (plitka/oboy). Backend `GET /ar/materials/` (faqat PRO). iOS `ARCatalogMaterial` bilan bir xil maydonlar.
 class ARCatalogMaterial {
   final String id, kind, name, source;
-  final String? brand, pattern, matchType, finish;
+  final String? brand, pattern, matchType, finish, texture;
   final Color base, accent;
   final double width, height, rollLength, repeat, groutDefault;
   final int packQty;
@@ -15,7 +15,9 @@ class ARCatalogMaterial {
         source = (j['source'] ?? 'test') as String,
         brand = j['brand'] as String?,
         pattern = (j['style'] as Map?)?['pattern'] as String?,
-        base = _hex((j['style'] as Map?)?['base'] as String?, Colors.grey.shade300),
+        texture = (j['style'] as Map?)?['texture'] as String?,
+        base = _hex(
+            (j['style'] as Map?)?['base'] as String?, Colors.grey.shade300),
         accent = _hex((j['style'] as Map?)?['accent'] as String?, Colors.grey),
         matchType = j['match_type'] as String?,
         finish = j['finish'] as String?,
@@ -28,8 +30,9 @@ class ARCatalogMaterial {
 
   bool get isTile => kind == 'tile';
   bool get isWallpaper => kind == 'wallpaper';
-  String get sizeLabel =>
-      isWallpaper ? '${width.round()}×${(rollLength / 10).round()} cm' : '${width.round()}×${height.round()} mm';
+  String get sizeLabel => isWallpaper
+      ? '${width.round()}×${(rollLength / 10).round()} cm'
+      : '${width.round()}×${height.round()} mm';
 
   static double _d(Object? v) => (v as num?)?.toDouble() ?? 0;
   static Color _hex(String? h, Color fallback) {
@@ -45,16 +48,22 @@ class ARCatalogStore extends ChangeNotifier {
   List<ARCatalogMaterial> materials = [];
   bool loading = false, failed = false;
 
-  List<ARCatalogMaterial> get tiles => materials.where((m) => m.isTile).toList();
-  List<ARCatalogMaterial> get wallpapers => materials.where((m) => m.isWallpaper).toList();
+  List<ARCatalogMaterial> get tiles =>
+      materials.where((m) => m.isTile).toList();
+  List<ARCatalogMaterial> get wallpapers =>
+      materials.where((m) => m.isWallpaper).toList();
 
   Future<void> load() async {
     if (loading) return;
     loading = true;
     notifyListeners();
     try {
-      final data = await ApiClient.instance.get('/ar/materials/', (j) => j as List, auth: true);
-      materials = data.map((e) => ARCatalogMaterial.fromJson(Map<String, dynamic>.from(e as Map))).toList();
+      final data = await ApiClient.instance
+          .get('/ar/materials/', (j) => j as List, auth: true);
+      materials = data
+          .map((e) =>
+              ARCatalogMaterial.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList();
       failed = false;
     } catch (_) {
       failed = materials.isEmpty;

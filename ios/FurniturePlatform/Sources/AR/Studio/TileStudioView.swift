@@ -7,6 +7,7 @@ struct TileStudioView: View {
     @StateObject private var model = TileStudioModel()
     @StateObject private var catalog = ARCatalogStore()
     @State private var showSheet = false
+    @State private var rejected = false
 
     var body: some View {
         ZStack {
@@ -31,12 +32,20 @@ struct TileStudioView: View {
                 }
                 if model.trackingLimited {
                     banner(locale.t("tls_tracking_lost"), system: "exclamationmark.triangle.fill", tint: .orange)
+                } else if rejected {
+                    banner(locale.t("tls_hint_invalid"), system: "xmark.circle.fill", tint: .orange)
+                } else if model.phase == .scanning {
+                    banner(locale.t("tls_hint_scan"), system: "viewfinder", tint: Color.brand)
+                } else if model.start == nil {
+                    banner(locale.t("tls_hint_start"), system: "scope", tint: Color.brand)
                 } else {
-                    banner(model.phase == .scanning ? locale.t("tls_hint_scan") : locale.t("tls_hint_done"),
-                           system: model.phase == .scanning ? "viewfinder" : "checkmark.circle.fill", tint: Color.brand)
+                    banner(locale.t("tls_hint_ghost"), system: "arrow.up.and.down.and.arrow.left.and.right", tint: Color.brand)
                 }
                 Spacer()
-                if model.phase == .confirmed { summaryBar }
+                if model.phase == .confirmed {
+                    placementControls
+                    summaryBar
+                }
             }
             .padding(12)
         }
@@ -46,6 +55,10 @@ struct TileStudioView: View {
                 .presentationBackgroundInteraction(.enabled(upThrough: .fraction(0.45)))
         }
         .task { await catalog.load() }
+        .onChange(of: model.rejectToken) { _, _ in
+            rejected = true
+            Task { try? await Task.sleep(nanoseconds: 1_800_000_000); rejected = false }
+        }
         .statusBarHidden()
     }
 
@@ -58,10 +71,63 @@ struct TileStudioView: View {
             .foregroundStyle(tint == .orange ? Color.orange : Color.primary)
     }
 
+    // MARK: Ghost boshqaruvi
+
+    private var placementControls: some View {
+        VStack(spacing: 8) {
+            Picker("", selection: $model.direction) {
+                Text(locale.t("tls_dir_v")).tag(TileStudioModel.Direction.vertical)
+                Text(locale.t("tls_dir_h")).tag(TileStudioModel.Direction.horizontal)
+                Text(locale.t("tls_cov_full")).tag(TileStudioModel.Direction.full)
+            }
+            .pickerStyle(.segmented)
+            .padding(6).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+            HStack(alignment: .center, spacing: 10) {
+                if model.start != nil {
+                    VStack(spacing: 4) {
+                        RepeatButton(system: "arrow.up") { model.nudge(dx: 0, dy: 10) }
+                        HStack(spacing: 4) {
+                            RepeatButton(system: "arrow.left") { model.nudge(dx: -10, dy: 0) }
+                            RepeatButton(system: "arrow.down") { model.nudge(dx: 0, dy: -10) }
+                            RepeatButton(system: "arrow.right") { model.nudge(dx: 10, dy: 0) }
+                        }
+                    }
+                }
+                Spacer(minLength: 0)
+                VStack(spacing: 6) {
+                    if model.start != nil {
+                        Button { model.commit() } label: {
+                            Text(locale.t("tls_put")).font(.subheadline.bold()).frame(minWidth: 110, minHeight: 44)
+                                .background(model.canCommit ? Color.brand : Color.gray.opacity(0.4), in: Capsule())
+                                .foregroundStyle(.white)
+                        }.disabled(!model.canCommit)
+                        Button { model.cancelPending() } label: {
+                            Text(locale.t("tls_cancel")).font(.footnote.bold()).frame(minWidth: 110, minHeight: 36)
+                                .background(.ultraThinMaterial, in: Capsule())
+                        }
+                    }
+                    if !model.layers.isEmpty {
+                        Button { model.undoLayer() } label: {
+                            Label(locale.t("tls_undo"), systemImage: "arrow.uturn.backward").font(.footnote.bold())
+                                .frame(minWidth: 110, minHeight: 36).background(.ultraThinMaterial, in: Capsule())
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private var summaryBar: some View {
         Button { showSheet = true } label: {
             VStack(spacing: 6) {
-                if model.mode == .wallpaper, let w = model.wallLayout {
+                if model.start == nil, !model.layers.isEmpty {
+                    HStack(spacing: 14) {
+                        stat(locale.t("tls_net_area"), String(format: "%.2f m²", model.layers.reduce(0) { $0 + $1.netAreaM2 }))
+                        stat(locale.t("tls_layers"), "\(model.layers.count)")
+                    }
+                } else if model.start == nil {
+                    EmptyView()
+                } else if model.mode == .wallpaper, let w = model.wallLayout {
                     HStack(spacing: 14) {
                         stat(locale.t("tls_net_area"), String(format: "%.2f m²", w.netAreaMM2 / 1_000_000))
                         stat(locale.t("tls_strips"), "\(w.stripCount)")
@@ -101,13 +167,12 @@ private struct TileSettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var tab = Tab.catalog
 
-    enum Tab: CaseIterable { case catalog, material, layout, openings, calc }
+    enum Tab: CaseIterable { case catalog, material, openings, calc }
 
     private func title(_ t: Tab) -> String {
         switch t {
         case .catalog: return locale.t("tls_catalog")
         case .material: return locale.t("tls_size").components(separatedBy: " (").first ?? "—"
-        case .layout: return locale.t("tls_coverage")
         case .openings: return locale.t("tls_holes").components(separatedBy: " (").first ?? "—"
         case .calc: return locale.t("tls_calc")
         }
@@ -130,7 +195,6 @@ private struct TileSettingsSheet: View {
                         switch tab {
                         case .catalog: catalogTab
                         case .material: model.mode == .wallpaper ? AnyView(wallpaperTab) : AnyView(materialTab)
-                        case .layout: layoutTab
                         case .openings: openingsTab
                         case .calc: model.mode == .wallpaper ? AnyView(wallCalcTab) : AnyView(calcTab)
                         }
@@ -195,20 +259,24 @@ private struct TileSettingsSheet: View {
                 }.pickerStyle(.segmented)
                 if model.match != .free { numberField(locale.t("tls_repeat"), $model.repeatMM) }
             }
-            section(locale.t("tls_start")) {
-                Toggle(locale.t("tls_center"), isOn: $model.centered).tint(Color.brand)
-                HStack(spacing: 8) {
-                    nudge("◀︎") { model.shiftX -= 10 }
-                    nudge("▶︎") { model.shiftX += 10 }
-                    Text("\(Int(model.shiftX))").font(.footnote.monospacedDigit()).foregroundStyle(Color.textSecondary).frame(minWidth: 50)
-                    nudge("0") { model.shiftX = 0 }
+        }
+    }
+
+    private var layersList: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if !model.layers.isEmpty {
+                Text(locale.t("tls_layers")).font(.subheadline.bold())
+                ForEach(model.layers) { l in
+                    row(l.title, String(format: "%.2f m² · %@", l.netAreaM2, l.summary))
                 }
+                Divider()
             }
         }
     }
 
     private var wallCalcTab: some View {
         VStack(alignment: .leading, spacing: 12) {
+            layersList
             if let w = model.wallLayout {
                 row(locale.t("tls_net_area"), String(format: "%.2f m²", w.netAreaMM2 / 1_000_000))
                 row(locale.t("tls_strips"), "\(w.stripCount)")
@@ -255,51 +323,6 @@ private struct TileSettingsSheet: View {
         }
     }
 
-    // MARK: Joylashuv
-    private var layoutTab: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            section(locale.t("tls_coverage")) {
-                Picker("", selection: $model.coverage) {
-                    Text(locale.t("tls_cov_full")).tag(TileStudioModel.CoverageChoice.full)
-                    Text(locale.t("tls_cov_row_h")).tag(TileStudioModel.CoverageChoice.rowH)
-                    Text(locale.t("tls_cov_row_v")).tag(TileStudioModel.CoverageChoice.rowV)
-                    Text(locale.t("tls_cov_rows")).tag(TileStudioModel.CoverageChoice.rows)
-                }
-                .pickerStyle(.menu).tint(Color.brand)
-                if model.coverage == .rows {
-                    Stepper("\(locale.t("tls_rows")): \(model.rowCount)", value: $model.rowCount, in: 1...50)
-                }
-            }
-            if model.coverage == .full {
-                section(locale.t("tls_zone")) {
-                    Picker("", selection: $model.zoneManual) {
-                        Text(locale.t("tls_cov_full")).tag(false)
-                        Text(locale.t("tls_zone_manual")).tag(true)
-                    }.pickerStyle(.segmented)
-                    if model.zoneManual {
-                        HStack {
-                            numberField(locale.t("tls_width"), $model.zoneW)
-                            numberField(locale.t("tls_height"), $model.zoneH)
-                        }
-                    }
-                }
-            }
-            section(locale.t("tls_start")) {
-                Toggle(locale.t("tls_center"), isOn: $model.centered).tint(Color.brand)
-                Text(locale.t("tls_shift")).font(.footnote).foregroundStyle(Color.textSecondary)
-                HStack(spacing: 8) {
-                    nudge("◀︎") { model.shiftX -= 10 }
-                    nudge("▶︎") { model.shiftX += 10 }
-                    nudge("▼") { model.shiftY -= 10 }
-                    nudge("▲") { model.shiftY += 10 }
-                    Text("\(Int(model.shiftX)) / \(Int(model.shiftY))").font(.footnote.monospacedDigit())
-                        .foregroundStyle(Color.textSecondary).frame(minWidth: 70)
-                    nudge("0") { model.shiftX = 0; model.shiftY = 0 }
-                }
-            }
-        }
-    }
-
     // MARK: Teshiklar
     private var openingsTab: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -330,6 +353,7 @@ private struct TileSettingsSheet: View {
     // MARK: Hisob
     private var calcTab: some View {
         VStack(alignment: .leading, spacing: 12) {
+            layersList
             if let e = model.estimate {
                 row(locale.t("tls_net_area"), String(format: "%.2f m²", e.netAreaM2))
                 row(locale.t("tls_tiles_full"), "\(model.layout.fullTiles)")
@@ -404,5 +428,34 @@ private struct TileSettingsSheet: View {
             Spacer()
             Text(b).fontWeight(bold ? .heavy : .semibold).foregroundStyle(bold ? Color.brand : Color.textPrimary)
         }.font(bold ? .title3 : .subheadline)
+    }
+}
+
+
+/// Strelka tugmasi: bosilganda bir marta, uzoq bosilganda takrorlanadi.
+private struct RepeatButton: View {
+    let system: String
+    let action: () -> Void
+    @State private var timer: Timer?
+    @State private var pressed = false
+
+    var body: some View {
+        Image(systemName: system).font(.headline)
+            .frame(width: 52, height: 48)
+            .background(pressed ? Color.brand.opacity(0.35) : Color.clear, in: RoundedRectangle(cornerRadius: 12))
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { _ in
+                    guard !pressed else { return }
+                    pressed = true
+                    action()
+                    timer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: false) { _ in
+                        timer = Timer.scheduledTimer(withTimeInterval: 0.07, repeats: true) { _ in action() }
+                    }
+                }
+                .onEnded { _ in
+                    pressed = false
+                    timer?.invalidate(); timer = nil
+                })
     }
 }

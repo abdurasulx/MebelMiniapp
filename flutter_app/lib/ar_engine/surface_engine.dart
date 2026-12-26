@@ -25,7 +25,8 @@ class TileSpec {
   final double widthMM, heightMM;
   final int rotation; // 0 yoki 90 — qator yo'nalishidan MUSTAQIL
   final double groutMM; // metrik chok (1–10 mm)
-  const TileSpec(this.widthMM, this.heightMM, {this.rotation = 0, this.groutMM = 2});
+  const TileSpec(this.widthMM, this.heightMM,
+      {this.rotation = 0, this.groutMM = 2});
 
   SurfaceKind get kind => SurfaceKind.tile;
   double get footprintW => rotation == 90 ? heightMM : widthMM;
@@ -70,18 +71,37 @@ class TileLayout {
 
   /// Chok qatlami: har plitka "katagi" (plitka + chok qadami) kesilgan; plitkalar ostida chiziladi.
   final List<List<P2>> groutPolygons;
-  const TileLayout(this.pieces, this.fullTiles, this.cutTiles, this.netAreaMM2, this.tileAreaMM2,
-      {this.groutPolygons = const []});
+  const TileLayout(this.pieces, this.fullTiles, this.cutTiles, this.netAreaMM2,
+      this.tileAreaMM2,
+      {this.groutPolygons = const [], this.origin = const P2(0, 0)});
+
+  /// Grid boshlanish nuqtasi (tekstura koordinatalari uchun).
+  final P2 origin;
   int get totalTiles => fullTiles + cutTiles;
 }
 
 class TileEstimate {
   final int baseTiles, withWaste, packs, orderTiles, reuseEstimate;
   final double netAreaM2;
-  const TileEstimate(this.baseTiles, this.withWaste, this.packs, this.orderTiles, this.reuseEstimate, this.netAreaM2);
+  const TileEstimate(this.baseTiles, this.withWaste, this.packs,
+      this.orderTiles, this.reuseEstimate, this.netAreaM2);
 }
 
 class SurfaceEngine {
+  /// Nuqta ko'pburchak ichidami (ray casting).
+  static bool contains(List<P2> poly, P2 p) {
+    if (poly.length < 3) return false;
+    var inside = false;
+    var j = poly.length - 1;
+    for (var i = 0; i < poly.length; i++) {
+      final a = poly[i], b = poly[j];
+      if ((a.y > p.y) != (b.y > p.y) &&
+          p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+      j = i;
+    }
+    return inside;
+  }
+
   static double area(List<P2> poly) {
     if (poly.length < 3) return 0;
     var s = 0.0;
@@ -110,7 +130,8 @@ class SurfaceEngine {
       final a = c[i], b = c[(i + 1) % c.length];
       final input = output;
       output = [];
-      bool inside(P2 p) => (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) >= -1e-9;
+      bool inside(P2 p) =>
+          (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) >= -1e-9;
       P2 intersect(P2 p, P2 q) {
         final a1 = q.y - p.y, b1 = p.x - q.x, c1 = a1 * p.x + b1 * p.y;
         final a2 = b.y - a.y, b2 = a.x - b.x, c2 = a2 * a.x + b2 * a.y;
@@ -120,7 +141,8 @@ class SurfaceEngine {
       }
 
       for (var j = 0; j < input.length; j++) {
-        final cur = input[j], prev = input[(j + input.length - 1) % input.length];
+        final cur = input[j],
+            prev = input[(j + input.length - 1) % input.length];
         if (inside(cur)) {
           if (!inside(prev)) output.add(intersect(prev, cur));
           output.add(cur);
@@ -155,14 +177,17 @@ class SurfaceEngine {
     final surf = ccw(surface);
     if (surf.length < 3 || tile.pitchX <= 0 || tile.pitchY <= 0) return empty;
     var region = surf;
-    if (coverage.mode == CoverageMode.region) region = clip(surf, coverage.region);
+    if (coverage.mode == CoverageMode.region)
+      region = clip(surf, coverage.region);
     if (region.length < 3) return empty;
     final xs = region.map((p) => p.x), ys = region.map((p) => p.y);
     final minX = xs.reduce(math.min), maxX = xs.reduce(math.max);
     final minY = ys.reduce(math.min), maxY = ys.reduce(math.max);
 
-    var iLo = ((minX - origin.x) / tile.pitchX).floor(), iHi = ((maxX - origin.x) / tile.pitchX).ceil();
-    var jLo = ((minY - origin.y) / tile.pitchY).floor(), jHi = ((maxY - origin.y) / tile.pitchY).ceil();
+    var iLo = ((minX - origin.x) / tile.pitchX).floor(),
+        iHi = ((maxX - origin.x) / tile.pitchX).ceil();
+    var jLo = ((minY - origin.y) / tile.pitchY).floor(),
+        jHi = ((maxY - origin.y) / tile.pitchY).ceil();
     if (coverage.mode == CoverageMode.rowsHorizontal) {
       jLo = 0;
       jHi = math.max(coverage.count - 1, 0);
@@ -178,8 +203,12 @@ class SurfaceEngine {
     for (var j = jLo; j <= jHi; j++) {
       for (var i = iLo; i <= iHi; i++) {
         final x0 = origin.x + i * tile.pitchX, y0 = origin.y + j * tile.pitchY;
-        final tileRect = Rect2(x0, y0, x0 + tile.footprintW, y0 + tile.footprintH);
-        if (tileRect.x1 <= minX || tileRect.x0 >= maxX || tileRect.y1 <= minY || tileRect.y0 >= maxY) continue;
+        final tileRect =
+            Rect2(x0, y0, x0 + tile.footprintW, y0 + tile.footprintH);
+        if (tileRect.x1 <= minX ||
+            tileRect.x0 >= maxX ||
+            tileRect.y1 <= minY ||
+            tileRect.y0 >= maxY) continue;
         var rects = [tileRect];
         for (final h in holes) {
           rects = rects.expand((r) => subtract(r, h)).toList();
@@ -209,20 +238,26 @@ class SurfaceEngine {
         }
       }
     }
-    final holesArea = holes.fold<double>(0, (s, h) => s + area(clip(h.polygon, region)));
+    final holesArea =
+        holes.fold<double>(0, (s, h) => s + area(clip(h.polygon, region)));
     final net = math.max(area(region) - holesArea, 0).toDouble();
-    return TileLayout(pieces, fullKeys.length, cutKeys.length, net, pieces.fold<double>(0, (s, p) => s + p.areaMM2),
-        groutPolygons: grout);
+    return TileLayout(pieces, fullKeys.length, cutKeys.length, net,
+        pieces.fold<double>(0, (s, p) => s + p.areaMM2),
+        groutPolygons: grout, origin: origin);
   }
 
   /// Zaxira standart 10%, qadoq bo'yicha YUQORIGA yaxlitlanadi.
-  static TileEstimate estimate(TileLayout layout, TileSpec tile, {double wastePercent = 10, int packQty = 1}) {
+  static TileEstimate estimate(TileLayout layout, TileSpec tile,
+      {double wastePercent = 10, int packQty = 1}) {
     final base = layout.totalTiles;
     final withWaste = (base * (100 + wastePercent) / 100 - 1e-9).ceil();
     final pack = math.max(packQty, 1);
     final packs = (withWaste / pack).ceil();
-    final cutArea = layout.pieces.fold<double>(0, (s, p) => s + p.areaMM2) - layout.fullTiles * tile.areaMM2;
-    final reuse = layout.fullTiles + (math.max(cutArea, 0) / (tile.areaMM2 * 0.85)).ceil();
-    return TileEstimate(base, withWaste, packs, packs * pack, math.min(reuse, base), layout.netAreaMM2 / 1000000);
+    final cutArea = layout.pieces.fold<double>(0, (s, p) => s + p.areaMM2) -
+        layout.fullTiles * tile.areaMM2;
+    final reuse = layout.fullTiles +
+        (math.max(cutArea, 0) / (tile.areaMM2 * 0.85)).ceil();
+    return TileEstimate(base, withWaste, packs, packs * pack,
+        math.min(reuse, base), layout.netAreaMM2 / 1000000);
   }
 }

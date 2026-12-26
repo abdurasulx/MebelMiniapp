@@ -27,7 +27,8 @@ class WallpaperLayout {
   final List<List<double>> rollPlan;
   final double netAreaMM2;
   final bool oversize;
-  const WallpaperLayout(this.pieces, this.stripCount, this.stripLengthsMM, this.rolls, this.rollPlan, this.netAreaMM2, this.oversize);
+  const WallpaperLayout(this.pieces, this.stripCount, this.stripLengthsMM,
+      this.rolls, this.rollPlan, this.netAreaMM2, this.oversize);
 }
 
 class WallpaperEngine {
@@ -41,7 +42,8 @@ class WallpaperEngine {
   }) {
     const empty = WallpaperLayout([], 0, [], 0, [], 0, false);
     final surf = SurfaceEngine.ccw(surface);
-    if (surf.length < 3 || spec.rollWidthMM <= 0 || spec.rollLengthMM <= 0) return empty;
+    if (surf.length < 3 || spec.rollWidthMM <= 0 || spec.rollLengthMM <= 0)
+      return empty;
     var area = surf;
     if (region != null) area = SurfaceEngine.clip(surf, region);
     if (area.length < 3) return empty;
@@ -62,7 +64,8 @@ class WallpaperEngine {
       if (SurfaceEngine.area(full) <= 1) continue;
       final idx = k - first;
       final odd = idx % 2 == 1;
-      final h = full.map((p) => p.y).reduce(math.max) - full.map((p) => p.y).reduce(math.min);
+      final h = full.map((p) => p.y).reduce(math.max) -
+          full.map((p) => p.y).reduce(math.min);
       var len = h + spec.trimMM;
       var phase = phaseMM;
       if (spec.match != WallpaperMatch.free && spec.repeatMM > 0) {
@@ -80,7 +83,8 @@ class WallpaperEngine {
       }
       for (final r in rects) {
         final poly = SurfaceEngine.clip(r.polygon, area);
-        if (SurfaceEngine.area(poly) > 1) pieces.add(WallpaperPiece(idx, poly, phase));
+        if (SurfaceEngine.area(poly) > 1)
+          pieces.add(WallpaperPiece(idx, poly, phase));
       }
       count++;
     }
@@ -97,14 +101,16 @@ class WallpaperEngine {
         }
         continue;
       }
-      final i = bins.indexWhere((b) => b.fold<double>(0, (s, x) => s + x) + len <= spec.rollLengthMM + 1e-9);
+      final i = bins.indexWhere((b) =>
+          b.fold<double>(0, (s, x) => s + x) + len <= spec.rollLengthMM + 1e-9);
       if (i >= 0) {
         bins[i].add(len);
       } else {
         bins.add([len]);
       }
     }
-    final holesArea = holes.fold<double>(0, (s, h) => s + SurfaceEngine.area(SurfaceEngine.clip(h.polygon, area)));
+    final holesArea = holes.fold<double>(0,
+        (s, h) => s + SurfaceEngine.area(SurfaceEngine.clip(h.polygon, area)));
     return WallpaperLayout(pieces, count, lengths, bins.length, bins,
         math.max(SurfaceEngine.area(area) - holesArea, 0).toDouble(), oversize);
   }

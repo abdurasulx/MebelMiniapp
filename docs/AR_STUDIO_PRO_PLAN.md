@@ -109,5 +109,18 @@ Hujjat §10 dagi "qo'lda aniq o'lcham kiritish" rejimi sifatida ham qoladi.
 **Qilinmaganlar:** real NVIDIA modeli ulanmagan (server yo'q); ARCore kamerasi yo'q; iOS AR teksturali oboy qurilmada sinalmagan;
 tekstura UV yo'nalishi/masshtabi qurilmada vizual tekshirilishi kerak; `ar_materials` haqiqiy PBR tekstura URL'lari hali ishlatilmaydi.
 
+## 5c. 4-bosqich (boshlandi) — "Qatorni oldindan ko'rish" (ghost), loyihalar API
+
+- **Ghost oqimi** (`docs/VIDA_Ghost.md` bo'yicha, iOS AR + Android 2D bir xil mantiq): yo'nalish (Vertikal/Gorizontal/To'liq) -> devorda tap =
+  birinchi plitka markazi -> ↑↓←→ 10 mm (uzoq bosishda takrorlanadi) -> Qo'yish / Bekor / Ortga (qatlamlar). Tap faqat TASDIQLANGAN yuzada,
+  devor poligoni ichida va eshik/deraza tashqarisida, tracking bor bo'lganda qabul qilinadi. Ghost va yakuniy render bir xil geometriya
+  (`SurfaceEngine.layout`); manfiy indekslar hisoblanadi; chet kataklar devor bilan kesiladi, UV asl katakka nisbatan.
+  Ghost: yarim shaffof kontur + markaz chizig'i + chok belgilari + ajratilgan boshlang'ich katak (mahsulot tasviri yo'q).
+- **Foto teksturalar:** ambientCG (CC0) 2 marmar + 6 oboy (512 px Color) ilovaga biriktirilgan; marmar kvadrat tekstura 1:2 bo'lagi UV orqali olinadi.
+  Manba: `docs/ar_test_materials_ambientcg.json`. NormalGL/Roughness xaritalar ilovaga hali QO'SHILMAGAN (faqat Color ishlatiladi).
+- **Loyihalar API:** `/ar/projects/` (PRO, egasigagina, limit `limits.projects`, hajm cheklovi), testlari bor. Mijoz tomonida saqlash/ochish/smeta ulashish — keyingi qadam.
+- **Sinov rejimi:** `AR_PRO_FREE_FOR_ALL=True` (backend `.env`) hammaga PRO ochadi; sinovdan keyin o'chiring.
+- Qilinmagan: devor poligonini foydalanuvchi tuzatishi (kontur tahriri), Android ARCore, qurilmada vizual tekshiruv, oldingi qatlam maskasi (gitara/truba) — AI/occlusion bosqichida.
+
 ## 6. Ochiq qarorlar (hujjat §15)
 Yakuniy narx va sinov muddati, GPU limitlari, do'kon billing, material asset jarayoni, qo'llab-quvvatlanadigan qurilmalar ro'yxati.

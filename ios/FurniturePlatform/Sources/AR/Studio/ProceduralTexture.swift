@@ -16,6 +16,11 @@ enum ProceduralTexture {
     static func image(for m: ARCatalogMaterial, size: Int = 512) -> CGImage? {
         let key = "\(m.id)-\(size)"
         if let c = cache[key] { return c }
+        if let name = m.style?.texture, let path = Bundle.main.path(forResource: name, ofType: "jpg"),
+           let img = UIImage(contentsOfFile: path)?.cgImage {
+            cache[key] = img
+            return img
+        }
         let img = render(pattern: m.style?.pattern ?? "solid", base: m.baseColor, accent: m.accentColor,
                          seed: UInt64(max(m.style?.seed ?? 1, 1)), size: size)
         if let img { cache[key] = img }

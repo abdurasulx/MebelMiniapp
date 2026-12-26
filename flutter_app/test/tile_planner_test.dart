@@ -50,19 +50,45 @@ void main() {
     expect(find.byIcon(Icons.straighten_rounded), findsNothing);
   });
 
-  testWidgets('planner: 3000x2400 devor, 300x600 plitka, chok 3 -> 40 plitka (27 to\'liq + 13 qirqilgan), 8 qadoq', (tester) async {
+  testWidgets('ghost: devorda tap -> vertikal ustun (manfiy qatorlar bilan), strelka 10 mm, Qo\'yish va Ortga', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 3200);
     addTearDown(tester.view.reset);
     await tester.pumpWidget(_host(const TilePlannerScreen()));
     await tester.pump();
-    // Standart: markazlangan boshlanish. Markazlash o'chirilsa — fixture bilan bir xil (origin 0,0).
-    await tester.scrollUntilVisible(find.byType(SwitchListTile), 300, scrollable: find.byType(Scrollable).first);
-    await tester.tap(find.byType(SwitchListTile));
+    // Tap'dan oldin devor bo'sh: Qo'yish yo'q.
+    expect(find.byKey(const Key('put')), findsNothing);
+    // 3000x2400 devor markazi (1500,1200); plitka 300x600, chok 3 -> vertikal ustun: j = -2..2 (3 to'liq + 2 qirqilgan = 5).
+    await tester.tapAt(tester.getCenter(find.byKey(const Key('ghost-canvas'))));
     await tester.pump();
-    expect(find.text('40'), findsWidgets); // jami plitka
-    expect(find.text('13'), findsWidgets); // qirqilgan
-    expect(find.text('27'), findsWidgets); // to'liq
+    expect(find.byKey(const Key('put')), findsOneWidget);
+    expect(find.text('5'), findsWidgets);
+    expect(find.text('3'), findsWidgets); // to'liq
+    // Devor tashqarisiga strelka bilan chiqib bo'lmaydi: chetga qadar bosilsa nuqta qoladi (validatsiya).
+    await tester.tap(find.byKey(const Key('arrow-up')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('put')));
+    await tester.pump();
+    expect(find.byKey(const Key('put')), findsNothing); // ghost yo'qoldi
+    expect(find.byKey(const Key('undo')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('undo')));
+    await tester.pump();
+    expect(find.byKey(const Key('undo')), findsNothing);
+  });
+
+  testWidgets('ghost: eshik ustiga tap qabul qilinmaydi', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 3200);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_host(const TilePlannerScreen()));
+    await tester.pump();
+    await tester.scrollUntilVisible(find.byType(FilledButton).last, 300, scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.byType(FilledButton).first); // + Eshik (markaz)
+    await tester.pump();
+    await tester.scrollUntilVisible(find.byKey(const Key('ghost-canvas')), -300, scrollable: find.byType(Scrollable).first);
+    await tester.tapAt(tester.getCenter(find.byKey(const Key('ghost-canvas')))); // eshik markazi
+    await tester.pump();
+    expect(find.byKey(const Key('put')), findsNothing);
   });
 }
 
