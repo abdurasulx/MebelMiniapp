@@ -171,14 +171,14 @@ enum SurfaceEngine {
         guard surf.count >= 3, tile.pitchX > 0, tile.pitchY > 0 else {
             return TileLayout(pieces: [], fullTiles: 0, cutTiles: 0, netAreaMM2: 0, tileAreaMM2: 0)
         }
-        // Qoplanadigan hudud = yuza ∩ (region bo'lsa)
-        var area = surf
-        if case .region(let r) = coverage { area = clip(surf, by: r) }
-        guard area.count >= 3 else {
+        // Qoplanadigan hudud = yuza (botiq bo'lishi mumkin) ∩ (region bo'lsa)
+        var regionPoly: [P2]?
+        if case .region(let r) = coverage { regionPoly = r }
+        let clipper = AreaClipper(surface: surf, region: regionPoly)
+        guard let bb = clipper.bounds else {
             return TileLayout(pieces: [], fullTiles: 0, cutTiles: 0, netAreaMM2: 0, tileAreaMM2: 0)
         }
-        let xs = area.map(\.x), ys = area.map(\.y)
-        let minX = xs.min()!, maxX = xs.max()!, minY = ys.min()!, maxY = ys.max()!
+        let minX = bb.minX, maxX = bb.maxX, minY = bb.minY, maxY = bb.maxY
 
         var iRange = Int(floor((minX - origin.x) / tile.pitchX))...Int(ceil((maxX - origin.x) / tile.pitchX))
         var jRange = Int(floor((minY - origin.y) / tile.pitchY))...Int(ceil((maxY - origin.y) / tile.pitchY))
@@ -202,9 +202,10 @@ enum SurfaceEngine {
                 for h in holes { rects = rects.flatMap { subtract($0, hole: h) } }
                 var tilePieces: [TilePiece] = []
                 for r in rects {
-                    let poly = clip(r.polygon, by: area)
-                    let a = self.area(poly)
-                    if a > 1 { tilePieces.append(TilePiece(col: i, row: j, polygon: poly, areaMM2: a)) }
+                    for poly in clipper.pieces(of: r) {
+                        let a = self.area(poly)
+                        if a > 1 { tilePieces.append(TilePiece(col: i, row: j, polygon: poly, areaMM2: a)) }
+                    }
                 }
                 if tilePieces.isEmpty { continue }
                 pieces.append(contentsOf: tilePieces)
@@ -212,19 +213,15 @@ enum SurfaceEngine {
                 var cells = [Rect2(x0: x0, y0: y0, x1: x0 + tile.pitchX, y1: y0 + tile.pitchY)]
                 for h in holes { cells = cells.flatMap { subtract($0, hole: h) } }
                 for c in cells {
-                    let cp = clip(c.polygon, by: area)
-                    if self.area(cp) > 1 { grout.append(cp) }
+                    for cp in clipper.pieces(of: c) where self.area(cp) > 1 { grout.append(cp) }
                 }
                 let total = tilePieces.reduce(0) { $0 + $1.areaMM2 }
                 let key = [i, j]
                 if tilePieces.count == 1 && abs(total - fullArea) < 0.5 { fullKeys.insert(key) } else { cutKeys.insert(key) }
             }
         }
-        let holesArea = holes.reduce(0.0) { acc, h in
-            let clipped = clip(h.polygon, by: area)
-            return acc + self.area(clipped)
-        }
-        let net = max(self.area(area) - holesArea, 0)
+        // Ustma-ust istisnolar avval birlashtiriladi (bir joy ikki marta ayirilmaydi), so'ng bir marta ayiriladi.
+        let net = max(clipper.area - clipper.covered(by: disjointHoles(holes)), 0)
         return TileLayout(pieces: pieces, groutPolygons: grout, origin: origin, fullTiles: fullKeys.count, cutTiles: cutKeys.count,
                           netAreaMM2: net, tileAreaMM2: pieces.reduce(0) { $0 + $1.areaMM2 })
     }

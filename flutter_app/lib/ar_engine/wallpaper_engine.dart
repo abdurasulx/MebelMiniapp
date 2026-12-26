@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'contour_engine.dart';
 import 'surface_engine.dart';
 
 /// VIDA AR Studio — Surface Rendering Engine, 2-qism: OBOY. iOS `WallpaperEngine.swift` bilan bir xil algoritm
@@ -44,12 +45,10 @@ class WallpaperEngine {
     final surf = SurfaceEngine.ccw(surface);
     if (surf.length < 3 || spec.rollWidthMM <= 0 || spec.rollLengthMM <= 0)
       return empty;
-    var area = surf;
-    if (region != null) area = SurfaceEngine.clip(surf, region);
-    if (area.length < 3) return empty;
-    final xs = area.map((p) => p.x), ys = area.map((p) => p.y);
-    final minX = xs.reduce(math.min), maxX = xs.reduce(math.max);
-    final minY = ys.reduce(math.min), maxY = ys.reduce(math.max);
+    final clipper = AreaClipper(surf, region);
+    if (clipper.isEmpty) return empty;
+    final minX = clipper.minX!, maxX = clipper.maxX!;
+    final minY = clipper.minY!, maxY = clipper.maxY!;
     final w = spec.rollWidthMM;
     final first = ((minX - originX) / w).floor();
     final last = ((maxX - originX) / w).ceil() - 1;
@@ -60,8 +59,10 @@ class WallpaperEngine {
     for (var k = first; k <= math.max(last, first); k++) {
       final x0 = originX + k * w;
       final stripRect = Rect2(x0, minY, x0 + w, maxY);
-      final full = SurfaceEngine.clip(stripRect.polygon, area);
-      if (SurfaceEngine.area(full) <= 1) continue;
+      final stripPieces = clipper.pieces(stripRect);
+      final full = stripPieces.expand((p) => p).toList();
+      if (stripPieces.fold<double>(0, (s, p) => s + SurfaceEngine.area(p)) <= 1)
+        continue;
       final idx = k - first;
       final odd = idx % 2 == 1;
       final h = full.map((p) => p.y).reduce(math.max) -
@@ -82,9 +83,11 @@ class WallpaperEngine {
         rects = rects.expand((r) => SurfaceEngine.subtract(r, hole)).toList();
       }
       for (final r in rects) {
-        final poly = SurfaceEngine.clip(r.polygon, area);
-        if (SurfaceEngine.area(poly) > 1)
-          pieces.add(WallpaperPiece(idx, poly, phase));
+        for (final poly in clipper.pieces(r)) {
+          if (SurfaceEngine.area(poly) > 1) {
+            pieces.add(WallpaperPiece(idx, poly, phase));
+          }
+        }
       }
       count++;
     }
@@ -109,9 +112,11 @@ class WallpaperEngine {
         bins.add([len]);
       }
     }
-    final holesArea = holes.fold<double>(0,
-        (s, h) => s + SurfaceEngine.area(SurfaceEngine.clip(h.polygon, area)));
-    return WallpaperLayout(pieces, count, lengths, bins.length, bins,
-        math.max(SurfaceEngine.area(area) - holesArea, 0).toDouble(), oversize);
+    final net = math
+        .max(clipper.area - clipper.covered(ContourEngine.disjointHoles(holes)),
+            0)
+        .toDouble();
+    return WallpaperLayout(
+        pieces, count, lengths, bins.length, bins, net, oversize);
   }
 }

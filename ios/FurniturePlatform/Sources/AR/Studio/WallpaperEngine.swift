@@ -38,11 +38,9 @@ extension SurfaceEngine {
         let empty = WallpaperLayout(pieces: [], stripCount: 0, stripLengthsMM: [], rolls: 0, rollPlan: [], netAreaMM2: 0, oversize: false)
         let surf = ccw(surface)
         guard surf.count >= 3, spec.rollWidthMM > 0, spec.rollLengthMM > 0 else { return empty }
-        var area = surf
-        if let r = region { area = clip(surf, by: r) }
-        guard area.count >= 3 else { return empty }
-        let xs = area.map(\.x), ys = area.map(\.y)
-        let minX = xs.min()!, maxX = xs.max()!, minY = ys.min()!, maxY = ys.max()!
+        let clipper = AreaClipper(surface: surf, region: region)
+        guard let bb = clipper.bounds else { return empty }
+        let minX = bb.minX, maxX = bb.maxX, minY = bb.minY, maxY = bb.maxY
         let w = spec.rollWidthMM
         let first = Int(floor((minX - originX) / w)), last = Int(ceil((maxX - originX) / w)) - 1
 
@@ -52,8 +50,8 @@ extension SurfaceEngine {
         for k in first...max(last, first) {
             let x0 = originX + Double(k) * w
             let stripRect = Rect2(x0: x0, y0: minY, x1: x0 + w, y1: maxY)
-            let full = clip(stripRect.polygon, by: area)
-            guard self.area(full) > 1 else { continue }
+            let full = clipper.pieces(of: stripRect).flatMap { $0 }
+            guard !full.isEmpty, clipper.pieces(of: stripRect).reduce(0, { $0 + self.area($1) }) > 1 else { continue }
             let idx = k - first
             let odd = idx % 2 == 1
             // Polosa balandligi (teshiklarni hisobga olmasdan — teshik ustidagi/ostidagi bo'laklar ham shu polosadan olinadi)
@@ -72,8 +70,9 @@ extension SurfaceEngine {
             var rects = [stripRect]
             for hole in holes { rects = rects.flatMap { subtract($0, hole: hole) } }
             for r in rects {
-                let poly = clip(r.polygon, by: area)
-                if self.area(poly) > 1 { pieces.append(WallpaperPiece(strip: idx, polygon: poly, phaseMM: phase)) }
+                for poly in clipper.pieces(of: r) where self.area(poly) > 1 {
+                    pieces.append(WallpaperPiece(strip: idx, polygon: poly, phaseMM: phase))
+                }
             }
             count += 1
         }
@@ -94,8 +93,8 @@ extension SurfaceEngine {
                 bins.append([len])
             }
         }
-        let holesArea = holes.reduce(0.0) { $0 + self.area(clip($1.polygon, by: area)) }
+        let net = max(clipper.area - clipper.covered(by: disjointHoles(holes)), 0)
         return WallpaperLayout(pieces: pieces, stripCount: count, stripLengthsMM: lengths, rolls: bins.count, rollPlan: bins,
-                               netAreaMM2: max(self.area(area) - holesArea, 0), oversize: oversize)
+                               netAreaMM2: net, oversize: oversize)
     }
 }

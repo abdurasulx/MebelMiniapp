@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'contour_engine.dart';
 
 /// VIDA AR Studio — Surface Rendering Engine, 1-qism: plitka grid/clipping/hisob (sof geometriya).
 /// iOS `SurfaceEngine.swift` bilan BIR XIL algoritm; ikkalasi `docs/ar_engine_fixtures.json` dagi umumiy
@@ -176,13 +177,11 @@ class SurfaceEngine {
     const empty = TileLayout([], 0, 0, 0, 0);
     final surf = ccw(surface);
     if (surf.length < 3 || tile.pitchX <= 0 || tile.pitchY <= 0) return empty;
-    var region = surf;
-    if (coverage.mode == CoverageMode.region)
-      region = clip(surf, coverage.region);
-    if (region.length < 3) return empty;
-    final xs = region.map((p) => p.x), ys = region.map((p) => p.y);
-    final minX = xs.reduce(math.min), maxX = xs.reduce(math.max);
-    final minY = ys.reduce(math.min), maxY = ys.reduce(math.max);
+    final clipper = AreaClipper(
+        surf, coverage.mode == CoverageMode.region ? coverage.region : null);
+    if (clipper.isEmpty) return empty;
+    final minX = clipper.minX!, maxX = clipper.maxX!;
+    final minY = clipper.minY!, maxY = clipper.maxY!;
 
     var iLo = ((minX - origin.x) / tile.pitchX).floor(),
         iHi = ((maxX - origin.x) / tile.pitchX).ceil();
@@ -215,9 +214,10 @@ class SurfaceEngine {
         }
         final tilePieces = <TilePiece>[];
         for (final r in rects) {
-          final poly = clip(r.polygon, region);
-          final a = area(poly);
-          if (a > 1) tilePieces.add(TilePiece(i, j, poly, a));
+          for (final poly in clipper.pieces(r)) {
+            final a = area(poly);
+            if (a > 1) tilePieces.add(TilePiece(i, j, poly, a));
+          }
         }
         if (tilePieces.isEmpty) continue;
         pieces.addAll(tilePieces);
@@ -226,8 +226,9 @@ class SurfaceEngine {
           cells = cells.expand((r) => subtract(r, h)).toList();
         }
         for (final c in cells) {
-          final cp = clip(c.polygon, region);
-          if (area(cp) > 1) grout.add(cp);
+          for (final cp in clipper.pieces(c)) {
+            if (area(cp) > 1) grout.add(cp);
+          }
         }
         final total = tilePieces.fold<double>(0, (s, p) => s + p.areaMM2);
         final key = '$i,$j';
@@ -238,9 +239,10 @@ class SurfaceEngine {
         }
       }
     }
-    final holesArea =
-        holes.fold<double>(0, (s, h) => s + area(clip(h.polygon, region)));
-    final net = math.max(area(region) - holesArea, 0).toDouble();
+    final net = math
+        .max(clipper.area - clipper.covered(ContourEngine.disjointHoles(holes)),
+            0)
+        .toDouble();
     return TileLayout(pieces, fullKeys.length, cutKeys.length, net,
         pieces.fold<double>(0, (s, p) => s + p.areaMM2),
         groutPolygons: grout, origin: origin);

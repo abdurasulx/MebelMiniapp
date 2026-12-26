@@ -1,0 +1,280 @@
+{
+ "_comment": "Devor konturi fixture'lari (Swift va Dart bir xil natija berishi shart). mm.",
+ "contours": [
+  {
+   "name": "to'g'ri to'rtburchak 4500x2800",
+   "pts": [
+    [
+     0,
+     0
+    ],
+    [
+     4500,
+     0
+    ],
+    [
+     4500,
+     2800
+    ],
+    [
+     0,
+     2800
+    ]
+   ],
+   "issue": null,
+   "area": 12600000,
+   "convex": true,
+   "tris": 1
+  },
+  {
+   "name": "L-shakl (botiq): 4000x3000 dan 2000x1500 burchak olingan",
+   "pts": [
+    [
+     0,
+     0
+    ],
+    [
+     4000,
+     0
+    ],
+    [
+     4000,
+     1500
+    ],
+    [
+     2000,
+     1500
+    ],
+    [
+     2000,
+     3000
+    ],
+    [
+     0,
+     3000
+    ]
+   ],
+   "issue": null,
+   "area": 9000000,
+   "convex": false,
+   "tris": 4
+  },
+  {
+   "name": "o'zini kesuvchi (kapalak)",
+   "pts": [
+    [
+     0,
+     0
+    ],
+    [
+     1000,
+     1000
+    ],
+    [
+     1000,
+     0
+    ],
+    [
+     0,
+     1000
+    ]
+   ],
+   "issue": "selfIntersecting",
+   "area": null,
+   "convex": null,
+   "tris": null
+  },
+  {
+   "name": "takroriy nuqta",
+   "pts": [
+    [
+     0,
+     0
+    ],
+    [
+     1000,
+     0
+    ],
+    [
+     0.4,
+     0.3
+    ],
+    [
+     1000,
+     1000
+    ]
+   ],
+   "issue": "duplicate",
+   "area": null,
+   "convex": null,
+   "tris": null
+  },
+  {
+   "name": "bir chiziqda",
+   "pts": [
+    [
+     0,
+     0
+    ],
+    [
+     1000,
+     0
+    ],
+    [
+     2000,
+     0
+    ]
+   ],
+   "issue": "collinear",
+   "area": null,
+   "convex": null,
+   "tris": null
+  },
+  {
+   "name": "ikki nuqta",
+   "pts": [
+    [
+     0,
+     0
+    ],
+    [
+     1000,
+     0
+    ]
+   ],
+   "issue": "tooFew",
+   "area": null,
+   "convex": null,
+   "tris": null
+  }
+ ],
+ "layouts": [
+  {
+   "name": "L-devor 600x1200 plitka, chok 0: sof yuza va to'liq plitkalar",
+   "surface": [
+    [
+     0,
+     0
+    ],
+    [
+     4000,
+     0
+    ],
+    [
+     4000,
+     1500
+    ],
+    [
+     2000,
+     1500
+    ],
+    [
+     2000,
+     3000
+    ],
+    [
+     0,
+     3000
+    ]
+   ],
+   "holes": [],
+   "tile": {
+    "w": 600,
+    "h": 1200,
+    "rotation": 0,
+    "grout": 0
+   },
+   "origin": [
+    0,
+    0
+   ],
+   "expectNetAreaMM2": 9000000
+  },
+  {
+   "name": "ustma-ust istisnolar bir marta ayiriladi: 4500x2800 devor, ikki deraza qisman kesishadi",
+   "surface": [
+    [
+     0,
+     0
+    ],
+    [
+     4500,
+     0
+    ],
+    [
+     4500,
+     2800
+    ],
+    [
+     0,
+     2800
+    ]
+   ],
+   "holes": [
+    [
+     1000,
+     900,
+     2500,
+     2300
+    ],
+    [
+     2000,
+     1200,
+     3000,
+     2300
+    ]
+   ],
+   "tile": {
+    "w": 300,
+    "h": 600,
+    "rotation": 0,
+    "grout": 0
+   },
+   "origin": [
+    0,
+    0
+   ],
+   "expectNetAreaMM2": 9950000
+  },
+  {
+   "name": "qabul: 4,50x2,80 devor, 1,50x1,40 deraza = 10,50 m2",
+   "surface": [
+    [
+     0,
+     0
+    ],
+    [
+     4500,
+     0
+    ],
+    [
+     4500,
+     2800
+    ],
+    [
+     0,
+     2800
+    ]
+   ],
+   "holes": [
+    [
+     1500,
+     900,
+     3000,
+     2300
+    ]
+   ],
+   "tile": {
+    "w": 300,
+    "h": 600,
+    "rotation": 0,
+    "grout": 3
+   },
+   "origin": [
+    0,
+    0
+   ],
+   "expectNetAreaMM2": 10500000
+  }
+ ]
+}

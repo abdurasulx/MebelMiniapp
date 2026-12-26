@@ -78,6 +78,8 @@ targets:
         buildPhase: resources
       - path: ../../docs/ar_wallpaper_fixtures.json
         buildPhase: resources
+      - path: ../../docs/ar_contour_fixtures.json
+        buildPhase: resources
     dependencies:
       - target: VidaMarket
     settings:
