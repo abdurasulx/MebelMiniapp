@@ -9,10 +9,20 @@ struct TileStudioView: View {
     @StateObject private var projects = ARProjectStore()
     @State private var showSheet = false
     @State private var rejected = false
+    @State private var showRuler = false
+    @State private var rulerW = ""
+    @State private var rulerH = ""
+    @State private var rulerBad = false
 
     var body: some View {
         ZStack {
             TileARContainer(model: model).ignoresSafeArea()
+            if model.phase == .marking { markingOverlay.ignoresSafeArea().allowsHitTesting(false) }
+            if model.phase != .confirmed && !(model.phase == .marking && model.closed) {
+                Image(systemName: "plus").font(.system(size: 34, weight: .thin))
+                    .foregroundStyle(model.reticleReady ? Color.brand : Color.white.opacity(0.7))
+                    .shadow(radius: 2).allowsHitTesting(false)
+            }
 
             VStack(spacing: 8) {
                 HStack {
@@ -23,6 +33,12 @@ struct TileStudioView: View {
                     }
                     Spacer()
                     if model.phase == .confirmed {
+                        Button { model.editBoundary() } label: {
+                            Label(locale.t("tls_mark_edit"), systemImage: "pencil.and.outline")
+                                .font(.footnote.bold())
+                                .padding(.horizontal, 12).frame(height: 44)
+                                .background(.ultraThinMaterial, in: Capsule())
+                        }
                         Button { model.resetSurface() } label: {
                             Label(locale.t("tls_change_surface"), systemImage: "arrow.triangle.2.circlepath")
                                 .font(.footnote.bold())
@@ -36,13 +52,17 @@ struct TileStudioView: View {
                 } else if rejected {
                     banner(locale.t("tls_hint_invalid"), system: "xmark.circle.fill", tint: .orange)
                 } else if model.phase == .scanning {
-                    banner(locale.t("tls_hint_scan"), system: "viewfinder", tint: Color.brand)
+                    banner(model.reticleReady ? locale.t("tls_mark_first") : locale.t("tls_mark_scan"),
+                           system: model.reticleReady ? "scope" : "viewfinder", tint: Color.brand)
+                } else if model.phase == .marking {
+                    banner(markingHint, system: markingIcon, tint: model.blockReason != nil || model.contourIssue != nil ? .orange : Color.brand)
                 } else if model.start == nil {
                     banner(locale.t("tls_hint_start"), system: "scope", tint: Color.brand)
                 } else {
                     banner(locale.t("tls_hint_ghost"), system: "arrow.up.and.down.and.arrow.left.and.right", tint: Color.brand)
                 }
                 Spacer()
+                if model.phase == .scanning || model.phase == .marking { markingControls }
                 if model.phase == .confirmed {
                     placementControls
                     summaryBar
@@ -74,6 +94,121 @@ struct TileStudioView: View {
             .padding(.horizontal, 14).padding(.vertical, 10)
             .background(.ultraThinMaterial, in: Capsule())
             .foregroundStyle(tint == .orange ? Color.orange : Color.primary)
+    }
+
+    // MARK: Nuqta belgilash
+
+    private var markingHint: String {
+        if model.blockReason != nil { return locale.t("tls_block_view") }
+        if model.closed {
+            switch model.contourIssue {
+            case .selfIntersecting: return locale.t("tls_issue_cross")
+            case .duplicate: return locale.t("tls_issue_dup")
+            case .zeroLength: return locale.t("tls_issue_zero")
+            case .collinear: return locale.t("tls_issue_collinear")
+            case .tooFew: return locale.t("tls_issue_few")
+            case .none: return locale.t("tls_mark_closed")
+            }
+        }
+        if model.selectedPoint != nil { return locale.t("tls_mark_selected") }
+        return "\(locale.t("tls_mark_next")) \(model.points.count)"
+    }
+    private var markingIcon: String {
+        if model.blockReason != nil || (model.closed && model.contourIssue != nil) { return "exclamationmark.triangle.fill" }
+        return model.closed ? "checkmark.circle.fill" : "scope"
+    }
+
+    private func pill(_ text: String, system: String, prominent: Bool = false, disabled: Bool = false, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(text, systemImage: system).font(.footnote.bold())
+                .padding(.horizontal, 12).frame(minHeight: 44)
+                .background(prominent && !disabled ? AnyShapeStyle(Color.brand) : AnyShapeStyle(.ultraThinMaterial), in: Capsule())
+                .foregroundStyle(prominent && !disabled ? Color.white : Color.primary)
+                .opacity(disabled ? 0.45 : 1)
+        }.disabled(disabled)
+    }
+
+    private var markingControls: some View {
+        VStack(spacing: 8) {
+            if model.phase == .marking {
+                HStack(spacing: 8) {
+                    pill(locale.t("tls_mark_undo"), system: "arrow.uturn.backward") { model.undoPoint() }
+                    if model.points.count >= 2 { pill(locale.t("tls_mark_insert"), system: "plus.circle") { model.insertMidpoint() } }
+                    if model.points.count >= 1 { pill(locale.t("tls_mark_move"), system: "arrow.up.and.down.and.arrow.left.and.right",
+                                                      disabled: model.selectedPoint != nil) { model.selectPoint(model.points.count - 1) } }
+                }
+            }
+            HStack(spacing: 8) {
+                if !(model.phase == .marking && model.closed) {
+                    pill(locale.t("tls_mark_add"), system: "scope", prominent: true,
+                         disabled: !model.reticleReady || model.trackingLimited) { model.addAtReticle?() }
+                }
+                if model.phase == .marking && model.canClose {
+                    pill(locale.t("tls_mark_close"), system: "point.topleft.down.curvedto.point.bottomright.up") { model.closeContour() }
+                }
+                if model.phase == .marking && model.closed {
+                    pill(locale.t("tls_ruler"), system: "ruler") { showRuler = true }
+                    pill(locale.t("tls_mark_confirm"), system: "checkmark", prominent: true, disabled: !model.canConfirm) { model.confirmArea() }
+                }
+            }
+        }
+        .alert(locale.t("tls_ruler"), isPresented: $showRuler) {
+            TextField(locale.t("tls_width"), text: $rulerW).keyboardType(.numberPad)
+            TextField(locale.t("tls_height"), text: $rulerH).keyboardType(.numberPad)
+            Button(locale.t("tls_ruler_apply")) {
+                rulerBad = !model.applyRectDimensions(width: Double(rulerW) ?? 0, height: Double(rulerH) ?? 0)
+            }
+            Button(locale.t("tls_cancel"), role: .cancel) {}
+        } message: { if rulerBad { Text(locale.t("tls_ruler_bad")) } }
+    }
+
+    /// Raqam badge'lari, qirra uzunliklari va kichik sxema (kadrdan chiqqan nuqtalar ham ko'rinadi).
+    private var markingOverlay: some View {
+        ZStack {
+            ForEach(Array(model.screenPoints.enumerated()), id: \.offset) { i, sp in
+                if let sp {
+                    Text("\(i + 1)").font(.caption2.bold()).foregroundStyle(.white)
+                        .frame(width: 20, height: 20)
+                        .background(model.selectedPoint == i ? Color.yellow : Color.brand, in: Circle())
+                        .position(x: sp.x, y: sp.y - 22)
+                }
+            }
+            ForEach(0..<edgeLabelCount, id: \.self) { i in
+                if i < model.screenPoints.count, let a = model.screenPoints[i],
+                   let b = model.screenPoints[(i + 1) % model.points.count] {
+                    Text(lengthText(model.edgeLength(i)))
+                        .font(.caption2.bold()).padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(model.badEdges.contains(i) ? Color.red : Color.black.opacity(0.65), in: Capsule())
+                        .foregroundStyle(.white)
+                        .position(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
+                }
+            }
+            VStack { Spacer(); HStack { Spacer(); miniMap.padding(.trailing, 12).padding(.bottom, 150) } }
+        }
+    }
+
+    private var edgeLabelCount: Int { model.closed ? model.points.count : max(model.points.count - 1, 0) }
+    private func lengthText(_ mm: Double) -> String { String(format: "%.2f m", mm / 1000) }
+
+    private var miniMap: some View {
+        Canvas { ctx, size in
+            let pts = model.points
+            guard pts.count >= 1 else { return }
+            let xs = pts.map(\.x), ys = pts.map(\.y)
+            let w = max((xs.max() ?? 1) - (xs.min() ?? 0), 1), h = max((ys.max() ?? 1) - (ys.min() ?? 0), 1)
+            let k = min((size.width - 16) / w, (size.height - 16) / h)
+            func pt(_ p: P2) -> CGPoint { CGPoint(x: 8 + (p.x - (xs.min() ?? 0)) * k, y: size.height - 8 - (p.y - (ys.min() ?? 0)) * k) }
+            var path = Path()
+            for (i, p) in pts.enumerated() { i == 0 ? path.move(to: pt(p)) : path.addLine(to: pt(p)) }
+            if model.closed { path.closeSubpath() }
+            ctx.stroke(path, with: .color(Color.brand), lineWidth: 2)
+            for (i, p) in pts.enumerated() {
+                let c = pt(p)
+                ctx.fill(Path(ellipseIn: CGRect(x: c.x - 4, y: c.y - 4, width: 8, height: 8)), with: .color(model.selectedPoint == i ? .yellow : .white))
+            }
+        }
+        .frame(width: 96, height: 96)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10))
     }
 
     // MARK: Ghost boshqaruvi

@@ -20,6 +20,7 @@ Widget _host(Widget child, {ARStudioStore? studio}) => MultiProvider(
 
 void main() {
   catalogTests();
+  markingTests();
   testWidgets('PRO bo\'lmagan hisobda plitka vositasi UMUMAN ko\'rinmaydi', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 2400);
@@ -93,6 +94,56 @@ void main() {
     await tester.tapAt(tester.getCenter(find.byKey(const Key('ghost-canvas')))); // eshik markazi
     await tester.pump();
     expect(find.byKey(const Key('put')), findsNothing);
+  });
+}
+
+void markingTests() {
+  Future<void> setup(WidgetTester tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 3200);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_host(const TilePlannerScreen()));
+    await tester.pump();
+  }
+
+  Future<void> tapFrac(WidgetTester tester, double fx, double fy) async {
+    final f = find.byKey(const Key('ghost-canvas'));
+    final tl = tester.getTopLeft(f), sz = tester.getSize(f);
+    await tester.tapAt(tl + Offset(sz.width * fx, sz.height * fy));
+    await tester.pump();
+  }
+
+  testWidgets('nuqtalar bilan devor: 4 ta nuqta avtomatik yopilmaydi, yopish -> tasdiq -> ghost ishlaydi', (tester) async {
+    await setup(tester);
+    await tester.tap(find.byKey(const Key('mark-toggle')));
+    await tester.pump();
+    for (final p in [(0.1, 0.9), (0.9, 0.9), (0.9, 0.1), (0.1, 0.1)]) {
+      await tapFrac(tester, p.$1, p.$2);
+    }
+    expect(find.byKey(const Key('mark-confirm')), findsNothing); // to'rtinchi nuqtadan so'ng avtomatik yopilmadi
+    await tester.tap(find.byKey(const Key('mark-close')));
+    await tester.pump();
+    final confirm = find.byKey(const Key('mark-confirm'));
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNotNull);
+    await tester.tap(confirm);
+    await tester.pump();
+    expect(find.byKey(const Key('mark-reset')), findsOneWidget);
+    await tapFrac(tester, 0.5, 0.5);                              // ghost: devor ichida
+    expect(find.byKey(const Key('put')), findsOneWidget);
+    await tapFrac(tester, 0.02, 0.02);                            // konturdan tashqarida — rad etiladi, avvalgi belgi qoladi
+    expect(find.byKey(const Key('put')), findsOneWidget);
+  });
+
+  testWidgets("o'zini kesuvchi kontur tasdiqlanmaydi", (tester) async {
+    await setup(tester);
+    await tester.tap(find.byKey(const Key('mark-toggle')));
+    await tester.pump();
+    for (final p in [(0.1, 0.1), (0.9, 0.9), (0.9, 0.1), (0.1, 0.9)]) {
+      await tapFrac(tester, p.$1, p.$2);
+    }
+    await tester.tap(find.byKey(const Key('mark-close')));
+    await tester.pump();
+    expect(tester.widget<FilledButton>(find.byKey(const Key('mark-confirm'))).onPressed, isNull);
   });
 }
 

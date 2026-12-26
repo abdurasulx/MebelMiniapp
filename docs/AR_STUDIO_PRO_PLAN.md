@@ -131,5 +131,14 @@ tekstura UV yo'nalishi/masshtabi qurilmada vizual tekshirilishi kerak; `ar_mater
 - **Billing:** arxitektura tayyor, ulash uchun sizdan kerak bo'lgan narsalar `docs/AR_BILLING_SETUP.md` da. Hozir 501.
 - Qilinmagan: redo (faqat undo), mijoz nomi maydoni, ko'p devor (bitta yuza/sessiya), billing.
 
+## 5e. Devorni nuqtalar bilan belgilash (docs/VIDA_AR_Surface_Mapping.md)
+
+**Bajarildi:**
+- **Engine (iOS+Dart, umumiy fixture `docs/ar_contour_fixtures.json`):** kontur tekshiruvi (3 tadan kam, takroriy nuqta, nol uzunlikdagi qirra, bir chiziqda, o'zini kesuvchi), botiq (L-shakl) kontur uchun triangulyatsiya va kesish (butun kataklar bo'linmaydi), ustma-ust istisnolar avval birlashtirilib bir marta ayiriladi. 4,50×2,80 m devor − 1,50×1,40 m deraza = 10,50 m² (qabul sinovi, test bor).
+- **iOS AR:** ishonchli tekislik topilmaguncha "Nuqta qo'shish" o'chiq; birinchi nuqta devor tekisligi va lokal koordinata tizimini (x o'ngga, y yuqoriga, mm) belgilaydi; keyingi nuqtalar kameradan nurning SHU tekislik bilan kesishmasi (boshqa devorga o'tmaydi; nur tekislikka parallel, kesishma orqada yoki tracking zaif bo'lsa bloklanadi, mavjud nuqtalar saqlanadi); markaziy nishon yoki ekranga tegish; raqamlar, qirra uzunliklari, kichik sxema; kontur yopish (birinchi nuqtaga tegish yoki tugma, avtomatik emas); oxirgi nuqtani qaytarish, nuqtani surish, qirraga nuqta qo'shish; xato qirralar qizil; ruletka bilan to'g'ri to'rtburchak eni/bo'yi (chap-past tayanch); maydonni tasdiqlash AR sessiyani qayta boshlamaydi; chegarani tahrirlash qatlamlarni yangi chegarada qayta quradi.
+- **Android:** 2D planner'da shu kontur oqimi (nuqta qo'yish, yopish, tekshiruv, tasdiqlash).
+
+**Qilinmadi (halol):** nuqta qo'yish va tracking haqiqiy qurilmada o'lchanmagan (qurilma modeli, yurilgan masofa, siljish mm — hisobotga kiritilmadi); anchor tiklanmasa "ikki uzoq nuqta" orqali qayta bog'lash; eshik/deraza burchaklarini nuqta bilan belgilash (hozir to'g'ri to'rtburchak istisno + o'lcham); bir nechta devor; lokal saqlash/offline sinxron; "Davom ettirish", "Bo'sh joyni to'ldirish/Almashtirish", erkin zona, bordyur zonalari; oldingi buyum maskasi; "Aniq sozlash" 1 mm qadam.
+
 ## 6. Ochiq qarorlar (hujjat §15)
 Yakuniy narx va sinov muddati, GPU limitlari, do'kon billing, material asset jarayoni, qo'llab-quvvatlanadigan qurilmalar ro'yxati.

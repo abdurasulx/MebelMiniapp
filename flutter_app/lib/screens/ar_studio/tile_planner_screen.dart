@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -7,6 +8,7 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../api_client.dart';
 import '../../ar_engine/catalog.dart';
+import '../../ar_engine/contour_engine.dart';
 import '../../ar_engine/surface_engine.dart';
 import '../../ar_engine/wallpaper_engine.dart';
 import '../../locale_store.dart';
@@ -235,6 +237,18 @@ class _TilePlannerScreenState extends State<TilePlannerScreen> {
     setState(() {
       surfaceW = surface.map((e) => d(e[0])).reduce((a, b) => a > b ? a : b);
       surfaceH = surface.map((e) => d(e[1])).reduce((a, b) => a > b ? a : b);
+      final isRect = surface.length == 4 &&
+          surface.every((e) =>
+              (d(e[0]) == 0 || d(e[0]) == surfaceW) &&
+              (d(e[1]) == 0 || d(e[1]) == surfaceH));
+      contour
+        ..clear()
+        ..addAll(isRect
+            ? const []
+            : [for (final e in surface) P2(d(e[0]), d(e[1]))]);
+      contourConfirmed = !isRect;
+      contourClosed = !isRect;
+      marking = false;
       holes
         ..clear()
         ..addAll([
@@ -293,8 +307,93 @@ class _TilePlannerScreenState extends State<TilePlannerScreen> {
     super.dispose();
   }
 
-  List<P2> get _surface =>
-      [P2(0, 0), P2(surfaceW, 0), P2(surfaceW, surfaceH), P2(0, surfaceH)];
+  // ---- Devor konturi (nuqtalar bilan belgilash; docs/VIDA_AR_Surface_Mapping.md) ----
+  bool marking = false;
+  final contour = <P2>[];
+  bool contourClosed = false;
+  bool contourConfirmed = false;
+
+  ContourIssue? get _contourIssue =>
+      contour.length >= 3 ? ContourEngine.validate(contour) : null;
+  Set<int> get _badEdges {
+    final i = _contourIssue;
+    if (i == null) return {};
+    if (i.kind == ContourIssueKind.selfIntersecting) return {i.a, i.b};
+    if (i.kind == ContourIssueKind.zeroLength) return {i.a};
+    return {};
+  }
+
+  bool get _canCloseContour => marking && !contourClosed && contour.length >= 3;
+  bool get _canConfirmContour =>
+      contourClosed && ContourEngine.validate(contour) == null;
+
+  void _toggleMarking() => setState(() {
+        marking = !marking;
+        if (marking) {
+          contour.clear();
+          contourClosed = false;
+          contourConfirmed = false;
+          start = null;
+        }
+      });
+
+  void _markTap(P2 p, double canvasW) {
+    if (contourClosed) return;
+    // Birinchi nuqtaga qayta tegish — konturni yopish (kamida 3 ta nuqta); avtomatik yopilmaydi.
+    if (contour.length >= 3 &&
+        (contour.first.x - p.x).abs() < surfaceW * 0.03 &&
+        (contour.first.y - p.y).abs() < surfaceW * 0.03) {
+      setState(() => contourClosed = true);
+      return;
+    }
+    setState(() => contour.add(p));
+  }
+
+  void _confirmContour() {
+    if (!_canConfirmContour) return;
+    setState(() {
+      surfaceW = contour.map((e) => e.x).reduce(math.max);
+      surfaceH = contour.map((e) => e.y).reduce(math.max);
+      contourConfirmed = true;
+      marking = false;
+      placed.clear();
+      start = null;
+    });
+  }
+
+  void _resetContour() => setState(() {
+        marking = false;
+        contour.clear();
+        contourClosed = false;
+        contourConfirmed = false;
+        start = null;
+      });
+
+  String _contourHint(LocaleStore loc) {
+    if (contourClosed) {
+      switch (_contourIssue?.kind) {
+        case ContourIssueKind.selfIntersecting:
+          return loc.t('tls_issue_cross');
+        case ContourIssueKind.duplicate:
+          return loc.t('tls_issue_dup');
+        case ContourIssueKind.zeroLength:
+          return loc.t('tls_issue_zero');
+        case ContourIssueKind.collinear:
+          return loc.t('tls_issue_collinear');
+        case ContourIssueKind.tooFew:
+          return loc.t('tls_issue_few');
+        case null:
+          return loc.t('tls_mark_closed');
+      }
+    }
+    return contour.isEmpty
+        ? loc.t('tls_mark_first')
+        : '${loc.t('tls_mark_next')} ${contour.length}';
+  }
+
+  List<P2> get _surface => contourConfirmed && contour.length >= 3
+      ? contour
+      : [P2(0, 0), P2(surfaceW, 0), P2(surfaceW, surfaceH), P2(0, surfaceH)];
   TileSpec get _tile =>
       TileSpec(tileW, tileH, rotation: rotation, groutMM: grout);
 
@@ -651,12 +750,50 @@ class _TilePlannerScreenState extends State<TilePlannerScreen> {
           onSelectionChanged: (v) => setState(() => direction = v.first),
         ),
         const SizedBox(height: 8),
+        Wrap(spacing: 8, children: [
+          OutlinedButton.icon(
+            key: const Key('mark-toggle'),
+            onPressed: _toggleMarking,
+            icon: const Icon(Icons.scatter_plot_outlined, size: 18),
+            label: Text(marking ? loc.t('tls_cancel') : loc.t('tls_mark_edit'),
+                overflow: TextOverflow.ellipsis),
+          ),
+          if (marking && contour.isNotEmpty)
+            OutlinedButton(
+                key: const Key('mark-undo'),
+                onPressed: () => setState(() {
+                      contourClosed = false;
+                      contour.removeLast();
+                    }),
+                child: Text(loc.t('tls_mark_undo'),
+                    overflow: TextOverflow.ellipsis)),
+          if (_canCloseContour)
+            OutlinedButton(
+                key: const Key('mark-close'),
+                onPressed: () => setState(() => contourClosed = true),
+                child: Text(loc.t('tls_mark_close'),
+                    overflow: TextOverflow.ellipsis)),
+          if (marking && contourClosed)
+            FilledButton(
+                key: const Key('mark-confirm'),
+                onPressed: _canConfirmContour ? _confirmContour : null,
+                child: Text(loc.t('tls_mark_confirm'),
+                    overflow: TextOverflow.ellipsis)),
+          if (contourConfirmed)
+            TextButton(
+                key: const Key('mark-reset'),
+                onPressed: _resetContour,
+                child: Text(loc.t('tls_change_surface'))),
+        ]),
+        const SizedBox(height: 6),
         Text(
-          rejected
-              ? loc.t('tls_hint_invalid')
-              : (start == null
-                  ? loc.t('tls_hint_start')
-                  : loc.t('tls_hint_ghost')),
+          marking
+              ? _contourHint(loc)
+              : rejected
+                  ? loc.t('tls_hint_invalid')
+                  : (start == null
+                      ? loc.t('tls_hint_start')
+                      : loc.t('tls_hint_ghost')),
           key: const Key('hint'),
           style: TextStyle(
               fontSize: 12.5,
@@ -668,8 +805,13 @@ class _TilePlannerScreenState extends State<TilePlannerScreen> {
           return GestureDetector(
             onTapDown: (d) {
               final k = c.maxWidth / surfaceW;
-              _setStart(P2(d.localPosition.dx / k,
-                  (c.maxWidth * surfaceH / surfaceW - d.localPosition.dy) / k));
+              final p = P2(d.localPosition.dx / k,
+                  (c.maxWidth * surfaceH / surfaceW - d.localPosition.dy) / k);
+              if (marking) {
+                _markTap(p, c.maxWidth);
+              } else {
+                _setStart(p);
+              }
             },
             child: AspectRatio(
               key: const Key('ghost-canvas'),
@@ -690,6 +832,10 @@ class _TilePlannerScreenState extends State<TilePlannerScreen> {
                     holes: [for (final h in holes) h.rect],
                     textures: _textures,
                     tileOf: _tile,
+                    wallPoly: contourConfirmed ? contour : null,
+                    markPoints: marking ? List.of(contour) : const [],
+                    markClosed: contourClosed,
+                    badEdges: marking && contourClosed ? _badEdges : const {},
                   ),
                 ),
               ),
@@ -757,17 +903,18 @@ class _TilePlannerScreenState extends State<TilePlannerScreen> {
             ]),
           ),
         ),
-        _title(loc.t('tls_surface_size')),
-        Row(children: [
-          _num(loc.t('tls_width'), surfaceW, (v) {
-            surfaceW = v;
-            start = null;
-          }),
-          _num(loc.t('tls_height'), surfaceH, (v) {
-            surfaceH = v;
-            start = null;
-          }),
-        ]),
+        if (!contourConfirmed) _title(loc.t('tls_surface_size')),
+        if (!contourConfirmed)
+          Row(children: [
+            _num(loc.t('tls_width'), surfaceW, (v) {
+              surfaceW = v;
+              start = null;
+            }),
+            _num(loc.t('tls_height'), surfaceH, (v) {
+              surfaceH = v;
+              start = null;
+            }),
+          ]),
         if (wallpaperMode) ...[
           _title(loc.t('tls_roll_size')),
           Row(children: [
@@ -1012,7 +1159,15 @@ class _LayoutPainter extends CustomPainter {
   final List<Rect2> holes;
   final Map<String, ui.Image> textures;
   final TileSpec tileOf;
+  final List<P2>? wallPoly;
+  final List<P2> markPoints;
+  final bool markClosed;
+  final Set<int> badEdges;
   _LayoutPainter({
+    this.wallPoly,
+    this.markPoints = const [],
+    this.markClosed = false,
+    this.badEdges = const {},
     required this.placed,
     required this.ghostTiles,
     required this.ghostWall,
@@ -1041,6 +1196,11 @@ class _LayoutPainter extends CustomPainter {
       return path..close();
     }
 
+    // Botiq/ko'pburchak devor: ichki fon va chegara
+    if (wallPoly != null) {
+      canvas.drawPath(
+          poly(wallPoly!), Paint()..color = const Color(0xFFFAF7EF));
+    }
     // Devor teshiklari ustiga hech narsa chizilmaydi (geometriya teshikni allaqachon ayirgan).
     for (final l in placed) {
       if (l.wall != null) {
@@ -1185,6 +1345,42 @@ class _LayoutPainter extends CustomPainter {
       canvas.drawCircle(o(st), 6, Paint()..color = _line);
     }
 
+    if (wallPoly != null) {
+      canvas.drawPath(
+          poly(wallPoly!),
+          Paint()
+            ..color = const Color(0xFF2EBF6B)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2);
+    }
+    if (markPoints.isNotEmpty) {
+      final n = markPoints.length;
+      final edges = markClosed ? n : n - 1;
+      for (var i = 0; i < edges; i++) {
+        canvas.drawLine(
+            o(markPoints[i]),
+            o(markPoints[(i + 1) % n]),
+            Paint()
+              ..color =
+                  badEdges.contains(i) ? Colors.red : const Color(0xFF2EBF6B)
+              ..strokeWidth = 3);
+      }
+      for (var i = 0; i < n; i++) {
+        canvas.drawCircle(
+            o(markPoints[i]), 7, Paint()..color = const Color(0xFFD4F06B));
+        final tp = TextPainter(
+            text: TextSpan(
+                text: '${i + 1}',
+                style: const TextStyle(
+                    color: Colors.black,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800)),
+            textDirection: TextDirection.ltr)
+          ..layout();
+        tp.paint(
+            canvas, o(markPoints[i]) - Offset(tp.width / 2, tp.height / 2));
+      }
+    }
     final holePaint = Paint()..color = const Color(0x33000000);
     final holeBorder = Paint()
       ..color = AppColors.brand

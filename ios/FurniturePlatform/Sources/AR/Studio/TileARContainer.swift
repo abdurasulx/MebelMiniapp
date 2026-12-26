@@ -20,6 +20,8 @@ final class TileARViewController: UIViewController, ARSessionDelegate {
     private var arView: ARView!
     private var planeVisuals: [UUID: AnchorEntity] = [:]
     private var content: AnchorEntity?
+    private var markContent: AnchorEntity?
+    private var lastProjectionTime: TimeInterval = 0
     private var bag = Set<AnyCancellable>()
 
     init(model: TileStudioModel) {
@@ -48,6 +50,11 @@ final class TileARViewController: UIViewController, ARSessionDelegate {
             .debounce(for: .milliseconds(80), scheduler: DispatchQueue.main)
             .sink { [weak self] _ in self?.render() }
             .store(in: &bag)
+        model.$markToken
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.renderMarking() }
+            .store(in: &bag)
+        model.addAtReticle = { [weak self] in self?.addPointAtReticle() }
         model.$phase
             .receive(on: DispatchQueue.main)
             .sink { [weak self] phase in self?.phaseChanged(phase) }
@@ -80,63 +87,175 @@ final class TileARViewController: UIViewController, ARSessionDelegate {
         case .scanning:
             content?.removeFromParent()
             content = nil
+            markContent?.removeFromParent()
+            markContent = nil
             for v in planeVisuals.values { v.isEnabled = true }
+        case .marking:
+            content?.removeFromParent()
+            content = nil
+            for v in planeVisuals.values { v.isEnabled = false }
+            renderMarking()
         case .confirmed:
+            markContent?.removeFromParent()
+            markContent = nil
             for v in planeVisuals.values { v.isEnabled = false }
         }
     }
 
-    // MARK: - Yuzani tasdiqlash
+    // MARK: - Nuqta belgilash (docs/VIDA_AR_Surface_Mapping.md)
 
-    @objc private func handleTap(_ gr: UITapGestureRecognizer) {
-        let point = gr.location(in: arView)
-        if model.phase == .confirmed {
-            // Boshlanish nuqtasi: faqat TASDIQLANGAN yuzada; boshqa yuza yoki tracking yo'q bo'lsa rad etiladi.
-            guard !model.trackingLimited,
-                  let hit = arView.raycast(from: point, allowing: .existingPlaneGeometry, alignment: .any).first,
-                  let plane = hit.anchor as? ARPlaneAnchor, plane.identifier == model.planeID else { model.rejectTap(); return }
-            let c = hit.worldTransform.columns.3
-            if let uv = model.uv(forWorld: SIMD3<Float>(c.x, c.y, c.z)) { model.setStart(uv) } else { model.rejectTap() }
-            return
-        }
-        guard model.phase == .scanning else { return }
-        guard let hit = arView.raycast(from: point, allowing: .existingPlaneGeometry, alignment: .any).first,
-              let plane = hit.anchor as? ARPlaneAnchor else { return }
+    private var screenCenter: CGPoint { CGPoint(x: arView.bounds.midX, y: arView.bounds.midY) }
 
+    /// Tekislikka nur: nur devor tekisligi bilan kesishadi (boshqa devorga o'tib ketmaydi). Parallel/orqada/tracking yo'q — bloklanadi.
+    private func intersect(screen: CGPoint, frame: SurfaceFrame) -> (P2?, TileStudioModel.BlockReason?) {
+        if model.trackingLimited { return (nil, .tracking) }
+        guard let ray = arView.ray(through: screen) else { return (nil, .noPlane) }
+        let denom = simd_dot(ray.direction, frame.normal)
+        if abs(denom) < 0.12 { return (nil, .parallel) }                           // ~7° dan kam
+        let t = simd_dot(frame.origin - ray.origin, frame.normal) / denom
+        if t <= 0 { return (nil, .behind) }
+        if t > 15 { return (nil, .noPlane) }
+        let p = ray.origin + ray.direction * t
+        guard let uv = model.uv(forWorld: p, in: frame) else { return (nil, .noPlane) }
+        return (uv, nil)
+    }
+
+    /// Birinchi nuqta: aniqlangan tekislikka tegish — shu tekislik devor sifatida belgilanadi.
+    private func beginMarking(at point: CGPoint) {
+        guard !model.trackingLimited,
+              let hit = arView.raycast(from: point, allowing: .existingPlaneGeometry, alignment: .any).first,
+              let plane = hit.anchor as? ARPlaneAnchor else { model.blockReason = model.trackingLimited ? .tracking : .noPlane; return }
         let t = plane.transform
-        let verts = plane.geometry.boundaryVertices
-        guard verts.count >= 3 else { return }
-        let world = verts.map { v -> SIMD3<Float> in
-            let w = t * SIMD4<Float>(v.x, v.y, v.z, 1)
-            return SIMD3<Float>(w.x, w.y, w.z)
-        }
-        let center = world.reduce(SIMD3<Float>(repeating: 0), +) / Float(world.count)
-
+        let hp = hit.worldTransform.columns.3
+        let origin = SIMD3<Float>(hp.x, hp.y, hp.z)
         var normal = simd_normalize(SIMD3<Float>(t.columns.1.x, t.columns.1.y, t.columns.1.z))
-        let cam = arView.cameraTransform.translation
-        if simd_dot(normal, cam - center) < 0 { normal = -normal }   // kameraga qaragan tomon
-
+        if simd_dot(normal, arView.cameraTransform.translation - origin) < 0 { normal = -normal }
         let worldUp = SIMD3<Float>(0, 1, 0)
-        var right: SIMD3<Float>
+        let right: SIMD3<Float>
         if abs(simd_dot(normal, worldUp)) > 0.9 {
-            // Pol/shift: anchor X o'qini yuzaga proyeksiyalaymiz
             let ax = SIMD3<Float>(t.columns.0.x, t.columns.0.y, t.columns.0.z)
             right = simd_normalize(ax - simd_dot(ax, normal) * normal)
         } else {
-            // Devor: gorizontal o'ng yo'nalish (gravitatsiyaga mos)
-            right = simd_normalize(simd_cross(worldUp, normal))
+            right = simd_normalize(simd_cross(worldUp, normal))        // gorizontal o'ng, gravitatsiyaga mos
         }
         let up = simd_cross(normal, right)
-        let frame = SurfaceFrame(origin: center, right: right, up: up, normal: normal)
+        model.blockReason = nil
+        model.beginMarking(frame: SurfaceFrame(origin: origin, right: right, up: up, normal: normal))
+    }
 
-        func uv(_ p: SIMD3<Float>) -> P2 {
-            let rel = p - center
-            return P2(x: Double(simd_dot(rel, right)) * 1000, y: Double(simd_dot(rel, up)) * 1000)
+    /// Nuqta qo'shish (yoki tanlangan nuqtani surish) — ekrandagi `point` (markaz yoki tegilgan joy) bo'yicha.
+    func addPoint(at point: CGPoint) {
+        switch model.phase {
+        case .scanning:
+            beginMarking(at: point)
+        case .marking:
+            guard let f = model.markFrame else { return }
+            let (uv, block) = intersect(screen: point, frame: f)
+            model.blockReason = block
+            if let uv { model.addPoint(uv) }
+        case .confirmed:
+            guard let f = model.frame else { return }
+            let (uv, block) = intersect(screen: point, frame: f)
+            if let uv { model.setStart(uv) } else { model.blockReason = block; model.rejectTap() }
         }
-        let polygon = world.map(uv)
-        let hp = hit.worldTransform.columns.3
-        let hitUV = uv(SIMD3<Float>(hp.x, hp.y, hp.z))
-        model.confirmSurface(frame: frame, polygon: polygon, hit: hitUV, planeID: plane.identifier)
+    }
+
+    @objc private func handleTap(_ gr: UITapGestureRecognizer) {
+        let point = gr.location(in: arView)
+        if model.phase == .marking, !model.closed {
+            // Mavjud nuqta yaqiniga tegish: birinchi nuqta -> kontur yopish, boshqasi -> tanlash (surish uchun).
+            if let i = nearestPoint(to: point) {
+                if i == 0 && model.canClose { model.closeContour() } else { model.selectPoint(i) }
+                return
+            }
+        } else if model.phase == .marking, let i = nearestPoint(to: point) {
+            model.selectPoint(i)                                  // yopilgan konturda nuqtani surish
+            return
+        } else if model.phase == .marking, model.closed, let sel = model.selectedPoint, let f = model.markFrame {
+            let (uv, block) = intersect(screen: point, frame: f)
+            model.blockReason = block
+            if let uv { model.moveSelected(to: uv) }
+            return
+        }
+        addPoint(at: point)
+    }
+
+    private func nearestPoint(to p: CGPoint) -> Int? {
+        var best: (Int, CGFloat)?
+        for (i, sp) in model.screenPoints.enumerated() {
+            guard let sp else { continue }
+            let d = hypot(sp.x - p.x, sp.y - p.y)
+            if d < 30, d < (best?.1 ?? .infinity) { best = (i, d) }
+        }
+        return best?.0
+    }
+
+    func addPointAtReticle() { addPoint(at: screenCenter) }
+
+    private func worldPosition(_ p: P2, frame f: SurfaceFrame) -> SIMD3<Float> {
+        f.origin + f.right * Float(p.x / 1000) + f.up * Float(p.y / 1000)
+    }
+
+    /// Kadr bo'yicha: nishon tekislikda ekanligi (nuqta qo'yish ruxsati) va nuqtalarning ekran joylari.
+    func session(_ session: ARSession, didUpdate frame: ARFrame) {
+        let now = frame.timestamp
+        guard now - lastProjectionTime > 0.08 else { return }
+        lastProjectionTime = now
+        switch model.phase {
+        case .scanning:
+            let ready = !model.trackingLimited
+                && !arView.raycast(from: screenCenter, allowing: .existingPlaneGeometry, alignment: .any).isEmpty
+            if model.reticleReady != ready { model.reticleReady = ready }
+        case .marking:
+            guard let f = model.markFrame else { return }
+            model.screenPoints = model.points.map { arView.project(worldPosition($0, frame: f)) }
+            if model.reticleReady != !model.trackingLimited { model.reticleReady = !model.trackingLimited }
+        case .confirmed:
+            break
+        }
+    }
+
+    private func renderMarking() {
+        markContent?.removeFromParent()
+        markContent = nil
+        guard model.phase == .marking, let f = model.markFrame else { return }
+        let world = AnchorEntity(world: f.origin)
+        world.orientation = f.orientation
+        let pts = model.points
+        let bad = model.badEdges
+        func edge(_ i: Int) -> [P2] {
+            let a = pts[i], b = pts[(i + 1) % pts.count]
+            return edgeQuads([a, b, b, a], width: 14).prefix(1).map { $0 }.first ?? []
+        }
+        // Chegara: yashil uzluksiz; xato qirralar qizil
+        var good: [[P2]] = [], badQ: [[P2]] = []
+        let n = pts.count
+        let edgeCount = model.closed ? n : n - 1
+        if edgeCount >= 1 {
+            for i in 0..<edgeCount {
+                let q = edge(i)
+                if q.isEmpty { continue }
+                if bad.contains(i) { badQ.append(q) } else { good.append(q) }
+            }
+        }
+        if let m = buildMesh(good.map { ($0, nil, 0) }, y: 0.004, uv: false) {
+            world.addChild(ModelEntity(mesh: m, materials: [UnlitMaterial(color: UIColor(red: 0.18, green: 0.75, blue: 0.42, alpha: 1))]))
+        }
+        if let m = buildMesh(badQ.map { ($0, nil, 0) }, y: 0.0045, uv: false) {
+            world.addChild(ModelEntity(mesh: m, materials: [UnlitMaterial(color: UIColor(red: 0.9, green: 0.2, blue: 0.2, alpha: 1))]))
+        }
+        func disc(_ c: P2, _ r: Double) -> [P2] { (0..<20).map { k in
+            let a = Double(k) / 20 * 2 * .pi
+            return P2(x: c.x + r * cos(a), y: c.y + r * sin(a))
+        } }
+        if let m = buildMesh(pts.enumerated().filter { $0.offset != model.selectedPoint }.map { (disc($0.element, 28), nil, 0) }, y: 0.005, uv: false) {
+            world.addChild(ModelEntity(mesh: m, materials: [UnlitMaterial(color: UIColor(red: 0.83, green: 0.94, blue: 0.42, alpha: 1))]))
+        }
+        if let sel = model.selectedPoint, sel < pts.count, let m = buildMesh([(disc(pts[sel], 46), nil, 0)], y: 0.0055, uv: false) {
+            world.addChild(ModelEntity(mesh: m, materials: [UnlitMaterial(color: UIColor(red: 1, green: 0.84, blue: 0.04, alpha: 1))]))
+        }
+        arView.scene.addAnchor(world)
+        markContent = world
     }
 
     // MARK: - Tekislik vizualizatsiyasi

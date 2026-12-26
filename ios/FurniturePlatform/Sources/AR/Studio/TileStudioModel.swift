@@ -46,7 +46,8 @@ struct PlacedLayer: Identifiable {
 /// AR Studio PRO — plitka rejimi holati va hisob-kitobi. UI va AR ko'rinish shu modelga qaraydi.
 @MainActor
 final class TileStudioModel: ObservableObject {
-    enum Phase { case scanning, confirmed }
+    enum Phase { case scanning, marking, confirmed }
+    enum BlockReason { case tracking, parallel, behind, noPlane }
     enum CoverageChoice: String, CaseIterable { case full, rowH, rowV, rows }
     struct Hole: Identifiable, Equatable {
         let id = UUID()
@@ -93,6 +94,119 @@ final class TileStudioModel: ObservableObject {
     @Published private(set) var wallLayout: WallpaperLayout?
 
     @Published var phase: Phase = .scanning
+
+    // MARK: Devor konturini nuqtalar bilan belgilash (docs/VIDA_AR_Surface_Mapping.md)
+    @Published private(set) var points: [P2] = []            // devorning lokal mm koordinatalari (x o'ngga, y yuqoriga)
+    @Published private(set) var closed = false
+    @Published var selectedPoint: Int?
+    @Published private(set) var markFrame: SurfaceFrame?
+    @Published var reticleReady = false                        // markazdagi nishon ishonchli tekislikda
+    @Published var blockReason: BlockReason?
+    @Published var screenPoints: [CGPoint?] = []               // ekrandagi joylashuvi (overlay uchun)
+    @Published private(set) var markToken = 0
+
+    var contourIssue: ContourIssue? { points.count >= 3 ? SurfaceEngine.validateContour(points) : nil }
+    var badEdges: Set<Int> {
+        switch contourIssue {
+        case .selfIntersecting(let a, let b): return [a, b]
+        case .zeroLength(let i): return [i]
+        default: return []
+        }
+    }
+    var canClose: Bool { !closed && points.count >= 3 }
+    var canConfirm: Bool { closed && SurfaceEngine.validateContour(points) == nil }
+
+    func edgeLength(_ i: Int) -> Double {
+        guard points.count > 1 else { return 0 }
+        let a = points[i], b = points[(i + 1) % points.count]
+        return hypot(b.x - a.x, b.y - a.y)
+    }
+
+    /// Birinchi nuqta devor tekisligi va lokal koordinata tizimini belgilaydi.
+    func beginMarking(frame: SurfaceFrame) {
+        markFrame = frame
+        points = [P2(x: 0, y: 0)]
+        closed = false
+        selectedPoint = nil
+        phase = .marking
+        markToken &+= 1
+    }
+
+    func addPoint(_ p: P2) {
+        guard phase == .marking, !closed else { return }
+        if let sel = selectedPoint {              // "Nuqtani surish": tanlangan nuqta yangi joyga ko'chadi
+            points[sel] = p
+            selectedPoint = nil
+        } else {
+            points.append(p)
+        }
+        markToken &+= 1
+    }
+
+    func undoPoint() {
+        guard phase == .marking else { return }
+        closed = false
+        selectedPoint = nil
+        if points.count > 1 { points.removeLast() } else { resetSurface() }
+        markToken &+= 1
+    }
+
+    func closeContour() {
+        guard canClose else { return }
+        closed = true
+        selectedPoint = nil
+        markToken &+= 1
+    }
+
+    func selectPoint(_ i: Int?) { selectedPoint = i; markToken &+= 1 }
+
+    /// "Qirraga nuqta qo'shish": tanlangan nuqtadan keyingi qirra o'rtasiga (tanlanmagan bo'lsa oxirgi qirraga).
+    func insertMidpoint() {
+        guard phase == .marking, points.count >= 2 else { return }
+        let i = selectedPoint ?? points.count - 1
+        let a = points[i], b = points[(i + 1) % points.count]
+        points.insert(P2(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2), at: i + 1)
+        selectedPoint = i + 1
+        markToken &+= 1
+    }
+
+    /// Ruletka bilan o'lchangan eni/bo'yi (faqat to'g'ri to'rtburchak kontur). Chap pastki nuqta tayanch bo'lib qoladi.
+    @discardableResult
+    func applyRectDimensions(width: Double, height: Double) -> Bool {
+        guard points.count == 4, width > 0, height > 0 else { return false }
+        let xs = points.map(\.x), ys = points.map(\.y)
+        let minX = xs.min()!, minY = ys.min()!, w0 = xs.max()! - minX, h0 = ys.max()! - minY
+        guard w0 > 0, h0 > 0 else { return false }
+        let tol = 0.15 * max(w0, h0)
+        let corners = [P2(x: minX, y: minY), P2(x: minX + w0, y: minY), P2(x: minX + w0, y: minY + h0), P2(x: minX, y: minY + h0)]
+        // har nuqta bbox burchaklaridan biriga yaqin bo'lishi kerak
+        guard points.allSatisfy({ p in corners.contains { hypot($0.x - p.x, $0.y - p.y) < tol } }) else { return false }
+        points = points.map { p in
+            let c = corners.min { hypot($0.x - p.x, $0.y - p.y) < hypot($1.x - p.x, $1.y - p.y) }!
+            return P2(x: c.x == minX ? minX : minX + width, y: c.y == minY ? minY : minY + height)
+        }
+        markToken &+= 1
+        return true
+    }
+
+    /// "Maydonni tasdiqlash": chegara saqlanadi, AR sessiya qayta boshlanmaydi.
+    func confirmArea() {
+        guard canConfirm, let f = markFrame else { return }
+        let cx = points.map(\.x).reduce(0, +) / Double(points.count), cy = points.map(\.y).reduce(0, +) / Double(points.count)
+        confirmSurface(frame: f, polygon: points, hit: P2(x: cx, y: cy), planeID: nil)
+    }
+
+    /// "Chegarani tahrirlash": nuqtalar qayta ochiladi; qatlamlar va istisnolar yangi chegarada qayta quriladi.
+    func editBoundary() {
+        guard phase == .confirmed else { return }
+        pendingReplay = layers.map(\.saved)
+        pendingHoles = holes.map { [$0.rect.x0, $0.rect.y0, $0.rect.x1, $0.rect.y1, $0.name == "door" ? 1 : 0] }
+        layers = []
+        start = nil
+        phase = .marking
+        selectedPoint = nil
+        markToken &+= 1
+    }
     @Published var trackingLimited = false
 
     // Material
@@ -154,6 +268,7 @@ final class TileStudioModel: ObservableObject {
     }
 
     func resetSurface() {
+        points = []; closed = false; selectedPoint = nil; markFrame = nil; screenPoints = []
         start = nil
         layers = []
         planeID = nil
@@ -218,6 +333,21 @@ final class TileStudioModel: ObservableObject {
     func isValidStart(_ p: P2) -> Bool {
         guard SurfaceEngine.contains(surface, p) else { return false }
         return !holes.contains { $0.rect.x0 <= p.x && p.x <= $0.rect.x1 && $0.rect.y0 <= p.y && p.y <= $0.rect.y1 }
+    }
+
+    /// Nuqta qo'shish tugmasi (markaz nishoni) — AR konteyner o'rnatadi.
+    var addAtReticle: (() -> Void)?
+
+    func moveSelected(to p: P2) {
+        guard let i = selectedPoint, i < points.count else { return }
+        points[i] = p
+        selectedPoint = nil
+        markToken &+= 1
+    }
+
+    func uv(forWorld w: SIMD3<Float>, in f: SurfaceFrame) -> P2? {
+        let rel = w - f.origin
+        return P2(x: Double(simd_dot(rel, f.right)) * 1000, y: Double(simd_dot(rel, f.up)) * 1000)
     }
 
     func uv(forWorld w: SIMD3<Float>) -> P2? {
@@ -318,7 +448,7 @@ final class TileStudioModel: ObservableObject {
     private var pendingHoles: [[Double]] = []
 
     func replayPendingIfNeeded() {
-        guard phase == .confirmed, !pendingReplay.isEmpty else { return }
+        guard phase == .confirmed, !pendingReplay.isEmpty || !pendingHoles.isEmpty else { return }
         let saved = pendingReplay
         let holeSets = pendingHoles
         pendingReplay = []; pendingHoles = []
