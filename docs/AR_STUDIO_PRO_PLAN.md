@@ -61,5 +61,35 @@ statistika, "PRO berish" (email/telefon/ID, kunlar yoki tarif), bekor qilish.
 Profil -> **AR Studio PRO** sahifasi (nima bepul / PRO, tariflar va chegirmali narx, obuna holati va muddati), `has(feature)`
 darvozasi. PRO vositalari hozircha AR interfeysida **umuman yo'q** (2-bosqichda `has()` orqali shartli chiziladi). 9 tilda matnlar.
 
-## 5. Ochiq qarorlar (hujjat §15)
+## 5. 2-bosqich — bajarilgan ishlar (plitka rejimi)
+
+**Surface Rendering Engine (1-qism, universal):** `SurfaceEngine.swift` (iOS) va `surface_engine.dart` (Android) —
+bir xil algoritm, bir xil umumiy test fixture'lar (`docs/ar_engine_fixtures.json`, 10 ta hisob-kitob + invariantlar).
+Qamrov: plitka 300x600 (mm) ikkala yo'nalishda (0°/90°, qatordan mustaqil), metrik chok (1–10 mm, grid qadami = plitka + chok),
+qoplash rejimlari (to'liq yuza, bitta gorizontal/vertikal qator, bir nechta qator, qo'lda poligon), boshlanish nuqtasi/markazlash/siljitish,
+eshik-deraza teshiklari (yuzadan ayiriladi), yuza chegarasida poligon bo'yicha kesish (tekstura cho'zilmaydi), chok qatlami,
+material kalkulyatori (sof maydon = poligon − teshiklar, zaxira 10%, qadoq bo'yicha yuqoriga yaxlitlash).
+Kengaytirish interfeysi: `SurfaceMaterial` / `SurfaceKind` (wallpaper, laminate, parquet, paint, decorative_panel keyin shunga ulanadi).
+
+**iOS (ARKit):** `Sources/AR/Studio` — gorizontal + vertikal tekislik aniqlash (yarim shaffof ko'rsatkich), yuzani bosib tasdiqlash,
+yuza koordinata tizimi (gravitatsiyaga mos devor o'qlari), plitka + chok metrik geometriya sifatida dunyo-anchor'da (kamera siljiganda joyida
+turadi), 3 ohangli deterministik "tekstura" almashinuvi, mat/yaltiroq, LiDAR occlusion yoki odam segmentatsiyasi, tracking yo'qolishi ogohlantirishi,
+sozlamalar varag'i (o'lcham, yo'nalish, chok va rang, qoplash, boshlanish nuqtasi, teshiklar, hisob). Kirish: Profil -> AR Studio PRO,
+**faqat `has("tile")`** bo'lsa chiziladi. Mebel AR kodiga tegilmagan.
+
+**Android (Flutter):** `TilePlannerScreen` — bir xil engine bilan aniq o'lchamli rejalashtirish (2D metrik chizma + hisob). Gating iOS bilan bir xil.
+Hujjat §10 dagi "qo'lda aniq o'lcham kiritish" rejimi sifatida ham qoladi.
+
+**Testlar:** iOS unit (engine + fixture) 4 ta, Flutter 105 ta (engine fixture + planner widget + gating), backend 305 ta.
+
+### 2-bosqichda QILINMAGANLAR (halol hisobot)
+- **ARCore (Android kamera):** yuza aniqlash uchun native modul yozilmagan va tekshirilmagan (emulyator/qurilma yo'q). Rejа: Kotlin platform-view
+  (ARCore + Filament), tekislik poligoni + hit-test -> xuddi shu `SurfaceEngine` ga beriladi; ARCore Depth API, bo'lmasa NVIDIA AI server (3-bosqich).
+- **iOS AR rejimi qurilmada sinalmagan:** simulyatorda ARKit kamerasi yo'q; kod build bo'ladi va engine testlardan o'tgan, lekin real devor/pol
+  bilan ishlashini PRO hisobli qurilmada tekshirish kerak.
+- Mahsulot teksturalari (PBR: base color/normal/roughness `ar_materials.texture_urls`) hali ulanmagan — hozir ranglar + ohang almashinuvi.
+- Material katalogini backenddan yuklash (`/ar/materials/`) hali UI'ga ulanmagan — hozir tayyor o'lcham presetlari.
+- Loyihani saqlash, smeta, savat — 4-bosqich.
+
+## 6. Ochiq qarorlar (hujjat §15)
 Yakuniy narx va sinov muddati, GPU limitlari, do'kon billing, material asset jarayoni, qo'llab-quvvatlanadigan qurilmalar ro'yxati.

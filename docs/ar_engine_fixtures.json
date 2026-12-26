@@ -1,0 +1,96 @@
+{
+  "_comment": "Surface Rendering Engine umumiy test fixture'lari (iOS Swift va Android Dart BIR XIL natija berishi shart). Birlik: mm / mm².",
+  "cases": [
+    {
+      "name": "devor 3000x2400, plitka 300x600, chok 3 (to'liq)",
+      "surface": [[0,0],[3000,0],[3000,2400],[0,2400]],
+      "holes": [],
+      "tile": {"w": 300, "h": 600, "rotation": 0, "grout": 3},
+      "origin": [0,0],
+      "coverage": {"mode": "full"},
+      "expect": {"fullTiles": 27, "cutTiles": 13, "totalTiles": 40, "netAreaMM2": 7200000},
+      "estimate": {"waste": 10, "packQty": 6, "expect": {"baseTiles": 40, "withWaste": 44, "packs": 8, "orderTiles": 48}}
+    },
+    {
+      "name": "plitka 90 gradusga burilgan (600x300 iz), chok 3",
+      "surface": [[0,0],[3000,0],[3000,2400],[0,2400]],
+      "holes": [],
+      "tile": {"w": 300, "h": 600, "rotation": 90, "grout": 3},
+      "origin": [0,0],
+      "coverage": {"mode": "full"},
+      "expect": {"fullTiles": 28, "cutTiles": 12, "totalTiles": 40, "netAreaMM2": 7200000}
+    },
+    {
+      "name": "bitta gorizontal qator",
+      "surface": [[0,0],[3000,0],[3000,2400],[0,2400]],
+      "holes": [],
+      "tile": {"w": 300, "h": 600, "rotation": 0, "grout": 3},
+      "origin": [0,0],
+      "coverage": {"mode": "rowsH", "count": 1},
+      "expect": {"fullTiles": 9, "cutTiles": 1, "totalTiles": 10}
+    },
+    {
+      "name": "bitta vertikal qator",
+      "surface": [[0,0],[3000,0],[3000,2400],[0,2400]],
+      "holes": [],
+      "tile": {"w": 300, "h": 600, "rotation": 0, "grout": 3},
+      "origin": [0,0],
+      "coverage": {"mode": "rowsV", "count": 1},
+      "expect": {"fullTiles": 3, "cutTiles": 1, "totalTiles": 4}
+    },
+    {
+      "name": "ikkita gorizontal qator",
+      "surface": [[0,0],[3000,0],[3000,2400],[0,2400]],
+      "holes": [],
+      "tile": {"w": 300, "h": 600, "rotation": 0, "grout": 3},
+      "origin": [0,0],
+      "coverage": {"mode": "rowsH", "count": 2},
+      "expect": {"fullTiles": 18, "cutTiles": 2, "totalTiles": 20}
+    },
+    {
+      "name": "gridga mos teshik (eshik) — 2 plitka olib tashlanadi",
+      "surface": [[0,0],[1200,0],[1200,1800],[0,1800]],
+      "holes": [[300,600,900,1200]],
+      "tile": {"w": 300, "h": 600, "rotation": 0, "grout": 0},
+      "origin": [0,0],
+      "coverage": {"mode": "full"},
+      "expect": {"fullTiles": 10, "cutTiles": 0, "totalTiles": 10, "netAreaMM2": 1800000}
+    },
+    {
+      "name": "plitkani qisman kesadigan teshik",
+      "surface": [[0,0],[1200,0],[1200,1200],[0,1200]],
+      "holes": [[0,0,300,300]],
+      "tile": {"w": 600, "h": 600, "rotation": 0, "grout": 0},
+      "origin": [0,0],
+      "coverage": {"mode": "full"},
+      "expect": {"fullTiles": 3, "cutTiles": 1, "totalTiles": 4, "netAreaMM2": 1350000}
+    },
+    {
+      "name": "uchburchak yuza — chegarada poligon bo'yicha kesiladi",
+      "surface": [[0,0],[1200,0],[0,1200]],
+      "holes": [],
+      "tile": {"w": 600, "h": 600, "rotation": 0, "grout": 0},
+      "origin": [0,0],
+      "coverage": {"mode": "full"},
+      "expect": {"fullTiles": 1, "cutTiles": 2, "totalTiles": 3, "netAreaMM2": 720000}
+    },
+    {
+      "name": "qo'lda tanlangan poligon (region)",
+      "surface": [[0,0],[1200,0],[1200,1200],[0,1200]],
+      "holes": [],
+      "tile": {"w": 600, "h": 600, "rotation": 0, "grout": 0},
+      "origin": [0,0],
+      "coverage": {"mode": "region", "polygon": [[0,0],[600,0],[600,600],[0,600]]},
+      "expect": {"fullTiles": 1, "cutTiles": 0, "totalTiles": 1, "netAreaMM2": 360000}
+    },
+    {
+      "name": "boshlang'ich nuqta siljishi (origin -150): chetki plitkalar kesiladi",
+      "surface": [[0,0],[1200,0],[1200,600],[0,600]],
+      "holes": [],
+      "tile": {"w": 600, "h": 600, "rotation": 0, "grout": 0},
+      "origin": [-150, 0],
+      "coverage": {"mode": "full"},
+      "expect": {"fullTiles": 1, "cutTiles": 2, "totalTiles": 3, "netAreaMM2": 720000}
+    }
+  ]
+}

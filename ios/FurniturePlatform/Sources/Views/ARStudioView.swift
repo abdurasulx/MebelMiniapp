@@ -6,6 +6,7 @@ struct ARStudioView: View {
     @EnvironmentObject private var locale: LocaleStore
     @EnvironmentObject private var auth: AuthStore
     @EnvironmentObject private var studio: ARStudioStore
+    @State private var showTiles = false
 
     private let proFeatures: [(key: String, icon: String)] = [
         ("tile", "square.grid.3x3.fill"),
@@ -58,6 +59,17 @@ struct ARStudioView: View {
                 }
             }
 
+            // PRO vositalari FAQAT obuna faol (va tarifda "tile" bor) bo'lsa chiziladi — aks holda umuman ko'rinmaydi.
+            if studio.has("tile") {
+                Section {
+                    Button { showTiles = true } label: {
+                        Label(locale.t("tls_open"), systemImage: "square.grid.3x3.fill")
+                    }
+                    Label(locale.t("tls_wallpaper_soon"), systemImage: "rectangle.split.3x1.fill")
+                        .foregroundStyle(Color.textSecondary)
+                }
+            }
+
             Section(locale.t("ars_free_title")) {
                 Label(locale.t("ars_free_item"), systemImage: "chair.lounge.fill")
             }
@@ -105,6 +117,9 @@ struct ARStudioView: View {
         }
         .navigationTitle(locale.t("ars_title"))
         .navigationBarTitleDisplayMode(.inline)
+        .fullScreenCover(isPresented: $showTiles) {
+            if studio.has("tile") { TileStudioView().environmentObject(locale) }
+        }
         .task {
             await studio.refresh(isAuthenticated: auth.isAuthenticated)
             await studio.loadPlans()

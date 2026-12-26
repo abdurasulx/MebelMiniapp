@@ -69,6 +69,22 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         DEVELOPMENT_TEAM: "BHMWKLT3YF"
         CODE_SIGN_STYLE: Automatic
+  VidaMarketUnitTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: UnitTests
+      - path: ../../docs/ar_engine_fixtures.json
+        buildPhase: resources
+    dependencies:
+      - target: VidaMarket
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: uz.vida.burchaksoft.unittests
+        SWIFT_VERSION: 5.0
+        DEVELOPMENT_TEAM: "BHMWKLT3YF"
+        CODE_SIGN_STYLE: Automatic
+        GENERATE_INFOPLIST_FILE: YES
   VidaMarketUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -89,6 +105,8 @@ schemes:
       targets:
         VidaMarket: all
         VidaMarketUITests: [test]
+        VidaMarketUnitTests: [test]
     test:
       targets:
+        - VidaMarketUnitTests
         - VidaMarketUITests

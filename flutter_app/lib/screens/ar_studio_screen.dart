@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'ar_studio/tile_planner_screen.dart';
 import '../ar_studio_store.dart';
 import '../auth_store.dart';
 import '../locale_store.dart';
@@ -77,6 +78,25 @@ class _ARStudioScreenState extends State<ARStudioScreen> {
             ),
           ),
           const SizedBox(height: 12),
+          // PRO vositalari FAQAT obuna faol (va tarifda "tile" bor) bo'lsa chiziladi — aks holda umuman ko'rinmaydi.
+          if (studio.has('tile')) ...[
+            Card(
+              child: Column(children: [
+                ListTile(
+                  leading: const Icon(Icons.straighten_rounded, color: AppColors.brand),
+                  title: Text(loc.t('tls_open')),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context)
+                      .push(MaterialPageRoute(builder: (_) => const TilePlannerScreen())),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.view_week_rounded, color: AppColors.textSecondary),
+                  title: Text(loc.t('tls_wallpaper_soon'), style: const TextStyle(color: AppColors.textSecondary)),
+                ),
+              ]),
+            ),
+            const SizedBox(height: 12),
+          ],
           Text(loc.t('ars_free_title'), style: const TextStyle(fontWeight: FontWeight.w800)),
           Card(child: ListTile(leading: const Icon(Icons.chair_rounded), title: Text(loc.t('ars_free_item')))),
           const SizedBox(height: 12),
