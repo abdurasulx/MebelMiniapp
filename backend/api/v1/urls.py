@@ -57,6 +57,15 @@ from apps.installments.views import (
 from apps.likes.views import LikeViewSet
 from apps.notifications.views import NotificationViewSet
 from apps.orders.seller import SellerCatalogView, SellerOrdersView
+from apps.ar_studio.views import (
+    ARPlanAdminViewSet,
+    ARSubscriptionAdminViewSet,
+    BillingWebhookView,
+    EntitlementView,
+    MaterialListView,
+    PlansView,
+    VerifyPurchaseView,
+)
 from apps.orders.views import DashboardMetricsView, FinanceSummaryView, OrderViewSet
 from apps.production.views import PayslipViewSet
 from apps.products.views import (
@@ -149,6 +158,8 @@ router.register("purchase-orders", PurchaseOrderViewSet, basename="purchase-orde
 router.register("attendance/workplaces", WorkplaceViewSet, basename="workplace")
 router.register("attendance/records", AttendanceRecordViewSet, basename="attendance-record")
 router.register("admin/app-versions", AppVersionViewSet, basename="app-version")
+router.register("admin/ar/plans", ARPlanAdminViewSet, basename="ar-plan-admin")
+router.register("admin/ar/subscriptions", ARSubscriptionAdminViewSet, basename="ar-subscription-admin")
 router.register("designs", DesignViewSet, basename="design")
 router.register("design-versions", DesignVersionViewSet, basename="design-version")
 router.register("order-item-cost", OrderItemCostViewSet, basename="order-item-cost")
@@ -327,6 +338,11 @@ urlpatterns = [
     path("payments/click/complete/", billing_views.ClickCallbackView.as_view(), name="click-complete"),
     path("admin/market/tariff-versions/", billing_views.TariffVersionsView.as_view(), name="market-tariff-versions"),
     path("admin/market/test-invoices/", billing_views.AdminTestInvoicesView.as_view(), name="market-test-invoices"),
+    path("ar/entitlements/", EntitlementView.as_view(), name="ar-entitlements"),
+    path("ar/plans/", PlansView.as_view(), name="ar-plans"),
+    path("ar/materials/", MaterialListView.as_view(), name="ar-materials"),
+    path("ar/subscriptions/verify/", VerifyPurchaseView.as_view(), name="ar-verify"),
+    path("ar/billing/webhooks/<str:provider>/", BillingWebhookView.as_view(), name="ar-webhook"),
     path("seller/catalog/", SellerCatalogView.as_view(), name="seller-catalog"),
     path("seller/orders/", SellerOrdersView.as_view(), name="seller-orders"),
     path("custom-orders/create/", CustomOrderCreateView.as_view(), name="custom-order-create"),

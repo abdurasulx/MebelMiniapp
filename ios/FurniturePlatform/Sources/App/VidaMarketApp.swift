@@ -25,6 +25,7 @@ struct VidaMarketApp: App {
     @StateObject private var locale = LocaleStore()
     @StateObject private var connectivity = ConnectivityStore()
     @StateObject private var appVersion = AppVersionStore()
+    @StateObject private var arStudio = ARStudioStore()
 
     var body: some Scene {
         WindowGroup {
@@ -36,6 +37,7 @@ struct VidaMarketApp: App {
                 .environmentObject(locale)
                 .environmentObject(connectivity)
                 .environmentObject(appVersion)
+                .environmentObject(arStudio)
                 .environment(\.locale, Locale(identifier: locale.code))
                 .task {
                     location.bootstrap()

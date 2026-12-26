@@ -2,6 +2,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'api_client.dart';
+import 'ar_studio_store.dart';
 import 'app_version.dart';
 import 'auth_store.dart';
 import 'cart_store.dart';
@@ -48,6 +49,7 @@ class _FurniturePlatformAppState extends State<FurniturePlatformApp> {
   final _location = LocationStore();
   final _cart = CartStore();
   final _locale = LocaleStore();
+  final _arStudio = ARStudioStore();
   final _version = AppVersionStore(
     fetcher: ApiClient.instance.fetchAppVersionPolicy,
     runningVersion: () => ApiClient.instance.appVersion,
@@ -104,6 +106,7 @@ class _FurniturePlatformAppState extends State<FurniturePlatformApp> {
         ChangeNotifierProvider.value(value: _cart),
         ChangeNotifierProvider.value(value: _locale),
         ChangeNotifierProvider.value(value: _version),
+        ChangeNotifierProvider.value(value: _arStudio),
       ],
       child: Consumer<LocaleStore>(
         builder: (context, locale, _) {

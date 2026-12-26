@@ -20,6 +20,7 @@ import AdminFinance from "./pages/admin/AdminFinance";
 import AdminTariffPlans from "./pages/admin/AdminTariffPlans";
 import AdminUsers from "./pages/admin/AdminUsers";
 import AdminAppVersions from "./pages/admin/AdminAppVersions";
+import AdminARStudio from "./pages/admin/AdminARStudio";
 import Cart from "./pages/Cart";
 import Catalog from "./pages/Catalog";
 import CompleteRegistration from "./pages/CompleteRegistration";
@@ -80,6 +81,7 @@ import {
   UserCircle,
   Banknote,
   Smartphone,
+  Sparkles,
   UserX,
   Store,
   BadgeCheck,
@@ -101,6 +103,7 @@ const ADMIN_MENU = [
   { to: "/showcase", icon: Store, label: "Vitrina (demo)", group: "Boshqaruv" },
   { to: "/tariff-plans", icon: Banknote, label: "Tarif rejalari", group: "Boshqaruv" },
   { to: "/app-versions", icon: Smartphone, label: "Versiya nazorati", group: "Boshqaruv" },
+  { to: "/ar-studio", icon: Sparkles, label: "AR Studio PRO", group: "Boshqaruv" },
   { to: "/storage", icon: Warehouse, label: "Fayl saqlash", group: "Boshqaruv" },
   { to: "/click-test", icon: FlaskConical, label: "Click sinovi", group: "Boshqaruv" },
 ];
@@ -407,6 +410,7 @@ export default function App() {
           <Route path="/showcase" element={<AdminShowcase />} />
           <Route path="/tariff-plans" element={<AdminTariffPlans />} />
           <Route path="/app-versions" element={<AdminAppVersions />} />
+          <Route path="/ar-studio" element={<AdminARStudio />} />
           <Route path="/storage" element={<AdminStorage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

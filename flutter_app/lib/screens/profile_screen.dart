@@ -3,7 +3,9 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../api_client.dart';
+import '../ar_studio_store.dart';
 import '../auth_store.dart';
+import 'ar_studio_screen.dart';
 import '../l10n/app_locale.dart';
 import '../locale_store.dart';
 import '../models.dart';
@@ -300,6 +302,24 @@ class _ProfileBodyState extends State<_ProfileBody> {
             ),
           ),
           const SizedBox(height: 20),
+
+          // Obunalar -> AR Studio PRO (PRO bo'lmasa ham sahifa ochiq: nima bepul, nima PRO, narx).
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.view_in_ar_rounded),
+              title: Text(loc.t('ars_title')),
+              trailing: context.watch<ARStudioStore>().isPro
+                  ? Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(color: AppColors.brand, borderRadius: BorderRadius.circular(20)),
+                      child: const Text('PRO',
+                          style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
+                    )
+                  : const Icon(Icons.chevron_right_rounded),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ARStudioScreen())),
+            ),
+          ),
+          const SizedBox(height: 12),
 
           Card(
             child: ListTile(

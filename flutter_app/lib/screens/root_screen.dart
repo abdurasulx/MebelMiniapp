@@ -9,6 +9,7 @@ import 'auth_screen.dart' show authFlowActive;
 import 'likes_screen.dart';
 import 'profile_screen.dart';
 import 'courier/courier_deliveries_screen.dart';
+import '../ar_studio_store.dart';
 import 'seller/seller_screens.dart';
 import 'worker/worker_home_screen.dart';
 import 'worker/worker_orders_screen.dart';
@@ -24,12 +25,40 @@ class RootScreen extends StatefulWidget {
   State<RootScreen> createState() => _RootScreenState();
 }
 
-class _RootScreenState extends State<RootScreen> {
+class _RootScreenState extends State<RootScreen> with WidgetsBindingObserver {
   int _index = 0;
+  bool? _lastAuth;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// PRO huquqi serverdan: ilova oldinga qaytganda yangilanadi (superadmin obunani berganda/bekor
+  /// qilganda qayta o'rnatish shart emas).
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      context.read<ARStudioStore>().refresh(context.read<AuthStore>().isAuthenticated);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthStore>();
+    if (_lastAuth != auth.isAuthenticated) {
+      _lastAuth = auth.isAuthenticated;
+      final studio = context.read<ARStudioStore>();
+      final authed = auth.isAuthenticated;
+      WidgetsBinding.instance.addPostFrameCallback((_) => studio.refresh(authed));
+    }
     final isWorker =
         auth.appMode == AppMode.worker && auth.user?.company != null;
 

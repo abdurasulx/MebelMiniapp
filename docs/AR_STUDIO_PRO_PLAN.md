@@ -1,0 +1,65 @@
+# VIDA AR Studio / AR Studio PRO — implementatsiya rejasi va 1-bosqich hisoboti
+
+Manba: `VIDA_AR_Studio_PRO.md` (texnik topshiriq v1.0). Bu hujjat mavjud kod auditi, arxitektura qarorlari,
+bosqichlar rejasi va 1-bosqich natijalarini qamrab oladi.
+
+## 1. Mavjud kod auditi (1-bosqich, "mebel AR'ni buzma")
+
+| Qism | Holat | Xulosa |
+|---|---|---|
+| iOS AR (`ios/.../Sources/AR`, ~1770 qator) | Native RealityKit + ARKit. `ARWorldTrackingConfiguration`, `planeDetection = [.horizontal]`, LiDAR bo'lsa `sceneReconstruction = .mesh`, aks holda `personSegmentationWithDepth`. Bitta (`ARPlacementView`) va ko'p obyektli (`MultiARPlacementView`) joylashtirish; joystik, aylantirish, masshtab. | PRO vositalari **alohida** ekran/ViewController sifatida qo'shiladi; mavjud mebel AR fayllariga tegilmaydi (regressiya xavfi 0). |
+| Android AR | **Yo'q.** Flutter ilovasi faqat `model_viewer_plus` (WebView) — AR "tez orada". | ARCore noldan: Android uchun native modul kerak (eng katta xarajat). |
+| Flutter | Faqat Android uchun (iOS platformasi sozlanmagan). | iOS native SwiftUI, Android Flutter — interfeys parityasi har ikkala kod bazasida alohida saqlanadi. |
+| Backend | Django/DRF, JWT, Channels (WS `/ws/notifications/`), `market_billing` (Click, firma savdosi uchun), `installments`. Apple/Google obuna **yo'q**. | AR Studio uchun **mustaqil** `apps.ar_studio` (VIDA ERP, Verified, sotuvchi rollariga bog'liq emas). |
+| NVIDIA AI server | Koddan topilmadi. | WS marshruti va protokol 3-bosqichda; sozlamalar `.env` orqali. |
+
+## 2. Arxitektura qarorlari
+
+- **Huquq (entitlement) — yagona manba backend:** `GET /api/v1/ar/entitlements/`. Mijoz UI faqat shu javobga qarab PRO
+  vositalarini chizadi (PRO bo'lmasa `features: []` — hech narsa chizilmaydi). Barcha PRO API'lar `HasARPro`
+  permission'i bilan himoyalangan (403, `code: AR_PRO_REQUIRED`); WS va asset URL'lar ham xuddi shu `services.has_pro` dan o'tadi.
+- **Obuna modeli:** `ARPlan` (narx, davr, chegirma %, chegirma muddati, funksiyalar, limitlar, Apple/Google product id),
+  `ARSubscription` (provider: manual/promo/apple/google, `external_id`, status, muddat, `granted_by`, izoh).
+  `(provider, external_id)` yagona — webhook/verify **idempotent**.
+- **Muddat qo'shilishi:** faol obuna bor foydalanuvchiga yangi muddat uning ustiga qo'shiladi; foydalanuvchi umumiy
+  (zanjir) tugash sanasini ko'radi.
+- **Billing-tayyor:** `billing.py` — `BaseProvider.verify/parse_webhook`, `apply_verified_purchase` (idempotent, refund/revoke),
+  `POST /ar/subscriptions/verify/` va `POST /ar/billing/webhooks/<provider>/` hozir 501 (`BILLING_NOT_ENABLED`).
+  Apple/Google provayderlarini yozish qolgan tizimni o'zgartirmaydi.
+- **Surface Rendering Engine (2–3-bosqich):** ikkala platformada bir xil matematik yadro. Kirish: yuza poligoni (m), teshiklar,
+  material (mm), qoplash rejimi. Chiqish: grid (qator/ustun, kesilgan bo'laklar), metrik UV, miqdor/smeta. Parity uchun
+  **umumiy JSON fixture'lar** (kirish -> kutilgan grid/miqdor) iOS (Swift) va Android (Dart/Kotlin) testlarida bir xil ishlatiladi.
+  Material turlari: `tile`, `wallpaper` (MVP) va `laminate`, `parquet`, `paint`, `decorative_panel` (keyin) — bitta `SurfaceMaterial` interfeysi.
+- **Android tekislik/occlusion:** ARCore Depth API (qo'llab-quvvatlansa), aks holda NVIDIA AI server (SAM 2 / Depth Anything V2
+  nomzod, benchmark 3-bosqichda). Server yiqilsa qo'lda poligon rejimi ishlaydi.
+
+## 3. Bosqichlar
+
+1. **Backend + entitlement + PRO UI yashirish** — *bajarildi* (quyida).
+2. iOS ARKit: devor/pol tekisligi, plitka rejimi (grid, chok, qator, clipping), metrik hisob; Android ARCore bazasi.
+3. Oboy, naqsh moslashtirish, ko'p yuzali sessiya; AI WS (keyframe, mask, depth), occlusion, benchmark.
+4. Loyiha saqlash (`ar_projects/surfaces/layers`), smeta, savatga qo'shish, kalkulyator.
+5. Apple IAP / Google Play Billing provayderlari, restore/refund, GPU limitlari va statistika.
+6. Laminat, parket, bo'yoq, dekorativ panel.
+
+## 4. 1-bosqich — bajarilgan ishlar
+
+**Backend (`backend/apps/ar_studio`)**
+- Modellar: `ARPlan`, `ARSubscription`, `ARMaterial` (+ migratsiya, 2 ta nofaol seed tarif: narx superadmin tomonidan qo'yiladi).
+- API: `GET /ar/entitlements/`, `GET /ar/plans/`, `GET /ar/materials/` (**faqat PRO**), `POST /ar/subscriptions/verify/` (501),
+  `POST /ar/billing/webhooks/<provider>/` (501).
+- Superadmin API: `/admin/ar/plans/` (CRUD: narx, davr, chegirma, funksiyalar, limitlar), `/admin/ar/subscriptions/`
+  (ro'yxat/qidiruv, `grant` — bepul vaqtincha yoki tarif bo'yicha, `cancel` — darhol yoki muddat oxirigacha, `stats`).
+- `expire_ar_subscriptions` buyrug'i (cron).
+- **Testlar: 25 ta** (entitlement, muddat tugashi, qo'shilish, bekor, chegirma, PRO bo'lmaganga 403, rollardan mustaqillik,
+  superadmin ruxsatlari, idempotent xarid, refund, 501 stublar).
+
+**Superadmin veb (`/ar-studio`)**: tariflar (narx/davr/chegirma/funksiya/limit/Apple-Google ID), obunalar ro'yxati,
+statistika, "PRO berish" (email/telefon/ID, kunlar yoki tarif), bekor qilish.
+
+**iOS va Android**: `ARStudioStore` (entitlement, kirish/chiqish va ilova oldinga qaytganda yangilanadi — qayta o'rnatish shart emas),
+Profil -> **AR Studio PRO** sahifasi (nima bepul / PRO, tariflar va chegirmali narx, obuna holati va muddati), `has(feature)`
+darvozasi. PRO vositalari hozircha AR interfeysida **umuman yo'q** (2-bosqichda `has()` orqali shartli chiziladi). 9 tilda matnlar.
+
+## 5. Ochiq qarorlar (hujjat §15)
+Yakuniy narx va sinov muddati, GPU limitlari, do'kon billing, material asset jarayoni, qo'llab-quvvatlanadigan qurilmalar ro'yxati.

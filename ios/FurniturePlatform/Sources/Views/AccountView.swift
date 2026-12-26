@@ -40,6 +40,7 @@ struct AccountView: View {
 private struct ProfileView: View {
     let user: User
     @EnvironmentObject private var auth: AuthStore
+    @EnvironmentObject private var arStudio: ARStudioStore
     @EnvironmentObject private var locale: LocaleStore
     @State private var orders: [OrderSummary] = []
     @State private var career: [CareerEntry] = []
@@ -159,6 +160,21 @@ private struct ProfileView: View {
                             }
                         }
                         .font(.caption)
+                    }
+                }
+            }
+
+            // Obunalar -> AR Studio PRO (PRO bo'lmasa ham sahifa ochiq: nima bepul, nima PRO, narx).
+            Section {
+                NavigationLink(destination: ARStudioView()) {
+                    HStack {
+                        Label(locale.t("ars_title"), systemImage: "viewfinder")
+                        Spacer()
+                        if arStudio.isPro {
+                            Text("PRO").font(.caption2.bold())
+                                .padding(.horizontal, 8).padding(.vertical, 3)
+                                .background(Color.brand).foregroundStyle(.white).clipShape(Capsule())
+                        }
                     }
                 }
             }

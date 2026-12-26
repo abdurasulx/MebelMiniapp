@@ -61,6 +61,7 @@ INSTALLED_APPS = [
     "apps.attendance",
     "apps.custom_orders",
     "apps.app_versions",
+    "apps.ar_studio",
 ]
 
 MIDDLEWARE = [

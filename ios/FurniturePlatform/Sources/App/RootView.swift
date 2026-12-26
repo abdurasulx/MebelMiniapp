@@ -10,6 +10,8 @@ struct RootView: View {
     @EnvironmentObject private var connectivity: ConnectivityStore
     @EnvironmentObject private var locale: LocaleStore
     @EnvironmentObject private var appVersion: AppVersionStore
+    @EnvironmentObject private var arStudio: ARStudioStore
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage("hasCompletedLocationOnboarding") private var hasCompletedLocationOnboarding = false
     @State private var showSplash = true
 
@@ -107,6 +109,12 @@ struct RootView: View {
                 .tabItem { Label(locale.t("nav_profile"), systemImage: "person.circle") }
         }
         .tint(Color.brand)
+        // PRO huquqi serverdan: kirish/chiqishda va ilova oldinga qaytganda yangilanadi
+        // (superadmin obunani berganda yoki bekor qilganda ilovani qayta o'rnatish shart emas).
+        .task(id: auth.isAuthenticated) { await arStudio.refresh(isAuthenticated: auth.isAuthenticated) }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await arStudio.refresh(isAuthenticated: auth.isAuthenticated) } }
+        }
         .toolbarBackground(.visible, for: .tabBar)
         .toolbarBackground(Color.appCard, for: .tabBar)
         .onChange(of: auth.isAuthenticated) { _, isAuthenticated in
