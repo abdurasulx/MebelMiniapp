@@ -94,18 +94,7 @@ class _SellerCatalogScreenState extends State<SellerCatalogScreen> {
                     for (final p in _items)
                       Card(
                         child: ListTile(
-                          leading: p['image'] == null
-                              ? const Icon(Icons.chair_alt_outlined)
-                              : ClipRRect(
-                                  borderRadius: BorderRadius.circular(6),
-                                  child: Image.network(
-                                    p['image'],
-                                    width: 48,
-                                    height: 48,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, __, ___) => const Icon(Icons.chair_alt_outlined),
-                                  ),
-                                ),
+                          leading: _SellerThumb(productId: '${p['id']}', initialUrl: p['image'] as String?),
                           title: Text('${p['name']}'),
                           subtitle: Text('${p['company_name']} · ${_stockText(loc, p)}'),
                           trailing: TextButton.icon(
@@ -407,6 +396,69 @@ class _SellerOrdersScreenState extends State<SellerOrdersScreen> {
                     ),
                   ),
               ]),
+      ),
+    );
+  }
+}
+
+
+/// Katalog javobidagi rasm bo'sh yoki yuklanmasa (server hali yangilanmagan, galereya bo'sh,
+/// URL bloklangan) — mahsulotning to'liq sahifasidagi (`/products/<id>/`) asosiy rasmi
+/// ishlatiladi (marketplace'dagi bilan bir xil manba).
+class _SellerThumb extends StatefulWidget {
+  final String productId;
+  final String? initialUrl;
+  const _SellerThumb({required this.productId, required this.initialUrl});
+
+  static final Map<String, String> _cache = {};
+
+  @override
+  State<_SellerThumb> createState() => _SellerThumbState();
+}
+
+class _SellerThumbState extends State<_SellerThumb> {
+  String? _url;
+
+  @override
+  void initState() {
+    super.initState();
+    _url = widget.initialUrl;
+    if (_url == null) _fallback();
+  }
+
+  Future<void> _fallback() async {
+    final hit = _SellerThumb._cache[widget.productId];
+    if (hit != null) {
+      if (mounted) setState(() => _url = hit);
+      return;
+    }
+    try {
+      final j = await ApiClient.instance.get('/products/${widget.productId}/', (j) => j as Map, auth: true);
+      final u = j['image_url'] as String?;
+      if (u != null) {
+        _SellerThumb._cache[widget.productId] = u;
+        if (mounted) setState(() => _url = u);
+      }
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const placeholder = Icon(Icons.chair_alt_outlined);
+    if (_url == null) return const SizedBox(width: 48, height: 48, child: placeholder);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(6),
+      child: Image.network(
+        _url!,
+        width: 48,
+        height: 48,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) {
+          if (_url == widget.initialUrl) {
+            WidgetsBinding.instance.addPostFrameCallback((_) => _fallback());
+          }
+          return const SizedBox(width: 48, height: 48, child: placeholder);
+        },
       ),
     );
   }

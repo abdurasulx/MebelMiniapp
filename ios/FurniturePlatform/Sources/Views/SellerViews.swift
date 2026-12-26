@@ -145,18 +145,9 @@ struct SellerHomeView: View {
                     .font(.title3)
                     .foregroundStyle(selectedIds.contains(item.id) ? Color.brand : Color.textDisabled)
             }
-            CachedAsyncImage(url: item.image.flatMap(URL.init(string:))) { phase in
-                if let image = phase.image {
-                    image.resizable().scaledToFill()
-                } else {
-                    ZStack {
-                        Color.appBackgroundAlt
-                        Image(systemName: "chair.lounge").foregroundStyle(Color.textDisabled)
-                    }
-                }
-            }
-            .frame(width: 64, height: 64)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+            SellerThumbnail(productId: item.id, initialURL: item.image)
+                .frame(width: 64, height: 64)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.name).font(.subheadline.bold()).foregroundStyle(Color.textPrimary).lineLimit(2)
@@ -483,6 +474,57 @@ struct SellerOrdersView: View {
             orders = try await APIClient.shared.get("/seller/orders/", auth: true)
         } catch {
             errorMessage = error.userMessage
+        }
+    }
+}
+
+
+// MARK: - Mahsulot rasmi (zaxira bilan)
+
+/// Katalog javobidagi rasm bo'sh yoki yuklanmasa (server hali yangilanmagan, galereya
+/// bo'sh, URL bloklangan), mahsulotning to'liq sahifasi (`/products/<id>/`) dagi asosiy
+/// rasmi ishlatiladi — marketplace'dagi bilan bir xil manba.
+private actor SellerImageResolver {
+    static let shared = SellerImageResolver()
+    private var cache: [String: String] = [:]
+
+    func url(for productId: String) async -> String? {
+        if let hit = cache[productId] { return hit }
+        guard let product: Product = try? await APIClient.shared.get("/products/\(productId)/", auth: true) else { return nil }
+        let found = product.imageUrl ?? product.images.compactMap(\.imageUrl).first
+        if let found { cache[productId] = found }
+        return found
+    }
+}
+
+struct SellerThumbnail: View {
+    let productId: String
+    let initialURL: String?
+    @State private var fallbackURL: String?
+    @State private var primaryFailed = false
+
+    private var effectiveURL: String? {
+        if let fallbackURL { return fallbackURL }
+        return primaryFailed ? nil : initialURL
+    }
+
+    var body: some View {
+        CachedAsyncImage(url: effectiveURL.flatMap(URL.init(string:))) { phase in
+            if let image = phase.image {
+                image.resizable().scaledToFill()
+            } else {
+                ZStack {
+                    Color.appBackgroundAlt
+                    Image(systemName: "chair.lounge").foregroundStyle(Color.textDisabled)
+                }
+                .task(id: phase.error != nil) {
+                    // Birlamchi URL yo'q yoki yuklanmadi -> zaxira manba.
+                    if initialURL == nil || phase.error != nil {
+                        if phase.error != nil { primaryFailed = true }
+                        if fallbackURL == nil { fallbackURL = await SellerImageResolver.shared.url(for: productId) }
+                    }
+                }
+            }
         }
     }
 }
