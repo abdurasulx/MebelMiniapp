@@ -174,8 +174,8 @@ struct TileStudioView: View {
                 }
             }
             ForEach(0..<edgeLabelCount, id: \.self) { i in
-                if i < model.screenPoints.count, let a = model.screenPoints[i],
-                   let b = model.screenPoints[(i + 1) % model.points.count] {
+                // screenPoints kadr bo'yicha yangilanadi — nuqta qo'shilgan paytda points'dan qisqa bo'lishi mumkin (indeks xavfsiz).
+                if let a = screenPoint(i), let b = screenPoint((i + 1) % max(model.points.count, 1)) {
                     Text(lengthText(model.edgeLength(i)))
                         .font(.caption2.bold()).padding(.horizontal, 6).padding(.vertical, 2)
                         .background(model.badEdges.contains(i) ? Color.red : Color.black.opacity(0.65), in: Capsule())
@@ -185,6 +185,11 @@ struct TileStudioView: View {
             }
             VStack { Spacer(); HStack { Spacer(); miniMap.padding(.trailing, 12).padding(.bottom, 150) } }
         }
+    }
+
+    private func screenPoint(_ i: Int) -> CGPoint? {
+        guard i >= 0, i < model.screenPoints.count else { return nil }
+        return model.screenPoints[i]
     }
 
     private var edgeLabelCount: Int { model.closed ? model.points.count : max(model.points.count - 1, 0) }

@@ -73,7 +73,7 @@ final class TileARViewController: UIViewController, ARSessionDelegate {
 
     private func runSession(reset: Bool = false) {
         let config = ARWorldTrackingConfiguration()
-        config.planeDetection = [.horizontal, .vertical]
+        // Devorni avtomatik aniqlash KERAK EMAS: usta burchaklarni o'zi nuqta bilan belgilaydi.
         if ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh) {
             config.sceneReconstruction = .mesh
         } else if ARWorldTrackingConfiguration.supportsFrameSemantics(.personSegmentationWithDepth) {
@@ -120,24 +120,25 @@ final class TileARViewController: UIViewController, ARSessionDelegate {
         return (uv, nil)
     }
 
-    /// Birinchi nuqta: aniqlangan tekislikka tegish — shu tekislik devor sifatida belgilanadi.
+    /// Birinchi nuqta: devor tekisligi tekislik aniqlashsiz olinadi — kameradan nur (mavjud bo'lsa taxminiy vertikal sirt,
+    /// aks holda ~2 m masofadagi gravitatsiyaga tik, kameraga qaragan tekislik). Qolgan nuqtalar shu tekislik bilan kesiladi.
     private func beginMarking(at point: CGPoint) {
-        guard !model.trackingLimited,
-              let hit = arView.raycast(from: point, allowing: .existingPlaneGeometry, alignment: .any).first,
-              let plane = hit.anchor as? ARPlaneAnchor else { model.blockReason = model.trackingLimited ? .tracking : .noPlane; return }
-        let t = plane.transform
-        let hp = hit.worldTransform.columns.3
-        let origin = SIMD3<Float>(hp.x, hp.y, hp.z)
-        var normal = simd_normalize(SIMD3<Float>(t.columns.1.x, t.columns.1.y, t.columns.1.z))
-        if simd_dot(normal, arView.cameraTransform.translation - origin) < 0 { normal = -normal }
-        let worldUp = SIMD3<Float>(0, 1, 0)
-        let right: SIMD3<Float>
-        if abs(simd_dot(normal, worldUp)) > 0.9 {
-            let ax = SIMD3<Float>(t.columns.0.x, t.columns.0.y, t.columns.0.z)
-            right = simd_normalize(ax - simd_dot(ax, normal) * normal)
-        } else {
-            right = simd_normalize(simd_cross(worldUp, normal))        // gorizontal o'ng, gravitatsiyaga mos
+        guard !model.trackingLimited, let ray = arView.ray(through: point) else { model.blockReason = .tracking; return }
+        let cam = arView.cameraTransform.translation
+        var origin = ray.origin + ray.direction * 2
+        var normal: SIMD3<Float>
+        var horizontalLook = SIMD3<Float>(-ray.direction.x, 0, -ray.direction.z)
+        if simd_length(horizontalLook) < 0.1 { model.blockReason = .parallel; return }   // pol/shiftga qarayapti
+        horizontalLook = simd_normalize(horizontalLook)
+        normal = horizontalLook
+        if let hit = arView.raycast(from: point, allowing: .estimatedPlane, alignment: .vertical).first {
+            let c = hit.worldTransform.columns.3
+            origin = SIMD3<Float>(c.x, c.y, c.z)
+            let n = simd_normalize(SIMD3<Float>(hit.worldTransform.columns.1.x, hit.worldTransform.columns.1.y, hit.worldTransform.columns.1.z))
+            if abs(n.y) < 0.3 { normal = simd_normalize(SIMD3<Float>(n.x, 0, n.z)) }
         }
+        if simd_dot(normal, cam - origin) < 0 { normal = -normal }          // kameraga qaragan tomon
+        let right = simd_normalize(simd_cross(SIMD3<Float>(0, 1, 0), normal))  // gorizontal o'ng, gravitatsiyaga mos
         let up = simd_cross(normal, right)
         model.blockReason = nil
         model.beginMarking(frame: SurfaceFrame(origin: origin, right: right, up: up, normal: normal))
@@ -204,7 +205,6 @@ final class TileARViewController: UIViewController, ARSessionDelegate {
         switch model.phase {
         case .scanning:
             let ready = !model.trackingLimited
-                && !arView.raycast(from: screenCenter, allowing: .existingPlaneGeometry, alignment: .any).isEmpty
             if model.reticleReady != ready { model.reticleReady = ready }
         case .marking:
             guard let f = model.markFrame else { return }
