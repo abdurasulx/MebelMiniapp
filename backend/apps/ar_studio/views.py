@@ -12,9 +12,10 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from . import billing, services
-from .models import ARMaterial, ARPlan, ARSubscription
+from .models import ARMaterial, ARPlan, ARSession, ARSubscription
 from .permissions import HasARPro, IsPlatformAdmin
 from .serializers import (
+    ARMaterialAdminSerializer,
     ARMaterialSerializer,
     ARPlanAdminSerializer,
     ARPlanPublicSerializer,
@@ -220,3 +221,45 @@ def _is_uuid(value):
         return True
     except ValueError:
         return False
+
+
+class ARMaterialAdminViewSet(viewsets.ModelViewSet):
+    """Superadmin: material katalogi (plitka/oboy...) — keyin VIDA Market mahsulotlari shu yerga qo'shiladi."""
+
+    permission_classes = (IsPlatformAdmin,)
+    serializer_class = ARMaterialAdminSerializer
+    pagination_class = None
+
+    def get_queryset(self):
+        qs = ARMaterial.objects.filter(is_deleted=False)
+        kind = self.request.query_params.get("kind")
+        return qs.filter(kind=kind) if kind else qs
+
+    def perform_destroy(self, instance):
+        instance.is_deleted = True
+        instance.is_active = False
+        instance.save(update_fields=["is_deleted", "is_active", "updated_at"])
+
+
+class SessionCreateView(APIView):
+    """`POST /ar/sessions/` — PRO sessiya yaratish (entitlement tekshiriladi). AI WebSocket shu sessiyaga ulanadi.
+    Cheklov: bir foydalanuvchida bir vaqtda faol sessiyalar va kunlik sessiyalar soni tarif limitiga ko'ra."""
+
+    permission_classes = (HasARPro,)
+
+    def post(self, request):
+        ent = services.entitlement(request.user)
+        limits = ent.get("limits", {})
+        max_active = int(limits.get("max_active_sessions", 2))
+        per_day = int(limits.get("sessions_per_day", 50))
+        now = timezone.now()
+        # Eskirgan faol sessiyalarni yopamiz (WS uzilib qolgan bo'lishi mumkin).
+        ARSession.objects.filter(user=request.user, status="active", started_at__lt=now - timedelta(hours=2)).update(
+            status="ended", ended_at=now
+        )
+        if ARSession.objects.filter(user=request.user, status="active").count() >= max_active:
+            return Response({"code": "AR_SESSION_LIMIT", "detail": "Faol sessiyalar soni chegaraga yetdi"}, status=429)
+        if ARSession.objects.filter(user=request.user, started_at__gte=now - timedelta(days=1)).count() >= per_day:
+            return Response({"code": "AR_DAILY_LIMIT", "detail": "Kunlik sessiya limiti"}, status=429)
+        session = ARSession.objects.create(user=request.user)
+        return Response({"id": str(session.id), "ws_path": f"/ws/ar/sessions/{session.id}/"}, status=status.HTTP_201_CREATED)

@@ -91,5 +91,23 @@ Hujjat §10 dagi "qo'lda aniq o'lcham kiritish" rejimi sifatida ham qoladi.
 - Material katalogini backenddan yuklash (`/ar/materials/`) hali UI'ga ulanmagan — hozir tayyor o'lcham presetlari.
 - Loyihani saqlash, smeta, savat — 4-bosqich.
 
+## 5b. 3-bosqich — oboy, katalog, AI sessiya (bajarilgan)
+
+- **Oboy engine** (`WallpaperEngine.swift` / `wallpaper_engine.dart`, umumiy fixture `docs/ar_wallpaper_fixtures.json`, 7 holat): rulon eni/uzunligi,
+  tutash polosalar (sun'iy chok yo'q), naqsh qadami bo'yicha uzunlik yaxlitlash, `straight` va `offset` (yarim qadam) moslashtirish,
+  teshik (eshik/deraza) ayirish, boshlanish siljishi, rulonlarga joylash (first-fit decreasing), polosa rulondan uzun bo'lsa ogohlantirish.
+- **Sinov katalogi** (avtomatik, PRO kirishi bilan): 11 plitka (O'zbekiston bozorida keng tarqalgan 100×300 … 600×1200) va 8 oboy
+  (rulon 1060/530 × 10050 mm). Nomlar umumiy, brend/SKU/narx TO'QILMAGAN; ko'rinish — protsedurali tekstura (`style`). Migratsiya `0004_seed_catalog`.
+  Superadmin API: `/admin/ar/materials/` (CRUD) — keyin VIDA Market mahsulotlari `source="market"` bilan shu yerga qo'shiladi.
+- **iOS:** katalog + Plitka/Oboy rejimi, teksturali chizish (UV: plitka katagi / oboy eni × naqsh qadami), oboy hisobi (polosa/rulon).
+- **Android:** planner'da katalog + oboy rejimi (aniq o'lchamli 2D).
+- **AI sessiya (backend):** `POST /ar/sessions/` (PRO + limitlar) va WebSocket `/ws/ar/sessions/<id>/` (autentifikatsiya, PRO qayta tekshiruv,
+  kamera roziligi, kadr tezligi cheklovi, o'lcham cheklovi, `unavailable` -> mijoz qo'lda rejimga o'tadi). Model serveri `ai_backend.NullBackend`
+  — NVIDIA GPU serveri manzili/protokoli aniq bo'lgach `AR_AI_BACKEND` orqali ulanadi.
+- Testlar: backend `ar_studio` 35 (WS testlari bilan), Swift unit 6, Flutter 108.
+
+**Qilinmaganlar:** real NVIDIA modeli ulanmagan (server yo'q); ARCore kamerasi yo'q; iOS AR teksturali oboy qurilmada sinalmagan;
+tekstura UV yo'nalishi/masshtabi qurilmada vizual tekshirilishi kerak; `ar_materials` haqiqiy PBR tekstura URL'lari hali ishlatilmaydi.
+
 ## 6. Ochiq qarorlar (hujjat §15)
 Yakuniy narx va sinov muddati, GPU limitlari, do'kon billing, material asset jarayoni, qo'llab-quvvatlanadigan qurilmalar ro'yxati.

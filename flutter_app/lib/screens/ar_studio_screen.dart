@@ -89,10 +89,6 @@ class _ARStudioScreenState extends State<ARStudioScreen> {
                   onTap: () => Navigator.of(context)
                       .push(MaterialPageRoute(builder: (_) => const TilePlannerScreen())),
                 ),
-                ListTile(
-                  leading: const Icon(Icons.view_week_rounded, color: AppColors.textSecondary),
-                  title: Text(loc.t('tls_wallpaper_soon'), style: const TextStyle(color: AppColors.textSecondary)),
-                ),
               ]),
             ),
             const SizedBox(height: 12),

@@ -46,6 +46,17 @@ final class TileStudioModel: ObservableObject {
         Swatch(id: "beige", color: UIColor(red: 0.80, green: 0.74, blue: 0.62, alpha: 1)),
     ]
 
+    enum Mode: String { case tile, wallpaper }
+    @Published var mode: Mode = .tile { didSet { recompute() } }
+    /// Katalogdan tanlangan material (tekstura/ko'rinish uchun). nil = oddiy rang rejimi.
+    @Published var tileMaterial: ARCatalogMaterial?
+    @Published var wallMaterial: ARCatalogMaterial?
+    @Published var rollW: Double = 1060 { didSet { recompute() } }
+    @Published var rollLen: Double = 10050 { didSet { recompute() } }
+    @Published var repeatMM: Double = 0 { didSet { recompute() } }
+    @Published var match: WallpaperMatch = .free { didSet { recompute() } }
+    @Published private(set) var wallLayout: WallpaperLayout?
+
     @Published var phase: Phase = .scanning
     @Published var trackingLimited = false
 
@@ -133,6 +144,24 @@ final class TileStudioModel: ObservableObject {
 
     func selectPreset(_ w: Double, _ h: Double) { tileW = w; tileH = h }
 
+    func apply(_ m: ARCatalogMaterial) {
+        if m.isTile {
+            tileMaterial = m
+            tileW = m.widthMm ?? tileW; tileH = m.heightMm ?? tileH
+            if let g = m.groutDefaultMm, g > 0 { groutMM = g }
+            if let q = m.packQty, q > 0 { packQty = q }
+            glossy = (m.finish == "glossy")
+            mode = .tile
+        } else if m.isWallpaper {
+            wallMaterial = m
+            rollW = m.widthMm ?? rollW; rollLen = m.rollLengthMm ?? rollLen
+            repeatMM = m.patternRepeatMm ?? 0
+            match = WallpaperMatch(rawValue: m.matchType ?? "free") ?? .free
+            mode = .wallpaper
+        }
+        bump()
+    }
+
     private func bump() { renderToken &+= 1 }
 
     private func regionPolygon() -> [P2]? {
@@ -143,6 +172,15 @@ final class TileStudioModel: ObservableObject {
 
     func recompute() {
         guard phase == .confirmed, let b = bounds else { bump(); return }
+        if mode == .wallpaper {
+            let spec = WallpaperSpec(rollWidthMM: rollW, rollLengthMM: rollLen, repeatMM: repeatMM, match: match)
+            let originX = centered ? (b.minX + b.maxX) / 2 - rollW / 2 : b.minX
+            let wl = SurfaceEngine.wallpaperLayout(surface: surface, holes: holes.map(\.rect), spec: spec, originX: originX + shiftX)
+            wallLayout = wl
+            bump()
+            return
+        }
+        wallLayout = nil
         let t = tile
         let cov: TileCoverage
         switch coverage {

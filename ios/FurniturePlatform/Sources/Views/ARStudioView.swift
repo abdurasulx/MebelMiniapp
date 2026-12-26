@@ -65,8 +65,6 @@ struct ARStudioView: View {
                     Button { showTiles = true } label: {
                         Label(locale.t("tls_open"), systemImage: "square.grid.3x3.fill")
                     }
-                    Label(locale.t("tls_wallpaper_soon"), systemImage: "rectangle.split.3x1.fill")
-                        .foregroundStyle(Color.textSecondary)
                 }
             }
 

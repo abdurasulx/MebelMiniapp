@@ -198,6 +198,13 @@ final class TileARViewController: UIViewController, ARSessionDelegate {
         let world = AnchorEntity(world: frame.origin)
         world.orientation = frame.orientation
 
+        if model.mode == .wallpaper, let wl = model.wallLayout {
+            renderWallpaper(wl, into: world)
+            arView.scene.addAnchor(world)
+            content = world
+            return
+        }
+
         // Chok qatlami (plitkalar ostida)
         if let grout = buildMesh(model.layout.groutPolygons.map { ($0, nil as (Double, Double)?, 0) }, y: 0.0003, uv: false) {
             var m = SimpleMaterial(color: model.groutColor, roughness: 0.9, isMetallic: false)
@@ -210,16 +217,27 @@ final class TileARViewController: UIViewController, ARSessionDelegate {
         let t = model.tile
         for p in model.layout.pieces {
             let shade = abs((p.col &* 73856093) ^ (p.row &* 19349663)) % 3
-            let ox = Double(p.col) * t.pitchX, oy = Double(p.row) * t.pitchY
+            let ox = model.layout.origin.x + Double(p.col) * t.pitchX, oy = model.layout.origin.y + Double(p.row) * t.pitchY
             groups[shade].append((p.polygon, (ox, oy), shade))
         }
         let base = model.tileColor
         let factors: [CGFloat] = [1.0, 0.965, 1.03]
+        let texture = model.tileMaterial.flatMap { textureResource(for: $0) }
         for (i, g) in groups.enumerated() where !g.isEmpty {
-            guard let mesh = buildMesh(g.map { ($0.polygon, $0.origin, $0.shade) }, y: 0.0012, uv: false) else { continue }
-            var mat = SimpleMaterial(color: shaded(base, factors[i]), roughness: model.glossy ? 0.12 : 0.65, isMetallic: false)
-            mat.faceCulling = .none
-            world.addChild(ModelEntity(mesh: mesh, materials: [mat]))
+            guard let mesh = buildMesh(g.map { ($0.polygon, $0.origin, $0.shade) }, y: 0.0012, uv: texture != nil,
+                                       cell: (t.footprintW, t.footprintH)) else { continue }
+            let rough: Float = model.glossy ? 0.12 : 0.65
+            if let texture {
+                var mat = PhysicallyBasedMaterial()
+                mat.baseColor = .init(tint: shaded(.white, factors[i]), texture: .init(texture))
+                mat.roughness = .init(floatLiteral: rough)
+                mat.faceCulling = .none
+                world.addChild(ModelEntity(mesh: mesh, materials: [mat]))
+            } else {
+                var mat = SimpleMaterial(color: shaded(base, factors[i]), roughness: .init(floatLiteral: rough), isMetallic: false)
+                mat.faceCulling = .none
+                world.addChild(ModelEntity(mesh: mesh, materials: [mat]))
+            }
         }
         arView.scene.addAnchor(world)
         content = world
@@ -232,15 +250,22 @@ final class TileARViewController: UIViewController, ARSessionDelegate {
     }
 
     /// (u, v) mm -> mahalliy (u, y, -v) metr. Barcha poligonlar qavariq: fan triangulyatsiya.
-    private func buildMesh(_ polys: [([P2], (Double, Double)?, Int)], y: Float, uv: Bool) -> MeshResource? {
+    /// `uv` yoqilsa: tekstura koordinatalari = (nuqta − bo'lak katak boshi) / katak o'lchami (plitka footprint'i yoki oboy eni × naqsh qadami).
+    private func buildMesh(_ polys: [([P2], (Double, Double)?, Int)], y: Float, uv: Bool,
+                           cell: (Double, Double) = (1, 1)) -> MeshResource? {
         var positions: [SIMD3<Float>] = []
         var normals: [SIMD3<Float>] = []
+        var uvs: [SIMD2<Float>] = []
         var indices: [UInt32] = []
-        for (poly, _, _) in polys where poly.count >= 3 {
+        for (poly, origin, _) in polys where poly.count >= 3 {
             let base = UInt32(positions.count)
             for p in poly {
                 positions.append(SIMD3<Float>(Float(p.x) * 0.001, y, -Float(p.y) * 0.001))
                 normals.append(SIMD3<Float>(0, 1, 0))
+                if uv {
+                    let ox = origin?.0 ?? 0, oy = origin?.1 ?? 0
+                    uvs.append(SIMD2<Float>(Float((p.x - ox) / cell.0), Float(1 - (p.y - oy) / cell.1)))
+                }
             }
             for k in 1..<(poly.count - 1) { indices += [base, base + UInt32(k), base + UInt32(k + 1)] }
         }
@@ -248,7 +273,49 @@ final class TileARViewController: UIViewController, ARSessionDelegate {
         var d = MeshDescriptor(name: "tiles")
         d.positions = MeshBuffer(positions)
         d.normals = MeshBuffer(normals)
+        if uv { d.textureCoordinates = MeshBuffer(uvs) }
         d.primitives = .triangles(indices)
         return try? MeshResource.generate(from: [d])
+    }
+
+    private var textureCache: [String: TextureResource] = [:]
+    private func textureResource(for m: ARCatalogMaterial) -> TextureResource? {
+        if let t = textureCache[m.id] { return t }
+        guard let img = ProceduralTexture.image(for: m),
+              let t = try? TextureResource.generate(from: img, withName: nil, options: .init(semantic: .color)) else { return nil }
+        textureCache[m.id] = t
+        return t
+    }
+
+    /// Oboy: har polosa o'z katagida (eni = rulon eni, balandligi = naqsh qadami yoki rulon eni). Teshiklar ustida bo'lak yo'q.
+    private func renderWallpaper(_ wl: WallpaperLayout, into world: AnchorEntity) {
+        let texture = model.wallMaterial.flatMap { textureResource(for: $0) }
+        let w = model.rollW
+        let rep = model.repeatMM > 0 ? model.repeatMM : model.rollW
+        // Har polosa: (x boshi) = originX + k*w; piece.polygon x-diapazoni bo'yicha aniqlanadi.
+        var items: [([P2], (Double, Double)?, Int)] = []
+        for p in wl.pieces {
+            let minX = p.polygon.map(\.x).min() ?? 0
+            let stripX = floor((minX + 1e-6 - wallOriginX()) / w) * w + wallOriginX()
+            items.append((p.polygon, (stripX, -p.phaseMM), p.strip))
+        }
+        guard let mesh = buildMesh(items, y: 0.0012, uv: texture != nil, cell: (w, rep)) else { return }
+        if let texture {
+            var mat = PhysicallyBasedMaterial()
+            mat.baseColor = .init(texture: .init(texture))
+            mat.roughness = .init(floatLiteral: 0.85)
+            mat.faceCulling = .none
+            world.addChild(ModelEntity(mesh: mesh, materials: [mat]))
+        } else {
+            var mat = SimpleMaterial(color: model.wallMaterial?.baseColor ?? .lightGray, roughness: 0.85, isMetallic: false)
+            mat.faceCulling = .none
+            world.addChild(ModelEntity(mesh: mesh, materials: [mat]))
+        }
+    }
+
+    private func wallOriginX() -> Double {
+        let xs = model.surface.map(\.x)
+        guard let lo = xs.min(), let hi = xs.max() else { return 0 }
+        return (model.centered ? (lo + hi) / 2 - model.rollW / 2 : lo) + model.shiftX
     }
 }

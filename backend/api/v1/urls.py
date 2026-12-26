@@ -58,12 +58,14 @@ from apps.likes.views import LikeViewSet
 from apps.notifications.views import NotificationViewSet
 from apps.orders.seller import SellerCatalogView, SellerOrdersView
 from apps.ar_studio.views import (
+    ARMaterialAdminViewSet,
     ARPlanAdminViewSet,
     ARSubscriptionAdminViewSet,
     BillingWebhookView,
     EntitlementView,
     MaterialListView,
     PlansView,
+    SessionCreateView,
     VerifyPurchaseView,
 )
 from apps.orders.views import DashboardMetricsView, FinanceSummaryView, OrderViewSet
@@ -159,6 +161,7 @@ router.register("attendance/workplaces", WorkplaceViewSet, basename="workplace")
 router.register("attendance/records", AttendanceRecordViewSet, basename="attendance-record")
 router.register("admin/app-versions", AppVersionViewSet, basename="app-version")
 router.register("admin/ar/plans", ARPlanAdminViewSet, basename="ar-plan-admin")
+router.register("admin/ar/materials", ARMaterialAdminViewSet, basename="ar-material-admin")
 router.register("admin/ar/subscriptions", ARSubscriptionAdminViewSet, basename="ar-subscription-admin")
 router.register("designs", DesignViewSet, basename="design")
 router.register("design-versions", DesignVersionViewSet, basename="design-version")
@@ -341,6 +344,7 @@ urlpatterns = [
     path("ar/entitlements/", EntitlementView.as_view(), name="ar-entitlements"),
     path("ar/plans/", PlansView.as_view(), name="ar-plans"),
     path("ar/materials/", MaterialListView.as_view(), name="ar-materials"),
+    path("ar/sessions/", SessionCreateView.as_view(), name="ar-session-create"),
     path("ar/subscriptions/verify/", VerifyPurchaseView.as_view(), name="ar-verify"),
     path("ar/billing/webhooks/<str:provider>/", BillingWebhookView.as_view(), name="ar-webhook"),
     path("seller/catalog/", SellerCatalogView.as_view(), name="seller-catalog"),

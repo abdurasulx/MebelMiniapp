@@ -133,7 +133,15 @@ class ARMaterial(BaseModel):
 
     kind = models.CharField(max_length=20, choices=Kind.choices)
     name = models.CharField(max_length=150)
+    brand = models.CharField(max_length=100, blank=True)
     sku = models.CharField(max_length=60, blank=True)
+    # Qayerdan: "test" — sinov katalogi (umumiy o'lchamlar, protsedurali tekstura); "market" — VIDA Market mahsuloti;
+    # "catalog" — superadmin qo'shgan haqiqiy material.
+    source = models.CharField(max_length=20, default="test")
+    # Protsedurali ko'rinish (tekstura fayli yo'q paytda ikkala platforma bir xil chizadi):
+    # {"pattern": "marble|wood|concrete|solid|brick|geometric|stripes|damask|diamond|clouds|leaves|speckle",
+    #  "base": "#RRGGBB", "accent": "#RRGGBB", "seed": 1, "scale": 1.0}. Haqiqiy `texture_urls` bo'lsa ustuvor.
+    style = models.JSONField(default=dict, blank=True)
     product = models.ForeignKey("products.Product", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     width_mm = models.PositiveIntegerField(default=0)
     height_mm = models.PositiveIntegerField(default=0)  # plitka uzunligi / taxta uzunligi
@@ -153,3 +161,22 @@ class ARMaterial(BaseModel):
 
     def __str__(self):
         return self.name
+
+
+class ARSession(BaseModel):
+    """AR Studio PRO sessiyasi (hisob: kadrlar, GPU vaqti). Server har kadrni render QILMAYDI — faqat yordamchi
+    segmentatsiya/depth uchun tanlangan keyframe'lar (rozilik bilan, saqlanmaydi)."""
+
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Faol"
+        ENDED = "ended", "Tugagan"
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="ar_sessions")
+    status = models.CharField(max_length=8, choices=Status.choices, default=Status.ACTIVE)
+    started_at = models.DateTimeField(default=timezone.now)
+    ended_at = models.DateTimeField(null=True, blank=True)
+    frames = models.PositiveIntegerField(default=0)
+    gpu_ms = models.PositiveBigIntegerField(default=0)
+
+    class Meta:
+        ordering = ("-started_at",)

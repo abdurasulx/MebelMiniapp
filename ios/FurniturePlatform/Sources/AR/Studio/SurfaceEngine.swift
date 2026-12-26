@@ -62,6 +62,8 @@ struct TileLayout {
     let pieces: [TilePiece]
     /// Chok qatlami: har plitka "katagi" (plitka + chok qadami) shu tartibda kesilgan; plitkalar ostida chiziladi.
     var groutPolygons: [[P2]] = []
+    /// Grid boshlanish nuqtasi (tekstura koordinatalari uchun).
+    var origin: P2 = P2(x: 0, y: 0)
     let fullTiles: Int
     let cutTiles: Int
     var totalTiles: Int { fullTiles + cutTiles }
@@ -210,7 +212,7 @@ enum SurfaceEngine {
             return acc + self.area(clipped)
         }
         let net = max(self.area(area) - holesArea, 0)
-        return TileLayout(pieces: pieces, groutPolygons: grout, fullTiles: fullKeys.count, cutTiles: cutKeys.count,
+        return TileLayout(pieces: pieces, groutPolygons: grout, origin: origin, fullTiles: fullKeys.count, cutTiles: cutKeys.count,
                           netAreaMM2: net, tileAreaMM2: pieces.reduce(0) { $0 + $1.areaMM2 })
     }
 

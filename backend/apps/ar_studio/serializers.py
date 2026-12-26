@@ -75,7 +75,20 @@ class ARMaterialSerializer(serializers.ModelSerializer):
     class Meta:
         model = ARMaterial
         fields = (
-            "id", "kind", "name", "sku", "width_mm", "height_mm", "roll_length_mm", "pattern_repeat_mm",
-            "pattern_offset_mm", "match_type", "grout_default_mm", "texture_urls", "finish", "pack_qty",
-            "price_unit",
+            "id", "kind", "name", "brand", "sku", "source", "style", "width_mm", "height_mm", "roll_length_mm",
+            "pattern_repeat_mm", "pattern_offset_mm", "match_type", "grout_default_mm", "texture_urls", "finish",
+            "pack_qty", "price_unit",
         )
+
+
+class ARMaterialAdminSerializer(ARMaterialSerializer):
+    class Meta(ARMaterialSerializer.Meta):
+        fields = ARMaterialSerializer.Meta.fields + ("is_active", "product")
+
+    def validate(self, data):
+        kind = data.get("kind", getattr(self.instance, "kind", None))
+        if kind == "tile" and not (data.get("width_mm", getattr(self.instance, "width_mm", 0)) and data.get("height_mm", getattr(self.instance, "height_mm", 0))):
+            raise serializers.ValidationError("Plitka uchun eni va bo'yi (mm) kerak")
+        if kind == "wallpaper" and not (data.get("width_mm", getattr(self.instance, "width_mm", 0)) and data.get("roll_length_mm", getattr(self.instance, "roll_length_mm", 0))):
+            raise serializers.ValidationError("Oboy uchun rulon eni va uzunligi (mm) kerak")
+        return data

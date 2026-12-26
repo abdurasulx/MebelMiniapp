@@ -76,6 +76,8 @@ targets:
       - path: UnitTests
       - path: ../../docs/ar_engine_fixtures.json
         buildPhase: resources
+      - path: ../../docs/ar_wallpaper_fixtures.json
+        buildPhase: resources
     dependencies:
       - target: VidaMarket
     settings:

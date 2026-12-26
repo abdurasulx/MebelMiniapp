@@ -5,6 +5,7 @@ struct TileStudioView: View {
     @EnvironmentObject private var locale: LocaleStore
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model = TileStudioModel()
+    @StateObject private var catalog = ARCatalogStore()
     @State private var showSheet = false
 
     var body: some View {
@@ -40,10 +41,11 @@ struct TileStudioView: View {
             .padding(12)
         }
         .sheet(isPresented: $showSheet) {
-            TileSettingsSheet(model: model).environmentObject(locale)
+            TileSettingsSheet(model: model, catalog: catalog).environmentObject(locale)
                 .presentationDetents([.fraction(0.45), .large])
                 .presentationBackgroundInteraction(.enabled(upThrough: .fraction(0.45)))
         }
+        .task { await catalog.load() }
         .statusBarHidden()
     }
 
@@ -59,7 +61,13 @@ struct TileStudioView: View {
     private var summaryBar: some View {
         Button { showSheet = true } label: {
             VStack(spacing: 6) {
-                if let e = model.estimate {
+                if model.mode == .wallpaper, let w = model.wallLayout {
+                    HStack(spacing: 14) {
+                        stat(locale.t("tls_net_area"), String(format: "%.2f m²", w.netAreaMM2 / 1_000_000))
+                        stat(locale.t("tls_strips"), "\(w.stripCount)")
+                        stat(locale.t("tls_rolls"), "\(w.rolls)")
+                    }
+                } else if let e = model.estimate {
                     HStack(spacing: 14) {
                         stat(locale.t("tls_net_area"), String(format: "%.2f m²", e.netAreaM2))
                         stat(locale.t("tls_tiles_total"), "\(model.layout.totalTiles)")
@@ -88,14 +96,16 @@ struct TileStudioView: View {
 
 private struct TileSettingsSheet: View {
     @ObservedObject var model: TileStudioModel
+    @ObservedObject var catalog: ARCatalogStore
     @EnvironmentObject private var locale: LocaleStore
     @Environment(\.dismiss) private var dismiss
-    @State private var tab = Tab.material
+    @State private var tab = Tab.catalog
 
-    enum Tab: CaseIterable { case material, layout, openings, calc }
+    enum Tab: CaseIterable { case catalog, material, layout, openings, calc }
 
     private func title(_ t: Tab) -> String {
         switch t {
+        case .catalog: return locale.t("tls_catalog")
         case .material: return locale.t("tls_size").components(separatedBy: " (").first ?? "—"
         case .layout: return locale.t("tls_coverage")
         case .openings: return locale.t("tls_holes").components(separatedBy: " (").first ?? "—"
@@ -106,6 +116,11 @@ private struct TileSettingsSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
+                Picker("", selection: $model.mode) {
+                    Text(locale.t("tls_mode_tile")).tag(TileStudioModel.Mode.tile)
+                    Text(locale.t("tls_mode_wallpaper")).tag(TileStudioModel.Mode.wallpaper)
+                }
+                .pickerStyle(.segmented).padding(.horizontal).padding(.top, 8)
                 Picker("", selection: $tab) {
                     ForEach(Tab.allCases, id: \.self) { Text(title($0)).tag($0) }
                 }
@@ -113,10 +128,11 @@ private struct TileSettingsSheet: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         switch tab {
-                        case .material: materialTab
+                        case .catalog: catalogTab
+                        case .material: model.mode == .wallpaper ? AnyView(wallpaperTab) : AnyView(materialTab)
                         case .layout: layoutTab
                         case .openings: openingsTab
-                        case .calc: calcTab
+                        case .calc: model.mode == .wallpaper ? AnyView(wallCalcTab) : AnyView(calcTab)
                         }
                     }
                     .padding()
@@ -125,6 +141,81 @@ private struct TileSettingsSheet: View {
             .navigationTitle(locale.t("tls_title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(locale.t("tls_done")) { dismiss() } } }
+        }
+    }
+
+    // MARK: Katalog
+    private var catalogTab: some View {
+        let items = model.mode == .wallpaper ? catalog.wallpapers() : catalog.tiles()
+        let selected = model.mode == .wallpaper ? model.wallMaterial?.id : model.tileMaterial?.id
+        return VStack(alignment: .leading, spacing: 12) {
+            if items.isEmpty {
+                Text(catalog.isLoading ? "…" : locale.t("tls_catalog_empty")).font(.footnote).foregroundStyle(Color.textSecondary)
+            } else {
+                Text(locale.t("tls_catalog_test")).font(.footnote).foregroundStyle(Color.textSecondary)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 10)], spacing: 10) {
+                    ForEach(items) { m in
+                        Button { model.apply(m) } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                RoundedRectangle(cornerRadius: 10).fill(Color(m.baseColor))
+                                    .overlay(textureThumb(m).clipShape(RoundedRectangle(cornerRadius: 10)))
+                                    .frame(height: 72)
+                                Text(m.name).font(.caption.bold()).foregroundStyle(Color.textPrimary).lineLimit(2).multilineTextAlignment(.leading)
+                                Text(m.sizeLabel).font(.caption2).foregroundStyle(Color.textSecondary)
+                            }
+                            .padding(6)
+                            .background(RoundedRectangle(cornerRadius: 12).stroke(selected == m.id ? Color.brand : Color.appBorder, lineWidth: selected == m.id ? 3 : 1))
+                        }.buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func textureThumb(_ m: ARCatalogMaterial) -> some View {
+        if let cg = ProceduralTexture.image(for: m, size: 160) {
+            Image(decorative: cg, scale: 1).resizable().scaledToFill()
+        }
+    }
+
+    // MARK: Oboy
+    private var wallpaperTab: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            section(locale.t("tls_roll_size")) {
+                HStack {
+                    numberField(locale.t("tls_width"), $model.rollW)
+                    numberField(locale.t("tls_height"), $model.rollLen)
+                }
+            }
+            section(locale.t("tls_match")) {
+                Picker("", selection: $model.match) {
+                    Text(locale.t("tls_match_free")).tag(WallpaperMatch.free)
+                    Text(locale.t("tls_match_straight")).tag(WallpaperMatch.straight)
+                    Text(locale.t("tls_match_offset")).tag(WallpaperMatch.offset)
+                }.pickerStyle(.segmented)
+                if model.match != .free { numberField(locale.t("tls_repeat"), $model.repeatMM) }
+            }
+            section(locale.t("tls_start")) {
+                Toggle(locale.t("tls_center"), isOn: $model.centered).tint(Color.brand)
+                HStack(spacing: 8) {
+                    nudge("◀︎") { model.shiftX -= 10 }
+                    nudge("▶︎") { model.shiftX += 10 }
+                    Text("\(Int(model.shiftX))").font(.footnote.monospacedDigit()).foregroundStyle(Color.textSecondary).frame(minWidth: 50)
+                    nudge("0") { model.shiftX = 0 }
+                }
+            }
+        }
+    }
+
+    private var wallCalcTab: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let w = model.wallLayout {
+                row(locale.t("tls_net_area"), String(format: "%.2f m²", w.netAreaMM2 / 1_000_000))
+                row(locale.t("tls_strips"), "\(w.stripCount)")
+                row(locale.t("tls_rolls"), "\(w.rolls)", bold: true)
+                if w.oversize { Label(locale.t("tls_oversize"), systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.orange) }
+            }
+            Text(locale.t("tls_note")).font(.footnote).foregroundStyle(Color.textSecondary)
         }
     }
 

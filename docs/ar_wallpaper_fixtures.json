@@ -1,0 +1,54 @@
+{
+  "_comment": "Oboy engine umumiy fixture'lari (iOS Swift va Android Dart bir xil natija berishi shart). Birlik: mm.",
+  "cases": [
+    {
+      "name": "devor 4000x2500, rulon 530x10050, naqshsiz (free)",
+      "surface": [[0,0],[4000,0],[4000,2500],[0,2500]], "holes": [],
+      "roll": {"w": 530, "len": 10050, "repeat": 0, "match": "free", "trim": 50},
+      "originX": 0,
+      "expect": {"strips": 8, "rolls": 3, "stripLengths": [2550,2550,2550,2550,2550,2550,2550,2550], "netAreaMM2": 10000000}
+    },
+    {
+      "name": "naqsh 640 straight match: polosa uzunligi naqsh qadamiga yaxlitlanadi (2560)",
+      "surface": [[0,0],[4000,0],[4000,2500],[0,2500]], "holes": [],
+      "roll": {"w": 530, "len": 10050, "repeat": 640, "match": "straight", "trim": 50},
+      "originX": 0,
+      "expect": {"strips": 8, "rolls": 3, "stripLengths": [2560,2560,2560,2560,2560,2560,2560,2560]}
+    },
+    {
+      "name": "offset match: toq polosalar +320 (yarim qadam) — 2880",
+      "surface": [[0,0],[4000,0],[4000,2500],[0,2500]], "holes": [],
+      "roll": {"w": 530, "len": 10050, "repeat": 640, "match": "offset", "trim": 50},
+      "originX": 0,
+      "expect": {"strips": 8, "rolls": 3, "stripLengths": [2560,2880,2560,2880,2560,2880,2560,2880]}
+    },
+    {
+      "name": "keng rulon 1060: 4 polosa, 2 rulon",
+      "surface": [[0,0],[4000,0],[4000,2500],[0,2500]], "holes": [],
+      "roll": {"w": 1060, "len": 10050, "repeat": 0, "match": "free", "trim": 50},
+      "originX": 0,
+      "expect": {"strips": 4, "rolls": 2}
+    },
+    {
+      "name": "eshikli devor 3180x2500: sof maydon teshikni ayiradi, 3 polosa 1 rulon",
+      "surface": [[0,0],[3180,0],[3180,2500],[0,2500]], "holes": [[1060,0,1960,2100]],
+      "roll": {"w": 1060, "len": 10050, "repeat": 0, "match": "free", "trim": 50},
+      "originX": 0,
+      "expect": {"strips": 3, "rolls": 1, "netAreaMM2": 6060000}
+    },
+    {
+      "name": "boshlanish nuqtasi siljishi (-200): qo'shimcha chetki polosa",
+      "surface": [[0,0],[2120,0],[2120,2500],[0,2500]], "holes": [],
+      "roll": {"w": 1060, "len": 10050, "repeat": 0, "match": "free", "trim": 50},
+      "originX": -200,
+      "expect": {"strips": 3, "rolls": 1}
+    },
+    {
+      "name": "polosa rulondan uzun (12 m devor): ulash kerak",
+      "surface": [[0,0],[1060,0],[1060,12000],[0,12000]], "holes": [],
+      "roll": {"w": 1060, "len": 10050, "repeat": 0, "match": "free", "trim": 50},
+      "originX": 0,
+      "expect": {"strips": 1, "rolls": 2, "oversize": true}
+    }
+  ]
+}

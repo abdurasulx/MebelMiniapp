@@ -1,13 +1,15 @@
+import asyncio
 from datetime import timedelta
 from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.utils import timezone
+from django.test import TransactionTestCase
 from rest_framework.test import APITestCase
 
 from . import billing, services
-from .models import ARMaterial, ARPlan, ARSubscription
+from .models import ARMaterial, ARPlan, ARSession, ARSubscription
 
 User = get_user_model()
 
@@ -216,3 +218,151 @@ class BillingReadinessTests(APITestCase):
         ARSubscription.objects.filter(pk=sub.pk).update(expires_at=timezone.now() - timedelta(minutes=1))
         call_command("expire_ar_subscriptions")
         self.assertEqual(ARSubscription.objects.get(pk=sub.pk).status, "expired")
+
+
+class CatalogTests(APITestCase):
+    """PRO foydalanuvchi kirishi bilan plitka va oboy katalogi avtomatik mavjud (sinov katalogi seed)."""
+
+    def setUp(self):
+        self.user = mk("cat@ar.uz")
+        self.admin = mk("catadmin@ar.uz", role=User.Role.PLATFORM_ADMIN)
+
+    def test_seeded_catalog_has_tiles_and_wallpapers_for_pro(self):
+        services.grant(self.user, days=3)
+        self.client.force_authenticate(self.user)
+        data = self.client.get("/api/v1/ar/materials/").data
+        kinds = {m["kind"] for m in data}
+        self.assertEqual(kinds, {"tile", "wallpaper"})
+        self.assertGreaterEqual(len([m for m in data if m["kind"] == "tile"]), 10)
+        self.assertGreaterEqual(len([m for m in data if m["kind"] == "wallpaper"]), 8)
+        self.assertTrue(all(m["source"] == "test" for m in data))
+        self.assertTrue(all(m["style"].get("pattern") for m in data))
+
+    def test_kind_filter_and_dimensions_are_physical(self):
+        services.grant(self.user, days=3)
+        self.client.force_authenticate(self.user)
+        walls = self.client.get("/api/v1/ar/materials/?kind=wallpaper").data
+        self.assertTrue(all(w["roll_length_mm"] == 10050 and w["width_mm"] in (530, 1060) for w in walls))
+        tiles = self.client.get("/api/v1/ar/materials/?kind=tile").data
+        self.assertIn((600, 600), {(t["width_mm"], t["height_mm"]) for t in tiles})
+        self.assertIn((300, 600), {(t["width_mm"], t["height_mm"]) for t in tiles})
+
+    def test_non_pro_gets_no_catalog(self):
+        self.client.force_authenticate(self.user)
+        self.assertEqual(self.client.get("/api/v1/ar/materials/").status_code, 403)
+
+    def test_admin_manages_materials_later_market_products(self):
+        self.client.force_authenticate(self.admin)
+        r = self.client.post("/api/v1/admin/ar/materials/", {
+            "kind": "tile", "name": "Market plitka", "source": "market", "width_mm": 300, "height_mm": 600, "pack_qty": 8,
+        }, format="json")
+        self.assertEqual(r.status_code, 201, r.data)
+        bad = self.client.post("/api/v1/admin/ar/materials/", {"kind": "wallpaper", "name": "x", "width_mm": 530}, format="json")
+        self.assertEqual(bad.status_code, 400)  # rulon uzunligi kerak
+        self.client.force_authenticate(self.user)
+        self.assertEqual(self.client.get("/api/v1/admin/ar/materials/").status_code, 403)
+
+
+class AISessionTests(APITestCase):
+    def setUp(self):
+        self.user = mk("ai@ar.uz")
+
+    def test_session_requires_pro(self):
+        self.client.force_authenticate(self.user)
+        self.assertEqual(self.client.post("/api/v1/ar/sessions/").status_code, 403)
+
+    def test_session_limits(self):
+        services.grant(self.user, days=3)
+        self.client.force_authenticate(self.user)
+        self.assertEqual(self.client.post("/api/v1/ar/sessions/").status_code, 201)
+        self.assertEqual(self.client.post("/api/v1/ar/sessions/").status_code, 201)
+        r = self.client.post("/api/v1/ar/sessions/")  # default: bir vaqtda 2 ta
+        self.assertEqual(r.status_code, 429)
+        self.assertEqual(r.data["code"], "AR_SESSION_LIMIT")
+
+
+class AISessionWebSocketTests(TransactionTestCase):
+    """WS: autentifikatsiya, PRO huquqi, rozilik, rate-limit va AI uzilganda `unavailable`."""
+
+    def _setup(self, pro=True):
+        user = mk("ws@ar.uz")
+        if pro:
+            services.grant(user, days=3)
+        session = ARSession.objects.create(user=user)
+        return user, session
+
+    def _communicator(self, user, session):
+        from channels.testing import WebsocketCommunicator
+
+        from apps.ar_studio.consumers import ARSessionConsumer
+
+        comm = WebsocketCommunicator(ARSessionConsumer.as_asgi(), f"/ws/ar/sessions/{session.id}/")
+        comm.scope["user"] = user
+        comm.scope["url_route"] = {"kwargs": {"session_id": str(session.id)}}
+        return comm
+
+    def test_anonymous_is_rejected(self):
+        from channels.testing import WebsocketCommunicator
+        from django.contrib.auth.models import AnonymousUser
+
+        from apps.ar_studio.consumers import ARSessionConsumer
+
+        async def run():
+            comm = WebsocketCommunicator(ARSessionConsumer.as_asgi(), "/ws/ar/sessions/00000000-0000-0000-0000-000000000000/")
+            comm.scope["user"] = AnonymousUser()
+            comm.scope["url_route"] = {"kwargs": {"session_id": "00000000-0000-0000-0000-000000000000"}}
+            connected, code = await comm.connect()
+            self.assertFalse(connected)
+
+        asyncio.run(run())
+
+    def test_non_pro_gets_pro_required(self):
+        user, session = self._setup(pro=False)
+
+        async def run():
+            comm = self._communicator(user, session)
+            connected, _ = await comm.connect()
+            self.assertTrue(connected)
+            msg = await comm.receive_json_from()
+            self.assertEqual(msg["code"], "AR_PRO_REQUIRED")
+            await comm.disconnect()
+
+        asyncio.run(run())
+
+    def test_frame_flow_consent_ratelimit_and_unavailable(self):
+        user, session = self._setup()
+
+        async def run():
+            comm = self._communicator(user, session)
+            connected, _ = await comm.connect()
+            self.assertTrue(connected)
+            # Rozilik yo'q — kadr rad etiladi
+            await comm.send_json_to({"type": "frame", "frame_id": 1, "image_b64": "x"})
+            self.assertEqual((await comm.receive_json_from())["code"], "CONSENT_REQUIRED")
+            await comm.send_json_to({"type": "consent", "camera": True})
+            await comm.send_json_to({"type": "frame", "frame_id": 2, "image_b64": "x"})
+            r = await comm.receive_json_from()
+            self.assertEqual((r["type"], r["frame_id"]), ("unavailable", 2))  # AI serveri sozlanmagan -> manual rejim
+            await comm.send_json_to({"type": "frame", "frame_id": 3, "image_b64": "x"})  # darhol: rate limit
+            self.assertEqual((await comm.receive_json_from())["code"], "RATE_LIMIT")
+            await comm.disconnect()
+
+        asyncio.run(run())
+        session.refresh_from_db()
+        self.assertEqual(session.status, "ended")
+        self.assertEqual(session.frames, 1)
+
+    def test_subscription_revoked_mid_session_closes_stream(self):
+        user, session = self._setup()
+
+        async def run():
+            comm = self._communicator(user, session)
+            await comm.connect()
+            await comm.send_json_to({"type": "consent", "camera": True})
+            from asgiref.sync import sync_to_async
+            await sync_to_async(lambda: [services.cancel(s) for s in ARSubscription.objects.filter(user=user)])()
+            await comm.send_json_to({"type": "frame", "frame_id": 9, "image_b64": "x"})
+            self.assertEqual((await comm.receive_json_from())["code"], "AR_PRO_REQUIRED")
+            await comm.disconnect()
+
+        asyncio.run(run())
