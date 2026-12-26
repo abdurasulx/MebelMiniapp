@@ -37,6 +37,10 @@ struct PlacedLayer: Identifiable {
     let title: String
     let netAreaM2: Double
     let summary: String
+    let saved: SavedLayer
+    let orderQty: Int
+    let unit: String          // "pcs" | "rolls"
+    let unitPrice: Int?
 }
 
 /// AR Studio PRO — plitka rejimi holati va hisob-kitobi. UI va AR ko'rinish shu modelga qaraydi.
@@ -146,6 +150,7 @@ final class TileStudioModel: ObservableObject {
         shiftX = 0; shiftY = 0
         phase = .confirmed
         recompute()
+        replayPendingIfNeeded()
     }
 
     func resetSurface() {
@@ -252,13 +257,16 @@ final class TileStudioModel: ObservableObject {
     func commit() {
         guard canCommit, let r = currentRender() else { return }
         let name = (mode == .wallpaper ? wallMaterial?.name : tileMaterial?.name) ?? (mode == .wallpaper ? "Oboy" : "Plitka")
+        let saved = snapshotLayer()
         if mode == .wallpaper, let w = wallLayout {
             layers.append(PlacedLayer(render: r, title: name, netAreaM2: w.netAreaMM2 / 1_000_000,
-                                      summary: "\(w.stripCount) / \(w.rolls)"))
+                                      summary: "\(w.stripCount) / \(w.rolls)", saved: saved, orderQty: w.rolls, unit: "rolls",
+                                      unitPrice: wallMaterial?.priceUnit))
         } else {
             let e = SurfaceEngine.estimate(layout, tile: tile, wastePercent: wastePercent, packQty: packQty)
             layers.append(PlacedLayer(render: r, title: name, netAreaM2: e.netAreaM2,
-                                      summary: "\(layout.totalTiles) / \(e.orderTiles)"))
+                                      summary: "\(layout.totalTiles) / \(e.orderTiles)", saved: saved, orderQty: e.orderTiles,
+                                      unit: "pcs", unitPrice: tileMaterial?.priceUnit))
         }
         start = nil
         recompute()
@@ -269,6 +277,86 @@ final class TileStudioModel: ObservableObject {
         guard !layers.isEmpty else { return }
         layers.removeLast()
         bump()
+    }
+
+    // MARK: - Loyiha: saqlash / tiklash / smeta
+
+    private func snapshotLayer() -> SavedLayer {
+        SavedLayer(mode: mode.rawValue, materialId: (mode == .wallpaper ? wallMaterial : tileMaterial)?.id,
+                   tileW: tileW, tileH: tileH, rotation: rotation, groutMm: groutMM, direction: direction.rawValue,
+                   startX: start?.x ?? 0, startY: start?.y ?? 0, rollW: rollW, rollLen: rollLen, repeatMm: repeatMM,
+                   match: match.rawValue, glossy: glossy, tileColorId: tileColorID, groutColorId: groutColorID,
+                   waste: wastePercent, packQty: packQty)
+    }
+
+    func projectData() -> ProjectData {
+        ProjectData(layers: layers.map(\.saved), surface: surface.map { [$0.x, $0.y] },
+                    holes: holes.map { [$0.rect.x0, $0.rect.y0, $0.rect.x1, $0.rect.y1, $0.name == "door" ? 1 : 0] })
+    }
+
+    /// Smeta: har qatlam uchun sof maydon, buyurtma miqdori va (narx belgilangan bo'lsa) taxminiy narx.
+    func projectEstimate() -> ProjectEstimate {
+        let lines = layers.map { l -> ProjectEstimate.Line in
+            ProjectEstimate.Line(title: l.title, areaM2: (l.netAreaM2 * 100).rounded() / 100, qty: l.orderQty, unit: l.unit,
+                                 cost: (l.unitPrice ?? 0) > 0 ? l.orderQty * (l.unitPrice ?? 0) : nil)
+        }
+        let costs = lines.compactMap(\.cost)
+        return ProjectEstimate(netAreaM2: (layers.reduce(0) { $0 + $1.netAreaM2 } * 100).rounded() / 100, lines: lines,
+                               totalCost: costs.isEmpty ? nil : costs.reduce(0, +))
+    }
+
+    /// Loyihani ochish: katalog materiallari + teshiklar tiklanadi; qatlamlar yangi tasdiqlangan yuzada qayta quriladi
+    /// (AR yuzasi saqlanmaydi — xona qayta skanerlanadi).
+    @Published private(set) var pendingReplay: [SavedLayer] = []
+    var catalogLookup: [String: ARCatalogMaterial] = [:]
+
+    func openProject(_ d: ProjectData) {
+        resetSurface()
+        pendingReplay = d.layers
+        pendingHoles = d.holes
+    }
+    private var pendingHoles: [[Double]] = []
+
+    func replayPendingIfNeeded() {
+        guard phase == .confirmed, !pendingReplay.isEmpty else { return }
+        let saved = pendingReplay
+        let holeSets = pendingHoles
+        pendingReplay = []; pendingHoles = []
+        holes = holeSets.compactMap { h in
+            h.count >= 5 ? Hole(name: h[4] == 1 ? "door" : "window", rect: Rect2(x0: h[0], y0: h[1], x1: h[2], y1: h[3])) : nil
+        }
+        for sl in saved {
+            if let id = sl.materialId, let m = catalogLookup[id] { apply(m) }
+            mode = Mode(rawValue: sl.mode) ?? .tile
+            tileW = sl.tileW; tileH = sl.tileH; rotation = sl.rotation; groutMM = sl.groutMm
+            direction = Direction(rawValue: sl.direction) ?? .vertical
+            rollW = sl.rollW; rollLen = sl.rollLen; repeatMM = sl.repeatMm; match = WallpaperMatch(rawValue: sl.match) ?? .free
+            glossy = sl.glossy; tileColorID = sl.tileColorId; groutColorID = sl.groutColorId
+            wastePercent = sl.waste; packQty = sl.packQty
+            _ = setStartForReplay(P2(x: sl.startX, y: sl.startY))
+            commit()
+        }
+    }
+
+    private func setStartForReplay(_ p: P2) -> Bool {
+        guard isValidStart(p) else { return false }
+        start = p
+        recompute()
+        return true
+    }
+
+    /// Ulashish uchun matnli smeta (tilga mos sarlavhalar `locale` orqali tashqarida beriladi).
+    func shareText(title: String, areaLabel: String, costLabel: String, pcs: String, rolls: String) -> String {
+        let e = projectEstimate()
+        var out = "\(title)\n"
+        for l in e.lines {
+            out += "• \(l.title): \(String(format: "%.2f", l.areaM2)) m² — \(l.qty) \(l.unit == "rolls" ? rolls : pcs)"
+            if let c = l.cost { out += " (≈ \(c) UZS)" }
+            out += "\n"
+        }
+        out += "\(areaLabel): \(String(format: "%.2f", e.netAreaM2)) m²"
+        if let t = e.totalCost { out += "\n\(costLabel): \(t) UZS" }
+        return out
     }
 
     func currentRender() -> LayerRender? {

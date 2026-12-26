@@ -6,6 +6,7 @@ struct TileStudioView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model = TileStudioModel()
     @StateObject private var catalog = ARCatalogStore()
+    @StateObject private var projects = ARProjectStore()
     @State private var showSheet = false
     @State private var rejected = false
 
@@ -50,11 +51,15 @@ struct TileStudioView: View {
             .padding(12)
         }
         .sheet(isPresented: $showSheet) {
-            TileSettingsSheet(model: model, catalog: catalog).environmentObject(locale)
+            TileSettingsSheet(model: model, catalog: catalog, projects: projects).environmentObject(locale)
                 .presentationDetents([.fraction(0.45), .large])
                 .presentationBackgroundInteraction(.enabled(upThrough: .fraction(0.45)))
         }
-        .task { await catalog.load() }
+        .task {
+            await catalog.load()
+            model.catalogLookup = Dictionary(uniqueKeysWithValues: catalog.materials.map { ($0.id, $0) })
+            await projects.load()
+        }
         .onChange(of: model.rejectToken) { _, _ in
             rejected = true
             Task { try? await Task.sleep(nanoseconds: 1_800_000_000); rejected = false }
@@ -163,15 +168,19 @@ struct TileStudioView: View {
 private struct TileSettingsSheet: View {
     @ObservedObject var model: TileStudioModel
     @ObservedObject var catalog: ARCatalogStore
+    @ObservedObject var projects: ARProjectStore
+    @State private var projectName = ""
+    @State private var saveNote: String?
     @EnvironmentObject private var locale: LocaleStore
     @Environment(\.dismiss) private var dismiss
     @State private var tab = Tab.catalog
 
-    enum Tab: CaseIterable { case catalog, material, openings, calc }
+    enum Tab: CaseIterable { case catalog, material, openings, calc, projects }
 
     private func title(_ t: Tab) -> String {
         switch t {
         case .catalog: return locale.t("tls_catalog")
+        case .projects: return locale.t("tls_projects")
         case .material: return locale.t("tls_size").components(separatedBy: " (").first ?? "—"
         case .openings: return locale.t("tls_holes").components(separatedBy: " (").first ?? "—"
         case .calc: return locale.t("tls_calc")
@@ -194,6 +203,7 @@ private struct TileSettingsSheet: View {
                     VStack(alignment: .leading, spacing: 16) {
                         switch tab {
                         case .catalog: catalogTab
+                        case .projects: projectsTab
                         case .material: model.mode == .wallpaper ? AnyView(wallpaperTab) : AnyView(materialTab)
                         case .openings: openingsTab
                         case .calc: model.mode == .wallpaper ? AnyView(wallCalcTab) : AnyView(calcTab)
@@ -205,6 +215,55 @@ private struct TileSettingsSheet: View {
             .navigationTitle(locale.t("tls_title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(locale.t("tls_done")) { dismiss() } } }
+        }
+    }
+
+    // MARK: Loyihalar
+    private var projectsTab: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if !model.layers.isEmpty {
+                section(locale.t("tls_project_name")) {
+                    TextField(locale.t("tls_project_name"), text: $projectName)
+                        .padding(10).background(Color.appBackgroundAlt, in: RoundedRectangle(cornerRadius: 10))
+                    HStack {
+                        Button(locale.t("tls_save")) {
+                            let name = projectName.trimmingCharacters(in: .whitespaces)
+                            Task {
+                                let ok = await projects.save(name: name.isEmpty ? locale.t("tls_estimate_title") : name,
+                                                             data: model.projectData(), estimate: model.projectEstimate(),
+                                                             materialId: model.layers.last?.saved.materialId)
+                                saveNote = ok ? locale.t("tls_saved") : projects.errorText
+                                if ok { projectName = "" }
+                            }
+                        }.buttonStyle(.borderedProminent).tint(Color.brand)
+                        ShareLink(item: model.shareText(title: locale.t("tls_estimate_title"), areaLabel: locale.t("tls_net_area"),
+                                                        costLabel: locale.t("tls_cost"), pcs: locale.t("tls_pcs"), rolls: locale.t("tls_rolls"))) {
+                            Label(locale.t("tls_share"), systemImage: "square.and.arrow.up")
+                        }
+                    }
+                    if let n = saveNote { Text(n).font(.footnote).foregroundStyle(Color.textSecondary) }
+                }
+            }
+            if projects.projects.isEmpty {
+                Text(locale.t("tls_projects_empty")).font(.footnote).foregroundStyle(Color.textSecondary)
+            }
+            ForEach(projects.projects) { p in
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(p.name).font(.subheadline.bold())
+                        Text(String(format: "%.2f m² · %d", p.estimate.netAreaM2, p.data.layers.count))
+                            .font(.caption).foregroundStyle(Color.textSecondary)
+                    }
+                    Spacer()
+                    Button(locale.t("tls_load")) {
+                        model.openProject(p.data)
+                        saveNote = locale.t("tls_rescan_hint")
+                        dismiss()
+                    }.buttonStyle(.bordered)
+                    Button(role: .destructive) { Task { await projects.delete(p) } } label: { Image(systemName: "trash") }
+                }
+                .padding(12).background(Color.appBackgroundAlt, in: RoundedRectangle(cornerRadius: 12))
+            }
         }
     }
 

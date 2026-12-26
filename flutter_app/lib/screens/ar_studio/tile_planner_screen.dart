@@ -4,6 +4,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
+import '../../api_client.dart';
 import '../../ar_engine/catalog.dart';
 import '../../ar_engine/surface_engine.dart';
 import '../../ar_engine/wallpaper_engine.dart';
@@ -36,6 +38,9 @@ class _Placed {
   final ARCatalogMaterial? material;
   final Color tileColor, groutColor, wallBase, wallAccent;
   final double rollW, repeat, originX;
+  final P2 start;
+  final _Dir direction;
+  final int orderQty;
   _Placed(
       this.title,
       this.tiles,
@@ -48,7 +53,10 @@ class _Placed {
       this.wallAccent,
       this.rollW,
       this.repeat,
-      this.originX);
+      this.originX,
+      this.start,
+      this.direction,
+      this.orderQty);
   double get areaM2 => (wall?.netAreaMM2 ?? tiles?.netAreaMM2 ?? 0) / 1e6;
 }
 
@@ -89,6 +97,165 @@ class _TilePlannerScreenState extends State<TilePlannerScreen> {
   _Dir direction = _Dir.vertical;
   final holes = <_Hole>[];
 
+  // ---- Loyihalar (saqlash / ochish / smeta) ----
+  final _projectName = TextEditingController();
+  List<Map<String, dynamic>> projects = [];
+  String? projectNote;
+
+  /// Kalitlar snake_case — iOS bilan bir xil JSON (`SavedLayer`, `ProjectData`).
+  Map<String, dynamic> _savedLayer(_Placed p) => {
+        'mode': p.wall != null ? 'wallpaper' : 'tile',
+        'material_id': p.material?.id,
+        'tile_w': p.tile.widthMM,
+        'tile_h': p.tile.heightMM,
+        'rotation': p.tile.rotation,
+        'grout_mm': p.tile.groutMM,
+        'direction': p.direction.name,
+        'start_x': p.start.x,
+        'start_y': p.start.y,
+        'roll_w': p.rollW,
+        'roll_len': rollLen,
+        'repeat_mm': p.repeat == p.rollW && repeatMM == 0 ? 0 : p.repeat,
+        'match': match.name,
+        'glossy': p.material?.finish == 'glossy',
+        'tile_color_id': '',
+        'grout_color_id': '',
+        'waste': waste,
+        'pack_qty': packQty,
+      };
+
+  Map<String, dynamic> _projectData() => {
+        'layers': [for (final p in placed) _savedLayer(p)],
+        'surface': [
+          for (final p in _surface) [p.x, p.y]
+        ],
+        'holes': [
+          for (final h in holes)
+            [h.rect.x0, h.rect.y0, h.rect.x1, h.rect.y1, h.door ? 1 : 0]
+        ],
+      };
+
+  Map<String, dynamic> _projectEstimate() {
+    final lines = [
+      for (final p in placed)
+        {
+          'title': p.title,
+          'area_m2': double.parse(p.areaM2.toStringAsFixed(2)),
+          'qty': p.orderQty,
+          'unit': p.wall != null ? 'rolls' : 'pcs',
+          if ((p.material?.priceUnit ?? 0) > 0)
+            'cost': p.orderQty * p.material!.priceUnit,
+        }
+    ];
+    final costs = [
+      for (final l in lines)
+        if (l['cost'] != null) l['cost'] as int
+    ];
+    return {
+      'net_area_m2': double.parse(
+          placed.fold<double>(0, (s, p) => s + p.areaM2).toStringAsFixed(2)),
+      'lines': lines,
+      if (costs.isNotEmpty) 'total_cost': costs.fold<int>(0, (a, b) => a + b),
+    };
+  }
+
+  String _shareText(LocaleStore loc) {
+    final e = _projectEstimate();
+    final b = StringBuffer('${loc.t('tls_estimate_title')}\n');
+    for (final l in e['lines'] as List) {
+      b.write(
+          '• ${l['title']}: ${l['area_m2']} m² — ${l['qty']} ${l['unit'] == 'rolls' ? loc.t('tls_rolls') : loc.t('tls_pcs')}');
+      if (l['cost'] != null) b.write(' (≈ ${l['cost']} UZS)');
+      b.writeln();
+    }
+    b.write('${loc.t('tls_net_area')}: ${e['net_area_m2']} m²');
+    if (e['total_cost'] != null)
+      b.write('\n${loc.t('tls_cost')}: ${e['total_cost']} UZS');
+    return b.toString();
+  }
+
+  Future<void> _loadProjects() async {
+    try {
+      final data = await ApiClient.instance
+          .get('/ar/projects/', (j) => j as List, auth: true);
+      if (mounted)
+        setState(() => projects =
+            data.map((e) => Map<String, dynamic>.from(e as Map)).toList());
+    } catch (_) {}
+  }
+
+  Future<void> _saveProject(LocaleStore loc) async {
+    if (placed.isEmpty) return;
+    final name = _projectName.text.trim().isEmpty
+        ? loc.t('tls_estimate_title')
+        : _projectName.text.trim();
+    try {
+      await ApiClient.instance.post('/ar/projects/', (j) => j, body: {
+        'name': name,
+        'kind': placed.last.wall != null ? 'wallpaper' : 'tile',
+        if (placed.last.material != null) 'material': placed.last.material!.id,
+        'data': _projectData(),
+        'estimate': _projectEstimate(),
+      });
+      _projectName.clear();
+      setState(() => projectNote = loc.t('tls_saved'));
+      _loadProjects();
+    } catch (e) {
+      setState(() => projectNote = friendlyError(e));
+    }
+  }
+
+  Future<void> _deleteProject(Map<String, dynamic> p) async {
+    try {
+      await ApiClient.instance.delete('/ar/projects/${p['id']}/', (j) => j);
+      setState(() => projects.removeWhere((x) => x['id'] == p['id']));
+    } catch (_) {}
+  }
+
+  /// Android'da yuza qo'lda o'lchamli — loyiha to'liq tiklanadi (devor, teshiklar, qatlamlar).
+  void _openProject(Map<String, dynamic> p) {
+    final data = Map<String, dynamic>.from(p['data'] as Map);
+    final surface = (data['surface'] as List).cast<List>();
+    double d(Object? v) => (v as num).toDouble();
+    setState(() {
+      surfaceW = surface.map((e) => d(e[0])).reduce((a, b) => a > b ? a : b);
+      surfaceH = surface.map((e) => d(e[1])).reduce((a, b) => a > b ? a : b);
+      holes
+        ..clear()
+        ..addAll([
+          for (final h in (data['holes'] as List).cast<List>())
+            _Hole(Rect2(d(h[0]), d(h[1]), d(h[2]), d(h[3])),
+                h.length > 4 && h[4] == 1),
+        ]);
+      placed.clear();
+      start = null;
+      for (final raw in (data['layers'] as List).cast<Map>()) {
+        final l = Map<String, dynamic>.from(raw);
+        final mats = _catalog.materials.where((m) => m.id == l['material_id']);
+        selected = mats.isEmpty ? null : mats.first;
+        wallpaperMode = l['mode'] == 'wallpaper';
+        tileW = d(l['tile_w']);
+        tileH = d(l['tile_h']);
+        rotation = (l['rotation'] as num).toInt();
+        grout = d(l['grout_mm']);
+        rollW = d(l['roll_w']);
+        rollLen = d(l['roll_len']);
+        repeatMM = d(l['repeat_mm']);
+        match = {
+              'straight': WallpaperMatch.straight,
+              'offset': WallpaperMatch.offset
+            }[l['match']] ??
+            WallpaperMatch.free;
+        direction = _Dir.values.firstWhere((x) => x.name == l['direction'],
+            orElse: () => _Dir.vertical);
+        start = P2(d(l['start_x']), d(l['start_y']));
+        if (selected != null) _loadTexture(selected!);
+        _putCore();
+      }
+      start = null;
+    });
+  }
+
   P2? start; // boshlanish nuqtasi = birinchi plitka markazi (mm)
   final placed = <_Placed>[];
   bool rejected = false;
@@ -99,6 +266,7 @@ class _TilePlannerScreenState extends State<TilePlannerScreen> {
     super.initState();
     _catalog.addListener(() => mounted ? setState(() {}) : null);
     _catalog.load();
+    _loadProjects();
   }
 
   @override
@@ -106,6 +274,7 @@ class _TilePlannerScreenState extends State<TilePlannerScreen> {
     _repeat?.cancel();
     _rejectTimer?.cancel();
     _catalog.dispose();
+    _projectName.dispose();
     super.dispose();
   }
 
@@ -188,9 +357,16 @@ class _TilePlannerScreenState extends State<TilePlannerScreen> {
     if (_valid(n)) setState(() => start = n);
   }
 
-  void _put() {
+  void _put() => setState(_putCore);
+
+  void _putCore() {
     if (!_canPut) return;
     final tl = _tileLayout, wl = _wallLayout;
+    final qty = wl != null
+        ? wl.rolls
+        : SurfaceEngine.estimate(tl!, _tile,
+                wastePercent: waste, packQty: packQty)
+            .orderTiles;
     placed.add(_Placed(
       selected?.name ?? (wallpaperMode ? 'Oboy' : 'Plitka'),
       tl,
@@ -206,8 +382,11 @@ class _TilePlannerScreenState extends State<TilePlannerScreen> {
       rollW,
       repeatMM > 0 ? repeatMM : rollW,
       _wallOriginX,
+      start!,
+      direction,
+      qty,
     ));
-    setState(() => start = null);
+    start = null;
   }
 
   void _resetGhost() => setState(() => start = null);
@@ -678,6 +857,56 @@ class _TilePlannerScreenState extends State<TilePlannerScreen> {
               trailing: IconButton(
                   icon: const Icon(Icons.delete_outline),
                   onPressed: () => setState(() => holes.remove(h))),
+            ),
+          ),
+        _title(loc.t('tls_projects')),
+        if (placed.isNotEmpty) ...[
+          TextField(
+              key: const Key('project-name'),
+              controller: _projectName,
+              decoration: InputDecoration(
+                  labelText: loc.t('tls_project_name'), isDense: true)),
+          const SizedBox(height: 6),
+          Row(children: [
+            FilledButton(
+                key: const Key('project-save'),
+                onPressed: () => _saveProject(loc),
+                child: Text(loc.t('tls_save'))),
+            const SizedBox(width: 8),
+            Flexible(
+                child: OutlinedButton.icon(
+              key: const Key('project-share'),
+              onPressed: () =>
+                  SharePlus.instance.share(ShareParams(text: _shareText(loc))),
+              icon: const Icon(Icons.ios_share, size: 18),
+              label: Text(loc.t('tls_share'), overflow: TextOverflow.ellipsis),
+            )),
+          ]),
+        ],
+        if (projectNote != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(projectNote!,
+                style: const TextStyle(
+                    fontSize: 12, color: AppColors.textSecondary)),
+          ),
+        if (projects.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(loc.t('tls_projects_empty'),
+                style: const TextStyle(
+                    fontSize: 12, color: AppColors.textSecondary)),
+          ),
+        for (final p in projects)
+          Card(
+            child: ListTile(
+              title: Text('${p['name']}'),
+              subtitle:
+                  Text('${(p['estimate'] as Map?)?['net_area_m2'] ?? 0} m²'),
+              onTap: () => _openProject(p),
+              trailing: IconButton(
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () => _deleteProject(p)),
             ),
           ),
         _title(loc.t('tls_calc')),

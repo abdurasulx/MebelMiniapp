@@ -26,6 +26,8 @@ struct ARCatalogMaterial: Decodable, Identifiable, Equatable {
     let groutDefaultMm: Double?
     let finish: String?
     let packQty: Int?
+    /// So'm: plitka uchun 1 dona, oboy uchun 1 rulon narxi (0 = narx belgilanmagan).
+    let priceUnit: Int?
 
     var isTile: Bool { kind == "tile" }
     var isWallpaper: Bool { kind == "wallpaper" }

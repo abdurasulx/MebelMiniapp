@@ -70,6 +70,10 @@ void main() {
     await tester.tap(find.byKey(const Key('put')));
     await tester.pump();
     expect(find.byKey(const Key('put')), findsNothing); // ghost yo'qoldi
+    await tester.scrollUntilVisible(find.byKey(const Key('project-save')), 300, scrollable: find.byType(Scrollable).first);
+    expect(find.byKey(const Key('project-save')), findsOneWidget); // qatlam bor — saqlash/ulashish ochiladi
+    expect(find.byKey(const Key('project-share')), findsOneWidget);
+    await tester.scrollUntilVisible(find.byKey(const Key('ghost-canvas')), -300, scrollable: find.byType(Scrollable).first);
     expect(find.byKey(const Key('undo')), findsOneWidget);
     await tester.tap(find.byKey(const Key('undo')));
     await tester.pump();

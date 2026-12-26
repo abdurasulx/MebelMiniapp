@@ -118,7 +118,7 @@ tekstura UV yo'nalishi/masshtabi qurilmada vizual tekshirilishi kerak; `ar_mater
   Ghost: yarim shaffof kontur + markaz chizig'i + chok belgilari + ajratilgan boshlang'ich katak (mahsulot tasviri yo'q).
 - **Foto teksturalar:** ambientCG (CC0) 2 marmar + 6 oboy (512 px Color) ilovaga biriktirilgan; marmar kvadrat tekstura 1:2 bo'lagi UV orqali olinadi.
   Manba: `docs/ar_test_materials_ambientcg.json`. NormalGL/Roughness xaritalar ilovaga hali QO'SHILMAGAN (faqat Color ishlatiladi).
-- **Loyihalar API:** `/ar/projects/` (PRO, egasigagina, limit `limits.projects`, hajm cheklovi), testlari bor. Mijoz tomonida saqlash/ochish/smeta ulashish — keyingi qadam.
+- **Loyihalar:** `/ar/projects/` (PRO, egasigagina, limit `limits.projects`, hajm cheklovi). iOS va Android: saqlash, ro'yxat, o'chirish, ochish, smeta ulashish (qatlam bo'yicha maydon/miqdor; `price_unit` > 0 bo'lsa taxminiy narx). iOS'da ochilganda xona qayta skanerlanadi va qatlamlar yangi yuzada qayta quriladi; Android'da devor/teshik/qatlamlar to'liq tiklanadi. JSON kalitlari ikkala platformada bir xil (snake_case).
 - **Sinov rejimi:** `AR_PRO_FREE_FOR_ALL=True` (backend `.env`) hammaga PRO ochadi; sinovdan keyin o'chiring.
 - Qilinmagan: devor poligonini foydalanuvchi tuzatishi (kontur tahriri), Android ARCore, qurilmada vizual tekshiruv, oldingi qatlam maskasi (gitara/truba) — AI/occlusion bosqichida.
 

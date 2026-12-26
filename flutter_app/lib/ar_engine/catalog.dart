@@ -7,7 +7,7 @@ class ARCatalogMaterial {
   final String? brand, pattern, matchType, finish, texture;
   final Color base, accent;
   final double width, height, rollLength, repeat, groutDefault;
-  final int packQty;
+  final int packQty, priceUnit;
   ARCatalogMaterial.fromJson(Map<String, dynamic> j)
       : id = j['id'].toString(),
         kind = j['kind'] as String,
@@ -26,7 +26,8 @@ class ARCatalogMaterial {
         rollLength = _d(j['roll_length_mm']),
         repeat = _d(j['pattern_repeat_mm']),
         groutDefault = _d(j['grout_default_mm']),
-        packQty = (j['pack_qty'] as num?)?.toInt() ?? 1;
+        packQty = (j['pack_qty'] as num?)?.toInt() ?? 1,
+        priceUnit = (j['price_unit'] as num?)?.toInt() ?? 0;
 
   bool get isTile => kind == 'tile';
   bool get isWallpaper => kind == 'wallpaper';
