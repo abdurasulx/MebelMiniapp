@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ExternalLink, Search, ShoppingCart } from "lucide-react";
 import { api } from "../../api";
-import { quote, useInstallmentRates } from "../../installments";
+import { PROVIDERS, quote, useInstallmentRates } from "../../installments";
 import { StatusBadge } from "../../orderStatus";
 import { portalURLFor } from "../../portal";
 
@@ -135,15 +135,28 @@ function SaleModal({ product, onClose, onDone }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [installment, setInstallment] = useState(false);
-  const rates = useInstallmentRates();
-  const uzum = rates.providers?.uzum;
-  const monthsList = Object.keys(uzum?.terms || {}).map(Number).sort((a, b) => a - b);
+  const [provider, setProvider] = useState("uzum");
   const [months, setMonths] = useState(6);
+  const [down, setDown] = useState("");
+  const rates = useInstallmentRates();
   const variant = product.variants.find((v) => v.id === variantId);
-  const total = variant ? unitPrice(variant) * (Number(qty) || 1) : 0;
-  const term = uzum?.terms?.[months];
-  const installmentOk = !!uzum?.available && !!term;
-  const q = term ? quote(total, term, months) : null;
+  const count = Math.max(1, Number(qty) || 1);
+  const total = variant ? unitPrice(variant) * count : 0;
+  const downValue = Math.min(Math.max(Number(String(down).replace(/\D/g, "")) || 0, 0), total);
+  const financed = Math.max(total - downValue, 0);
+  const prov = rates.providers?.[provider];
+  const monthsList = Object.keys(prov?.terms || {}).map(Number).sort((a, b) => a - b);
+  const term = prov?.terms?.[months];
+  const usable = !!prov?.available && !!term;
+  const q = term ? quote(financed, term, months) : null;
+  const canSubmit = !busy && !!phone.trim() && (!installment || (usable && financed > 0 && q));
+
+  const pickProvider = (code) => {
+    if (!rates.providers?.[code]?.available) return;
+    setProvider(code);
+    const list = Object.keys(rates.providers[code].terms || {}).map(Number).sort((a, b) => a - b);
+    if (!list.includes(months) && list.length) setMonths(list[0]);
+  };
 
   const submit = async (e) => {
     e.preventDefault();
@@ -156,15 +169,9 @@ function SaleModal({ product, onClose, onDone }) {
           customer_phone: phone.trim(),
           pickup,
           payment_method: installment ? "installment" : "cash",
-          ...(installment ? { installment_provider: "uzum", installment_months: months } : {}),
+          ...(installment ? { installment_provider: provider, installment_months: months } : {}),
           items: [
-            {
-              variant: variantId,
-              width: variant.width,
-              height: variant.height,
-              depth: variant.depth,
-              quantity: Number(qty) || 1,
-            },
+            { variant: variantId, width: variant.width, height: variant.height, depth: variant.depth, quantity: count },
           ],
         },
       });
@@ -176,11 +183,27 @@ function SaleModal({ product, onClose, onDone }) {
     }
   };
 
+  const Row = ({ a, b, big }) => (
+    <div className="flex items-baseline justify-between">
+      <span style={{ color: "var(--muted)" }}>{a}</span>
+      <b className={big ? "text-lg" : ""} style={big ? { color: "var(--primary, #0D4B33)" } : undefined}>{b}</b>
+    </div>
+  );
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
-      <form className="card flex w-full max-w-md flex-col gap-3 p-6" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
-        <h3 className="font-semibold">{product.name}</h3>
-        <div className="text-xs" style={{ color: "var(--muted)" }}>{product.company_name}</div>
+      <form
+        className="card flex max-h-[92vh] w-full max-w-md flex-col gap-3 overflow-y-auto p-6"
+        onClick={(e) => e.stopPropagation()}
+        onSubmit={submit}
+      >
+        <div className="flex items-center gap-3">
+          {product.image && <img src={product.image} alt="" className="h-14 w-14 rounded-lg object-cover" />}
+          <div className="min-w-0">
+            <h3 className="truncate font-semibold">{product.name}</h3>
+            <div className="text-xs" style={{ color: "var(--muted)" }}>{product.company_name}</div>
+          </div>
+        </div>
         <label className="flex flex-col gap-1 text-xs">
           Variant
           <select className="input" value={variantId} onChange={(e) => setVariantId(e.target.value)}>
@@ -202,46 +225,100 @@ function SaleModal({ product, onClose, onDone }) {
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={pickup} onChange={(e) => setPickup(e.target.checked)} /> Mijoz o'zi olib ketadi
         </label>
-        <div className="flex flex-col gap-2 text-sm">
+
+        <div className="flex flex-col gap-2 rounded-xl border p-3 text-sm" style={{ borderColor: "var(--border)" }}>
+          <div className="font-semibold">To'lov turi</div>
           <div className="flex gap-2">
-            <button type="button" className={installment ? "btn-ghost flex-1" : "btn flex-1"} onClick={() => setInstallment(false)}>
-              Naqd
-            </button>
-            <button type="button" className={installment ? "btn flex-1" : "btn-ghost flex-1"} onClick={() => setInstallment(true)}>
-              Nasiya
-            </button>
+            <button type="button" className={installment ? "btn-ghost flex-1" : "btn flex-1"} onClick={() => setInstallment(false)}>Naqd</button>
+            <button type="button" className={installment ? "btn flex-1" : "btn-ghost flex-1"} onClick={() => setInstallment(true)}>Nasiya</button>
           </div>
-          <div className="flex justify-between">
-            <span style={{ color: "var(--muted)" }}>Jami</span>
-            <b>{som(total)} so'm</b>
-          </div>
-          {installment &&
-            (installmentOk ? (
-              <>
-                <div className="flex gap-2">
-                  {monthsList.map((m) => (
-                    <button key={m} type="button" className={m === months ? "btn flex-1" : "btn-ghost flex-1"} onClick={() => setMonths(m)}>
-                      {m} oy
-                    </button>
-                  ))}
-                </div>
-                {q && (
-                  <>
-                    <div className="flex justify-between">
-                      <span style={{ color: "var(--muted)" }}>Jami (taxminiy)</span>
-                      <b>{som(q.total)} so'm</b>
-                    </div>
-                    <div className="flex justify-between">
-                      <span style={{ color: "var(--muted)" }}>Oyiga (taxminiy)</span>
-                      <b>{som(q.monthly)} so'm</b>
-                    </div>
-                  </>
-                )}
-              </>
-            ) : (
-              <p className="text-xs" style={{ color: "var(--muted)" }}>Nasiya hozircha mavjud emas.</p>
-            ))}
+          <Row a="Narx" b={`${som(total)} so'm`} big />
         </div>
+
+        {installment && (
+          <>
+            <div className="flex flex-col gap-2 rounded-xl border p-3 text-sm" style={{ borderColor: "var(--border)" }}>
+              <div className="font-semibold">Nasiya xizmati</div>
+              {Object.entries(PROVIDERS).map(([code, info]) => {
+                const p = rates.providers?.[code];
+                const ok = !!p?.available;
+                const pq = p?.terms?.[months] ? quote(financed, p.terms[months], months) : null;
+                return (
+                  <button
+                    key={code}
+                    type="button"
+                    disabled={!ok}
+                    onClick={() => pickProvider(code)}
+                    className="flex items-center gap-3 rounded-xl border p-3 text-left"
+                    style={{
+                      borderColor: ok && provider === code ? "var(--primary, #0D4B33)" : "var(--border)",
+                      borderWidth: ok && provider === code ? 2 : 1,
+                      opacity: ok ? 1 : 0.6,
+                    }}
+                  >
+                    <img src={info.logo} alt="" className="h-6 w-6 object-contain" onError={(e) => (e.currentTarget.style.display = "none")} />
+                    <span className="flex-1 font-bold">{info.name}</span>
+                    {!ok ? (
+                      <span className="badge">Tez orada</span>
+                    ) : (
+                      pq && <b>{som(pq.monthly)} × {months}</b>
+                    )}
+                  </button>
+                );
+              })}
+              <div className="font-semibold">Muddat</div>
+              <div className="flex flex-wrap gap-2">
+                {monthsList.map((m) => (
+                  <button key={m} type="button" className={m === months ? "btn !px-4 !py-1.5" : "btn-ghost !px-4 !py-1.5"} onClick={() => setMonths(m)}>
+                    {m} oy
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2 rounded-xl border p-3 text-sm" style={{ borderColor: "var(--border)" }}>
+              <div className="font-semibold">Boshlang'ich to'lov</div>
+              <div className="text-xs" style={{ color: "var(--muted)" }}>Mijoz oldindan to'laydi (ixtiyoriy)</div>
+              <input
+                className="input"
+                inputMode="numeric"
+                placeholder="0"
+                value={down}
+                onChange={(e) => {
+                  const d = e.target.value.replace(/\D/g, "");
+                  setDown(d ? som(d) : "");
+                }}
+              />
+              <div className="flex gap-2">
+                {[0, 10, 20, 30, 50].map((pct) => (
+                  <button key={pct} type="button" className="btn-ghost flex-1 !px-0 !py-1 text-xs" onClick={() => setDown(pct ? som(total * pct / 100) : "")}>
+                    {pct ? `${pct}%` : "0"}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-1 rounded-xl border p-3 text-sm" style={{ borderColor: "var(--border)" }}>
+              <div className="mb-1 font-semibold">Mijoz uchun hisob</div>
+              {usable && q ? (
+                <>
+                  <Row a="Narx" b={`${som(total)} so'm`} />
+                  <Row a="Boshlang'ich to'lov" b={`${som(downValue)} so'm`} />
+                  <Row a="Nasiyaga olinadigan summa" b={`${som(financed)} so'm`} />
+                  <hr style={{ borderColor: "var(--border)" }} />
+                  <Row a="Oylik to'lov" b={`${som(q.monthly)} so'm × ${months}`} big />
+                  <Row a="Mijoz jami to'laydi" b={`${som(downValue + q.total)} so'm`} />
+                  <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
+                    Taxminiy hisob. Aniq summa va boshlang'ich badal shartnoma tuzilganda xizmat tomonidan belgilanadi.
+                  </p>
+                </>
+              ) : (
+                <p style={{ color: "var(--muted)" }}>Nasiya hozircha mavjud emas.</p>
+              )}
+            </div>
+          </>
+        )}
+
         <p className="text-xs" style={{ color: "var(--muted)" }}>
           Buyurtmani mijoz o'z ilovasida tasdiqlaydi (yetkazish manzili ham o'sha paytda olinadi), keyin firma qabul qiladi.
           {installment && " Nasiyada shartnomani ham mijozning o'zi imzolaydi."}
@@ -249,7 +326,7 @@ function SaleModal({ product, onClose, onDone }) {
         {error && <div className="error">{error}</div>}
         <div className="flex justify-end gap-2">
           <button type="button" className="btn-ghost" onClick={onClose}>Bekor qilish</button>
-          <button className="btn" disabled={busy || !phone.trim() || (installment && !installmentOk)}>{busy ? "Yuborilmoqda…" : "Buyurtmani yuborish"}</button>
+          <button className="btn" disabled={!canSubmit}>{busy ? "Yuborilmoqda…" : "Buyurtmani yuborish"}</button>
         </div>
       </form>
     </div>

@@ -247,13 +247,13 @@ struct SellerSaleSheet: View {
     @State private var quantity: Int
     @State private var phone = ""
     @State private var pickup = false
-    @State private var payment = Payment.cash
+    @State private var installment = false
+    @State private var provider = "uzum"
     @State private var months = 6
+    @State private var downText = ""
     @State private var rates = InstallmentRates.empty
     @State private var busy = false
     @State private var errorMessage: String?
-
-    enum Payment { case cash, installment }
 
     init(product: SellerCatalogItem, initialVariantId: String? = nil, initialQuantity: Int = 1, onSent: @escaping () -> Void) {
         self.product = product
@@ -263,88 +263,37 @@ struct SellerSaleSheet: View {
         _quantity = State(initialValue: max(1, min(99, initialQuantity)))
     }
 
+    // MARK: hisob-kitob
     private var variant: SellerCatalogItem.Variant? { product.variants.first { $0.id == variantId } }
-    private var unitPrice: Double { variant?.price ?? 0 }
-    private var cashTotal: Double { unitPrice * Double(quantity) }
-    private var uzum: ProviderRates? { rates.uzum }
-    private var installmentOK: Bool { rates.uzumAvailable && (uzum?.terms[months] != nil) }
-    private var quote: InstallmentQuote? { uzum?.quote(price: cashTotal, months: months) }
+    private var total: Double { (variant?.price ?? 0) * Double(quantity) }
+    private var down: Double { min(max(Double(downText.filter(\.isNumber)) ?? 0, 0), total) }
+    private var financed: Double { max(total - down, 0) }
+    private var rate: ProviderRates? { rates.providers[provider] }
+    private var providerUsable: Bool { rate?.available == true && rate?.terms[months] != nil }
+    private var quote: InstallmentQuote? { rate?.quote(price: financed, months: months) }
+    private var monthsList: [Int] { rate?.months.isEmpty == false ? rate!.months : rates.allMonths }
     private var canSubmit: Bool {
         !busy && variant != nil && phone.filter(\.isNumber).count >= 9
-            && (payment == .cash || installmentOK)
+            && (!installment || (providerUsable && financed > 0 && quote != nil))
     }
+    private func som(_ n: Double) -> String { "\(String(format: "%.0f", n).formattedSom) so'm" }
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    Text(product.name).font(.headline)
-                    Text(product.companyName).font(.caption).foregroundStyle(Color.textSecondary)
+            ScrollView {
+                VStack(spacing: 14) {
+                    productCard
+                    customerCard
+                    paymentCard
+                    if installment { installmentCards }
+                    Text(locale.t("sel_confirm_note"))
+                        .font(.footnote).foregroundStyle(Color.textSecondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 4)
                 }
-                Section(locale.t("sel_variant")) {
-                    Picker(locale.t("sel_variant"), selection: $variantId) {
-                        ForEach(product.variants) { v in
-                            Text("\(v.name) · \(String(format: "%.0f", v.price).formattedSom) so'm · \(locale.tf("sel_in_stock", v.inStock))")
-                                .tag(v.id)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                    Stepper("\(locale.t("sel_quantity")): \(quantity)", value: $quantity, in: 1...99)
-                }
-                Section(locale.t("sel_customer_phone")) {
-                    TextField("+998 90 123 45 67", text: $phone)
-                        .keyboardType(.phonePad)
-                        .textContentType(.telephoneNumber)
-                    Toggle(locale.t("sel_pickup"), isOn: $pickup).tint(Color.brand)
-                }
-                Section(locale.t("sel_payment")) {
-                    Picker(locale.t("sel_payment"), selection: $payment) {
-                        Text(locale.t("sel_cash")).tag(Payment.cash)
-                        Text(locale.t("sel_installment")).tag(Payment.installment)
-                    }
-                    .pickerStyle(.segmented)
-
-                    HStack {
-                        Text(locale.t("sel_total")).foregroundStyle(Color.textSecondary)
-                        Spacer()
-                        Text("\(String(format: "%.0f", cashTotal).formattedSom) so'm").bold()
-                    }
-                    if payment == .installment {
-                        if installmentOK {
-                            Picker(locale.t("sel_months"), selection: $months) {
-                                ForEach(uzum?.months ?? [], id: \.self) { Text("\($0)").tag($0) }
-                            }
-                            .pickerStyle(.segmented)
-                            if let q = quote {
-                                HStack {
-                                    Text(locale.t("sel_est_total")).foregroundStyle(Color.textSecondary)
-                                    Spacer()
-                                    Text("\(String(q.total).formattedSom) so'm").bold()
-                                }
-                                HStack {
-                                    Text(locale.t("sel_est_monthly")).foregroundStyle(Color.textSecondary)
-                                    Spacer()
-                                    Text("\(String(q.monthly).formattedSom) so'm").bold()
-                                }
-                            }
-                        } else {
-                            Text(locale.t("sel_installment_unavailable")).foregroundStyle(Color.textSecondary)
-                        }
-                    }
-                }
-                Section {
-                    Text(locale.t("sel_confirm_note")).font(.footnote).foregroundStyle(Color.textSecondary)
-                }
-                Section {
-                    Button(action: submit) {
-                        if busy { ProgressView().frame(maxWidth: .infinity) }
-                        else { Text(locale.t("sel_submit")).bold().frame(maxWidth: .infinity) }
-                    }
-                    .disabled(!canSubmit)
-                    .listRowBackground(canSubmit ? Color.brand : Color.disabledBackground)
-                    .foregroundStyle(canSubmit ? Color.white : Color.textDisabled)
-                }
+                .padding(16)
             }
+            .background(Color.appBackground)
             .navigationTitle(locale.t("sel_sell"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -352,14 +301,227 @@ struct SellerSaleSheet: View {
                     Button(locale.t("sel_cancel")) { dismiss() }
                 }
             }
+            .safeAreaInset(edge: .bottom) { submitBar }
             .errorAlert(message: $errorMessage, title: locale.t("error_title"))
             .task {
                 if let r = await InstallmentRates.load() {
                     rates = r
-                    if let first = r.uzum?.months.first, r.uzum?.terms[months] == nil { months = first }
+                    if rate?.terms[months] == nil, let first = monthsList.first { months = first }
                 }
             }
+            .onChange(of: provider) { _, _ in
+                if rate?.terms[months] == nil, let first = monthsList.first { months = first }
+            }
         }
+    }
+
+    // MARK: kartalar
+    private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 12, content: content)
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.appCard)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.appBorder, lineWidth: 1))
+    }
+
+    private var productCard: some View {
+        card {
+            HStack(spacing: 12) {
+                SellerThumbnail(productId: product.id, initialURL: product.image)
+                    .frame(width: 60, height: 60)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(product.name).font(.headline).foregroundStyle(Color.textPrimary)
+                    Text(product.companyName).font(.caption).foregroundStyle(Color.textSecondary)
+                }
+            }
+            Divider()
+            HStack {
+                Text(locale.t("sel_variant")).foregroundStyle(Color.textSecondary)
+                Spacer()
+                Picker(locale.t("sel_variant"), selection: $variantId) {
+                    ForEach(product.variants) { v in
+                        Text("\(v.name) · \(som(v.price)) · \(locale.tf("sel_in_stock", v.inStock))").tag(v.id)
+                    }
+                }
+                .pickerStyle(.menu).tint(Color.brand)
+            }
+            Stepper("\(locale.t("sel_quantity")): \(quantity)", value: $quantity, in: 1...99)
+        }
+    }
+
+    private var customerCard: some View {
+        card {
+            Text(locale.t("sel_customer_phone")).font(.subheadline.bold())
+            HStack(spacing: 10) {
+                Image(systemName: "phone.fill").foregroundStyle(Color.brand)
+                TextField("+998 90 123 45 67", text: $phone)
+                    .keyboardType(.phonePad).textContentType(.telephoneNumber)
+            }
+            .padding(12)
+            .background(Color.appBackgroundAlt)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            Toggle(locale.t("sel_pickup"), isOn: $pickup).tint(Color.brand)
+        }
+    }
+
+    private func seg(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.subheadline).bold()
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .background(active ? Color.brand : Color.appBackgroundAlt)
+                .foregroundStyle(active ? Color.white : Color.brand)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var paymentCard: some View {
+        card {
+            Text(locale.t("sel_payment")).font(.subheadline.bold())
+            HStack(spacing: 8) {
+                seg(locale.t("sel_cash"), active: !installment) { installment = false }
+                seg(locale.t("sel_installment"), active: installment) { installment = true }
+            }
+            HStack {
+                Text(locale.t("sel_price")).foregroundStyle(Color.textSecondary)
+                Spacer()
+                Text(som(total)).font(.title3.bold()).foregroundStyle(Color.textPrimary)
+            }
+        }
+    }
+
+    // MARK: nasiya
+    private var installmentCards: some View {
+        VStack(spacing: 14) {
+            card {
+                Text(locale.t("sel_provider")).font(.subheadline.bold())
+                providerCard("uzum", "Uzum Nasiya")
+                providerCard("anor", "Anorbank")
+                Text(locale.t("sel_months")).font(.subheadline.bold()).padding(.top, 4)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(monthsList, id: \.self) { m in
+                            Button { months = m } label: {
+                                Text("\(m) \(locale.t("cart_months"))").font(.subheadline).bold()
+                                    .padding(.horizontal, 14).frame(minHeight: 44)
+                                    .background(months == m ? Color.brand : Color.appBackgroundAlt)
+                                    .foregroundStyle(months == m ? Color.white : Color.brand)
+                                    .clipShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            card {
+                Text(locale.t("sel_down_payment")).font(.subheadline.bold())
+                Text(locale.t("sel_down_hint")).font(.caption).foregroundStyle(Color.textSecondary)
+                HStack {
+                    TextField("0", text: $downText).keyboardType(.numberPad)
+                        .onChange(of: downText) { _, v in
+                            let digits = v.filter(\.isNumber)
+                            let formatted = digits.isEmpty ? "" : digits.formattedSom
+                            if formatted != v { downText = formatted }
+                        }
+                    Text("so'm").foregroundStyle(Color.textSecondary)
+                }
+                .padding(12)
+                .background(Color.appBackgroundAlt)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                HStack(spacing: 8) {
+                    ForEach([0, 10, 20, 30, 50], id: \.self) { pct in
+                        Button {
+                            downText = pct == 0 ? "" : String(format: "%.0f", total * Double(pct) / 100).formattedSom
+                        } label: {
+                            Text(pct == 0 ? "0" : "\(pct)%").font(.footnote.bold())
+                                .frame(maxWidth: .infinity, minHeight: 36)
+                                .background(Color.appBackgroundAlt)
+                                .foregroundStyle(Color.brand)
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            summaryCard
+        }
+    }
+
+    private func providerCard(_ code: String, _ name: String) -> some View {
+        let p = rates.providers[code]
+        let selected = provider == code
+        let usable = p?.available == true
+        return Button { if usable { provider = code } } label: {
+            HStack(spacing: 12) {
+                Image(systemName: selected && usable ? "largecircle.fill.circle" : "circle")
+                    .foregroundStyle(usable ? Color.brand : Color.textDisabled)
+                Text(name).font(.subheadline).fontWeight(.heavy).foregroundStyle(Color.textPrimary)
+                Spacer()
+                if !usable {
+                    Text(locale.t("sel_soon")).font(.caption2)
+                        .padding(.horizontal, 10).padding(.vertical, 3)
+                        .background(Color.appBorder).foregroundStyle(Color.textSecondary).clipShape(Capsule())
+                } else if let q = p?.quote(price: financed, months: months) {
+                    Text("\(som(Double(q.monthly))) × \(months)").font(.footnote.bold()).foregroundStyle(Color.textPrimary)
+                }
+            }
+            .padding(14)
+            .background(Color.appCard)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(selected && usable ? Color.brand : Color.appBorder, lineWidth: selected && usable ? 1.6 : 1))
+            .opacity(usable ? 1 : 0.6)
+        }
+        .buttonStyle(.plain)
+        .disabled(!usable)
+    }
+
+    private var summaryCard: some View {
+        card {
+            Text(locale.t("sel_for_customer")).font(.subheadline.bold())
+            if providerUsable, let q = quote {
+                row(locale.t("sel_price"), som(total))
+                row(locale.t("sel_down_payment"), som(down))
+                row(locale.t("sel_financed"), som(financed))
+                Divider()
+                HStack(alignment: .firstTextBaseline) {
+                    Text(locale.t("sel_monthly_pay")).font(.subheadline.bold())
+                    Spacer()
+                    Text("\(som(Double(q.monthly))) × \(months)")
+                        .font(.title3.bold()).foregroundStyle(Color.brand)
+                }
+                row(locale.t("sel_customer_total"), som(down + Double(q.total)))
+                Text(locale.t("sel_estimate_note")).font(.caption2).foregroundStyle(Color.textSecondary)
+            } else {
+                Text(locale.t("sel_installment_unavailable")).foregroundStyle(Color.textSecondary)
+            }
+        }
+    }
+
+    private func row(_ title: String, _ value: String) -> some View {
+        HStack {
+            Text(title).foregroundStyle(Color.textSecondary)
+            Spacer()
+            Text(value).fontWeight(.semibold).foregroundStyle(Color.textPrimary)
+        }
+        .font(.subheadline)
+    }
+
+    private var submitBar: some View {
+        Button(action: submit) {
+            Group {
+                if busy { ProgressView().tint(.white) } else { Text(locale.t("sel_submit")).bold() }
+            }
+            .frame(maxWidth: .infinity).padding()
+            .background(canSubmit ? Color.brand : Color.disabledBackground)
+            .foregroundStyle(canSubmit ? Color.white : Color.textDisabled)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .disabled(!canSubmit)
+        .padding(.horizontal, 16).padding(.vertical, 8)
+        .background(.bar)
     }
 
     private func submit() {
@@ -381,9 +543,9 @@ struct SellerSaleSheet: View {
             customerPhone: phone.trimmingCharacters(in: .whitespaces),
             pickup: pickup,
             items: [Item(variant: v.id, width: v.width, height: v.height, depth: v.depth, quantity: quantity)],
-            paymentMethod: payment == .cash ? "cash" : "installment",
-            installmentProvider: payment == .installment ? "uzum" : nil,
-            installmentMonths: payment == .installment ? months : nil
+            paymentMethod: installment ? "installment" : "cash",
+            installmentProvider: installment ? provider : nil,
+            installmentMonths: installment ? months : nil
         )
         Task {
             do {

@@ -152,46 +152,68 @@ class SellerSaleScreen extends StatefulWidget {
 
 class _SellerSaleScreenState extends State<SellerSaleScreen> {
   final _phone = TextEditingController();
+  final _down = TextEditingController();
   int _variant = 0;
   int _qty = 1;
   bool _pickup = false;
   bool _busy = false;
   String? _error;
   String? _done;
-  // To'lov turi: naqd yoki nasiya (Uzum). Nasiyada taxminiy oylik to'lov ko'rsatiladi;
-  // shartnomani mijozning o'zi o'z ilovasida imzolaydi.
+  // To'lov turi: naqd yoki nasiya (Uzum/Anor). Shartnomani mijozning o'zi o'z ilovasida imzolaydi.
   bool _installment = false;
+  String _provider = 'uzum';
   int _months = 6;
   InstallmentRates _rates = InstallmentRates.empty;
+
+  List<Map<String, dynamic>> get _variants => (widget.product['variants'] as List).cast<Map<String, dynamic>>();
 
   @override
   void initState() {
     super.initState();
-    final variants = (widget.product['variants'] as List).cast<Map<String, dynamic>>();
-    final idx = variants.indexWhere((v) => v['id'] == widget.initialVariantId);
+    final idx = _variants.indexWhere((v) => v['id'] == widget.initialVariantId);
     _variant = idx >= 0 ? idx : 0;
     _qty = widget.initialQty.clamp(1, 99);
     InstallmentRates.load().then((r) {
       if (!mounted) return;
       setState(() {
         _rates = r;
-        final first = r.uzum?.months.isNotEmpty == true ? r.uzum!.months.first : null;
-        if (first != null && r.uzum!.terms[_months] == null) _months = first;
+        _fixMonths();
       });
     }).catchError((_) {});
   }
 
-  double get _unitPrice {
-    final variants = (widget.product['variants'] as List).cast<Map<String, dynamic>>();
-    if (variants.isEmpty) return 0;
-    return _variantPrice(variants[_variant]);
+  @override
+  void dispose() {
+    _phone.dispose();
+    _down.dispose();
+    super.dispose();
   }
 
-  bool get _installmentOk => _rates.uzumAvailable && _rates.uzum!.terms[_months] != null;
+  ProviderRates? get _rate => _rates.providers[_provider];
+  List<int> get _monthsList => (_rate?.months.isNotEmpty ?? false) ? _rate!.months : _rates.allMonths;
+  void _fixMonths() {
+    if (_rate?.terms[_months] == null && _monthsList.isNotEmpty) _months = _monthsList.first;
+  }
+
+  double get _unitPrice => _variants.isEmpty ? 0 : _variantPrice(_variants[_variant]);
+  double get _total => _unitPrice * _qty;
+  double get _downValue {
+    final v = double.tryParse(_down.text.replaceAll(RegExp(r'\D'), '')) ?? 0;
+    return v.clamp(0, _total).toDouble();
+  }
+
+  double get _financed => (_total - _downValue).clamp(0, double.infinity).toDouble();
+  bool get _providerUsable => _rate?.available == true && _rate?.terms[_months] != null;
+  InstallmentQuote? get _quote => _rate?.quote(_financed, _months);
+  bool get _canSubmit =>
+      !_busy && _done == null && _variants.isNotEmpty && _phone.text.replaceAll(RegExp(r'\D'), '').length >= 9 &&
+      (!_installment || (_providerUsable && _financed > 0 && _quote != null));
+
+  String _som(num n, LocaleStore loc) => '${formatSom(n.round().toString())} ${loc.t('currency_som')}';
 
   Future<void> _submit() async {
     final loc = context.read<LocaleStore>();
-    final v = (widget.product['variants'] as List)[_variant] as Map<String, dynamic>;
+    final v = _variants[_variant];
     setState(() {
       _busy = true;
       _error = null;
@@ -201,23 +223,12 @@ class _SellerSaleScreenState extends State<SellerSaleScreen> {
         'customer_phone': _phone.text.trim(),
         'pickup': _pickup,
         'items': [
-          {
-            'variant': v['id'],
-            'width': v['width'],
-            'height': v['height'],
-            'depth': v['depth'],
-            'quantity': _qty,
-          }
+          {'variant': v['id'], 'width': v['width'], 'height': v['height'], 'depth': v['depth'], 'quantity': _qty}
         ],
         'payment_method': _installment ? 'installment' : 'cash',
-        if (_installment) 'installment_provider': 'uzum',
+        if (_installment) 'installment_provider': _provider,
         if (_installment) 'installment_months': _months,
       };
-      // Yetkazish manzili sifatida mijoz bilan kelishilgan nuqta kerak; sotuvchi
-      // qurilmasi GPS'i mijoz manzili hisoblanmaydi — shuning uchun faqat
-      // olib ketish bo'lmasa so'raladi va firma tasdiqlashdan oldin mijoz
-      // ilovasida manzilni ko'radi. Hozircha manzil nuqtasi mijoz tasdig'idan keyin
-      // firma bilan aniqlashtiriladi.
       await ApiClient.instance.post('/seller/orders/', (j) => j, body: body);
       if (mounted) setState(() => _done = loc.t('seller_sale_sent'));
     } catch (e) {
@@ -227,113 +238,243 @@ class _SellerSaleScreenState extends State<SellerSaleScreen> {
     }
   }
 
+  Widget _card({required List<Widget> children}) => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.card,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
+      );
+
+  Widget _seg(String title, bool active, VoidCallback onTap) => Expanded(
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            height: 48,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: active ? AppColors.brand : AppColors.backgroundAlt,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Text(title,
+                style: TextStyle(fontWeight: FontWeight.w800, color: active ? Colors.white : AppColors.brand)),
+          ),
+        ),
+      );
+
+  Widget _row(String a, String b, {bool big = false}) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          Text(a, style: const TextStyle(color: AppColors.textSecondary)),
+          Text(b,
+              style: TextStyle(
+                  fontWeight: FontWeight.w800, fontSize: big ? 17 : 14, color: big ? AppColors.brand : AppColors.textPrimary)),
+        ]),
+      );
+
+  Widget _providerCard(String code, String name, LocaleStore loc) {
+    final p = _rates.providers[code];
+    final usable = p?.available == true;
+    final selected = _provider == code && usable;
+    final q = p?.quote(_financed, _months);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Opacity(
+        opacity: usable ? 1 : 0.6,
+        child: InkWell(
+          onTap: usable
+              ? () => setState(() {
+                    _provider = code;
+                    _fixMonths();
+                  })
+              : null,
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AppColors.card,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: selected ? AppColors.brand : AppColors.border, width: selected ? 1.6 : 1),
+            ),
+            child: Row(children: [
+              Icon(selected ? Icons.radio_button_checked : Icons.radio_button_off,
+                  color: usable ? AppColors.brand : AppColors.textSecondary),
+              const SizedBox(width: 10),
+              Expanded(child: Text(name, style: const TextStyle(fontWeight: FontWeight.w800))),
+              if (!usable)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                  decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(20)),
+                  child: Text(loc.t('seller_soon'), style: const TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+                )
+              else if (q != null)
+                Text('${formatSom('${q.monthly}')} × $_months', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final loc = context.watch<LocaleStore>();
-    final variants = (widget.product['variants'] as List).cast<Map<String, dynamic>>();
+    final variants = _variants;
+    final q = _quote;
     return Scaffold(
-      appBar: AppBar(title: Text('${widget.product['name']}')),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        Text('${widget.product['company_name']}', style: const TextStyle(color: AppColors.textSecondary)),
-        const SizedBox(height: 12),
-        if (variants.isEmpty) Text(loc.t('seller_no_variants')),
-        if (variants.isNotEmpty)
-          DropdownButtonFormField<int>(
-            initialValue: _variant,
-            decoration: InputDecoration(labelText: loc.t('seller_variant')),
-            items: [
-              for (var i = 0; i < variants.length; i++)
-                DropdownMenuItem(
-                  value: i,
-                  child: Text('${variants[i]['name']} · ${formatSom('${_variantPrice(variants[i]).round()}')} ${loc.t('currency_som')} · ${loc.t('seller_in_stock')}: ${variants[i]['in_stock'] ?? 0}'),
-                ),
-            ],
-            onChanged: (i) => setState(() => _variant = i ?? 0),
+      backgroundColor: AppColors.background,
+      appBar: AppBar(title: Text(loc.t('seller_sell'))),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: FilledButton(
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+            onPressed: _canSubmit ? _submit : null,
+            child: _busy
+                ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                : Text(loc.t('seller_submit')),
           ),
-        const SizedBox(height: 12),
-        Row(children: [
-          Text(loc.t('seller_qty')),
-          IconButton(onPressed: _qty > 1 ? () => setState(() => _qty--) : null, icon: const Icon(Icons.remove_circle_outline)),
-          Text('$_qty', style: const TextStyle(fontSize: 18)),
-          IconButton(onPressed: () => setState(() => _qty++), icon: const Icon(Icons.add_circle_outline)),
+        ),
+      ),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        _card(children: [
+          Text('${widget.product['name']}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+          Text('${widget.product['company_name']}', style: const TextStyle(color: AppColors.textSecondary)),
+          const SizedBox(height: 10),
+          if (variants.isEmpty) Text(loc.t('seller_no_variants')),
+          if (variants.isNotEmpty)
+            DropdownButtonFormField<int>(
+              initialValue: _variant,
+              isExpanded: true,
+              decoration: InputDecoration(labelText: loc.t('seller_variant')),
+              items: [
+                for (var i = 0; i < variants.length; i++)
+                  DropdownMenuItem(
+                    value: i,
+                    child: Text(
+                      '${variants[i]['name']} · ${_som(_variantPrice(variants[i]), loc)} · ${loc.t('seller_in_stock')}: ${variants[i]['in_stock'] ?? 0}',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+              onChanged: (i) => setState(() => _variant = i ?? 0),
+            ),
+          Row(children: [
+            Text(loc.t('seller_qty')),
+            IconButton(onPressed: _qty > 1 ? () => setState(() => _qty--) : null, icon: const Icon(Icons.remove_circle_outline)),
+            Text('$_qty', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+            IconButton(onPressed: _qty < 99 ? () => setState(() => _qty++) : null, icon: const Icon(Icons.add_circle_outline)),
+          ]),
         ]),
-        TextField(
-          controller: _phone,
-          keyboardType: TextInputType.phone,
-          decoration: InputDecoration(labelText: loc.t('seller_customer_phone'), hintText: '+998 90 123 45 67'),
-        ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(loc.t('seller_pickup')),
-          value: _pickup,
-          onChanged: (v) => setState(() => _pickup = v),
-        ),
-        const SizedBox(height: 8),
-        Text(loc.t('seller_payment'), style: const TextStyle(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 6),
-        SegmentedButton<bool>(
-          segments: [
-            ButtonSegment(value: false, label: Text(loc.t('seller_cash'))),
-            ButtonSegment(value: true, label: Text(loc.t('seller_installment'))),
-          ],
-          selected: {_installment},
-          onSelectionChanged: (v) => setState(() => _installment = v.first),
-        ),
-        const SizedBox(height: 8),
-        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          Text(loc.t('seller_total'), style: const TextStyle(color: AppColors.textSecondary)),
-          Text('${formatSom((_unitPrice * _qty).toStringAsFixed(0))} ${loc.t('currency_som')}',
-              style: const TextStyle(fontWeight: FontWeight.w800)),
+        const SizedBox(height: 14),
+        _card(children: [
+          Text(loc.t('seller_customer_phone'), style: const TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _phone,
+            keyboardType: TextInputType.phone,
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(prefixIcon: Icon(Icons.phone_rounded), hintText: '+998 90 123 45 67'),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(loc.t('seller_pickup')),
+            value: _pickup,
+            onChanged: (v) => setState(() => _pickup = v),
+          ),
+        ]),
+        const SizedBox(height: 14),
+        _card(children: [
+          Text(loc.t('seller_payment'), style: const TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          Row(children: [
+            _seg(loc.t('seller_cash'), !_installment, () => setState(() => _installment = false)),
+            const SizedBox(width: 8),
+            _seg(loc.t('seller_installment'), _installment, () => setState(() => _installment = true)),
+          ]),
+          const SizedBox(height: 10),
+          _row(loc.t('seller_price'), _som(_total, loc), big: true),
         ]),
         if (_installment) ...[
-          if (_installmentOk) ...[
+          const SizedBox(height: 14),
+          _card(children: [
+            Text(loc.t('seller_provider'), style: const TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
-            Text(loc.t('seller_months')),
+            _providerCard('uzum', 'Uzum Nasiya', loc),
+            _providerCard('anor', 'Anorbank', loc),
+            const SizedBox(height: 4),
+            Text(loc.t('seller_months'), style: const TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final m in _monthsList)
+                ChoiceChip(
+                  label: Text('$m'),
+                  selected: _months == m,
+                  onSelected: (_) => setState(() => _months = m),
+                ),
+            ]),
+          ]),
+          const SizedBox(height: 14),
+          _card(children: [
+            Text(loc.t('seller_down_payment'), style: const TextStyle(fontWeight: FontWeight.w700)),
+            Text(loc.t('seller_down_hint'), style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _down,
+              keyboardType: TextInputType.number,
+              onChanged: (v) {
+                final digits = v.replaceAll(RegExp(r'\D'), '');
+                final f = digits.isEmpty ? '' : formatSom(digits);
+                if (f != v) {
+                  _down.value = TextEditingValue(text: f, selection: TextSelection.collapsed(offset: f.length));
+                }
+                setState(() {});
+              },
+              decoration: InputDecoration(hintText: '0', suffixText: loc.t('currency_som')),
+            ),
+            const SizedBox(height: 8),
+            Row(children: [
+              for (final pct in const [0, 10, 20, 30, 50]) ...[
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => setState(() {
+                      _down.text = pct == 0 ? '' : formatSom((_total * pct / 100).round().toString());
+                    }),
+                    child: Text(pct == 0 ? '0' : '$pct%'),
+                  ),
+                ),
+                if (pct != 50) const SizedBox(width: 6),
+              ],
+            ]),
+          ]),
+          const SizedBox(height: 14),
+          _card(children: [
+            Text(loc.t('seller_for_customer'), style: const TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(height: 6),
-            SegmentedButton<int>(
-              segments: [for (final m in _rates.uzum!.months) ButtonSegment(value: m, label: Text('$m'))],
-              selected: {_months},
-              onSelectionChanged: (v) => setState(() => _months = v.first),
-            ),
-            if (_rates.uzum!.quote(_unitPrice * _qty, _months) != null) ...[
-              const SizedBox(height: 8),
-              Builder(builder: (_) {
-                final q = _rates.uzum!.quote(_unitPrice * _qty, _months)!;
-                return Column(children: [
-                  Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                    Text(loc.t('seller_est_total'), style: const TextStyle(color: AppColors.textSecondary)),
-                    Text('${formatSom('${q.total}')} ${loc.t('currency_som')}',
-                        style: const TextStyle(fontWeight: FontWeight.w800)),
-                  ]),
-                  Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                    Text(loc.t('seller_est_monthly'), style: const TextStyle(color: AppColors.textSecondary)),
-                    Text('${formatSom('${q.monthly}')} ${loc.t('currency_som')}',
-                        style: const TextStyle(fontWeight: FontWeight.w800)),
-                  ]),
-                ]);
-              }),
-            ],
-          ] else
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(loc.t('seller_installment_unavailable'),
-                  style: const TextStyle(color: AppColors.textSecondary)),
-            ),
+            if (_providerUsable && q != null) ...[
+              _row(loc.t('seller_price'), _som(_total, loc)),
+              _row(loc.t('seller_down_payment'), _som(_downValue, loc)),
+              _row(loc.t('seller_financed'), _som(_financed, loc)),
+              const Divider(),
+              _row(loc.t('seller_monthly_pay'), '${_som(q.monthly, loc)} × $_months', big: true),
+              _row(loc.t('seller_customer_total'), _som(_downValue + q.total, loc)),
+              const SizedBox(height: 4),
+              Text(loc.t('seller_estimate_note'), style: const TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+            ] else
+              Text(loc.t('seller_installment_unavailable'), style: const TextStyle(color: AppColors.textSecondary)),
+          ]),
         ],
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
         Text(loc.t(_installment ? 'seller_confirm_note_inst' : 'seller_confirm_note'),
             style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
         if (_error != null)
           Padding(padding: const EdgeInsets.only(top: 12), child: Text(_error!, style: const TextStyle(color: AppColors.error))),
         if (_done != null)
           Padding(padding: const EdgeInsets.only(top: 12), child: Text(_done!, style: const TextStyle(color: AppColors.success))),
-        const SizedBox(height: 16),
-        FilledButton(
-          onPressed: _busy || _done != null || variants.isEmpty || (_installment && !_installmentOk) ? null : _submit,
-          child: _busy
-              ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2))
-              : Text(loc.t('seller_submit')),
-        ),
       ]),
     );
   }
